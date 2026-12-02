@@ -33,6 +33,8 @@ type StartOptions struct {
 	Worktrees bool
 	// Ticket, when set, replaces the change's Jira link.
 	Ticket string
+	// DefaultTicket is the Jira link a new change gets when Ticket is empty.
+	DefaultTicket string
 }
 
 // Start loads or creates change id and, per repo concurrently, creates the
@@ -50,7 +52,7 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		if err := store.CheckNew(id); err != nil {
 			return nil, nil, err
 		}
-		c = &change.Change{ID: id, Branch: id, Created: time.Now().UTC(), Worktrees: o.Worktrees}
+		c = &change.Change{ID: id, Branch: id, Created: time.Now().UTC(), Worktrees: o.Worktrees, Ticket: o.DefaultTicket}
 	case err != nil:
 		return nil, nil, err
 	}

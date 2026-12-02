@@ -495,7 +495,7 @@
         <span class="eyebrow">Ticket</span>
         {#if ticketDraft !== null}
           <input class="input mono ticket-input" bind:value={ticketDraft} use:selectAll onkeydown={ticketKeydown}
-            placeholder="Paste a Jira link; leave empty to unlink" aria-label="Jira ticket link" />
+            placeholder="Jira key or link; leave empty to unlink" aria-label="Jira ticket" />
           <button class="btn small" onclick={() => (ticketDraft = null)}>Cancel</button>
           <button class="btn small primary" onclick={saveTicket}>Save</button>
         {:else}
