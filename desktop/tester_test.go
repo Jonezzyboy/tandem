@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/jira"
@@ -95,5 +98,22 @@ func TestVerdictComment(t *testing.T) {
 	}
 	if got := verdictComment("  ", nil, nil); got != "" {
 		t.Errorf("empty comment = %q", got)
+	}
+}
+
+func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
+	lib := &runningBuild{name: "@acme/ui", done: make(chan struct{})}
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		close(lib.done)
+	}()
+	var lines []string
+	err := waitBuilds(context.Background(), []*runningBuild{lib}, func(l string) { lines = append(lines, l) })
+	if err == nil || !strings.Contains(err.Error(), "@acme/ui failed") || lines[0] != "waiting for @acme/ui to build" {
+		t.Errorf("err %v, lines %q", err, lines)
+	}
+	lib.ok = true
+	if err := waitBuilds(context.Background(), []*runningBuild{lib}, func(string) {}); err != nil {
+		t.Error(err)
 	}
 }

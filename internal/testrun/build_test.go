@@ -75,3 +75,17 @@ func TestBuildStopKillsChildren(t *testing.T) {
 		t.Errorf("stop took %v", d)
 	}
 }
+
+func TestOrderBuildsPutsDependenciesFirst(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "app/web/package.json"), `{"name":"app","scripts":{"build":"rollup -c"},"dependencies":{"@acme/ui":"github:acme/ui"}}`)
+	write(t, filepath.Join(root, "ui/package.json"), `{"name":"@acme/ui","scripts":{"build":"node build.js"}}`)
+	targets := append(FindBuilds("acme/app", filepath.Join(root, "app")), FindBuilds("acme/ui", filepath.Join(root, "ui"))...)
+	var got []string
+	for _, b := range OrderBuilds(targets) {
+		got = append(got, b.Repo)
+	}
+	if !slices.Equal(got, []string{"acme/ui", "acme/app"}) {
+		t.Errorf("order = %q", got)
+	}
+}

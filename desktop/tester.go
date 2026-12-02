@@ -864,7 +864,7 @@ func (a *App) TesterBuilds() ([]testrun.BuildTarget, error) {
 	for _, r := range st.Current.Repos {
 		out = append(out, testrun.FindBuilds(r.Name, r.Dir)...)
 	}
-	return out, nil
+	return testrun.OrderBuilds(out), nil
 }
 
 // BuildEvent is a line of a build's output, or, with Done set, how it ended.
@@ -898,13 +898,16 @@ func (a *App) TesterBuild(repo, dir string) error {
 	}
 	id := repo + "\x00" + dir
 	ctx, cancel := context.WithTimeout(a.ctx, 20*time.Minute)
+	name, deps := testrun.Package(path)
+	b := &runningBuild{cancel: cancel, name: name, done: make(chan struct{})}
 	a.mu.Lock()
 	if _, running := a.builds[id]; running {
 		a.mu.Unlock()
 		cancel()
 		return errors.New("that build is already running")
 	}
-	a.builds[id] = cancel
+	waitFor := a.runningDeps(deps)
+	a.builds[id] = b
 	a.mu.Unlock()
 	go func() {
 		defer func() {
@@ -912,11 +915,15 @@ func (a *App) TesterBuild(repo, dir string) error {
 			delete(a.builds, id)
 			a.mu.Unlock()
 			cancel()
+			close(b.done)
 		}()
-		err := testrun.Build(ctx, path, "", func(line string) {
-			a.emit("tester-build", BuildEvent{Repo: repo, Dir: dir, Line: line})
-		})
-		ev := BuildEvent{Repo: repo, Dir: dir, Done: true, OK: err == nil}
+		onLine := func(line string) { a.emit("tester-build", BuildEvent{Repo: repo, Dir: dir, Line: line}) }
+		err := waitBuilds(ctx, waitFor, onLine)
+		if err == nil {
+			err = testrun.Build(ctx, path, "", onLine)
+		}
+		b.ok = err == nil
+		ev := BuildEvent{Repo: repo, Dir: dir, Done: true, OK: b.ok}
 		switch {
 		case errors.Is(ctx.Err(), context.Canceled):
 			ev.Error = "stopped"
@@ -928,12 +935,48 @@ func (a *App) TesterBuild(repo, dir string) error {
 	return nil
 }
 
+// runningBuild is a tester build in progress; ok is set before done closes.
+type runningBuild struct {
+	cancel context.CancelFunc
+	name   string
+	done   chan struct{}
+	ok     bool
+}
+
+// runningDeps are the running builds of the packages in deps, such as a
+// component library an app bundles. Callers hold a.mu.
+func (a *App) runningDeps(deps []string) []*runningBuild {
+	var out []*runningBuild
+	for _, b := range a.builds {
+		if b.name != "" && slices.Contains(deps, b.name) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// waitBuilds waits for deps to finish, failing if any of them failed.
+func waitBuilds(ctx context.Context, deps []*runningBuild, onLine func(string)) error {
+	for _, d := range deps {
+		onLine("waiting for " + d.name + " to build")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-d.done:
+		}
+		if !d.ok {
+			return fmt.Errorf("%s failed to build", d.name)
+		}
+	}
+	return nil
+}
+
 // TesterBuildStop stops the build of dir in repo, if it's running.
 func (a *App) TesterBuildStop(repo, dir string) {
 	a.mu.Lock()
-	cancel := a.builds[repo+"\x00"+dir]
+	b := a.builds[repo+"\x00"+dir]
 	a.mu.Unlock()
-	if cancel != nil {
-		cancel()
+	if b != nil {
+		b.cancel()
 	}
 }

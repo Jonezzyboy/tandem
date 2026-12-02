@@ -390,6 +390,7 @@ export interface TestRepoStatus {
 export interface BuildTarget {
   repo: string
   dir: string
+  name: string
 }
 
 export interface BuildEvent {

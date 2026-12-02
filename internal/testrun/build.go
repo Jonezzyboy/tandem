@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,6 +22,9 @@ type BuildTarget struct {
 	Repo string `json:"repo"`
 	// Dir is the package's directory, relative to the repo; "" is its root.
 	Dir string `json:"dir"`
+	// Name is the package's name; Deps are the packages it depends on.
+	Name string   `json:"name"`
+	Deps []string `json:"-"`
 }
 
 // buildDepth is how many directories deep packages are looked for, enough for
@@ -44,12 +48,15 @@ func FindBuilds(repo, root string) []BuildTarget {
 			}
 			return nil
 		}
-		if d.Name() == "package.json" && hasBuildScript(path) {
+		if d.Name() != "package.json" {
+			return nil
+		}
+		if pkg, ok := readPackage(path); ok && pkg.Scripts["build"] != "" {
 			dir := filepath.ToSlash(filepath.Dir(rel))
 			if dir == "." {
 				dir = ""
 			}
-			out = append(out, BuildTarget{Repo: repo, Dir: dir})
+			out = append(out, BuildTarget{Repo: repo, Dir: dir, Name: pkg.Name, Deps: pkg.deps()})
 		}
 		return nil
 	})
@@ -64,15 +71,43 @@ func depth(dir string) int {
 	return strings.Count(dir, "/") + 1
 }
 
-func hasBuildScript(path string) bool {
+type packageJSON struct {
+	Name            string            `json:"name"`
+	Scripts         map[string]string `json:"scripts"`
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
+}
+
+func (p packageJSON) deps() []string {
+	return append(slices.Collect(maps.Keys(p.Dependencies)), slices.Collect(maps.Keys(p.DevDependencies))...)
+}
+
+func readPackage(path string) (packageJSON, bool) {
+	var pkg packageJSON
 	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
+	return pkg, err == nil && json.Unmarshal(data, &pkg) == nil
+}
+
+// Package is the name of the package.json in dir and the packages it depends on.
+func Package(dir string) (name string, deps []string) {
+	pkg, _ := readPackage(filepath.Join(dir, "package.json"))
+	return pkg.Name, pkg.deps()
+}
+
+// OrderBuilds puts each target after the targets it depends on, keeping the
+// given order otherwise; a dependency cycle keeps its given order.
+func OrderBuilds(ts []BuildTarget) []BuildTarget {
+	out := make([]BuildTarget, 0, len(ts))
+	left := slices.Clone(ts)
+	for len(left) > 0 {
+		i := slices.IndexFunc(left, func(t BuildTarget) bool {
+			return !slices.ContainsFunc(left, func(o BuildTarget) bool { return o.Name != "" && slices.Contains(t.Deps, o.Name) })
+		})
+		i = max(i, 0)
+		out = append(out, left[i])
+		left = slices.Delete(left, i, i+1)
 	}
-	var pkg struct {
-		Scripts map[string]string `json:"scripts"`
-	}
-	return json.Unmarshal(data, &pkg) == nil && pkg.Scripts["build"] != ""
+	return out
 }
 
 // Build installs the package in dir's dependencies and runs its build script,
