@@ -858,13 +858,16 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 	if len(req.Repos) == 0 {
 		return nil, errors.New("pick at least one repo")
 	}
-	var ticket string
+	var ticket, branchTicket string
 	if strings.TrimSpace(req.Ticket) != "" {
-		r, ok := jira.Parse(req.Ticket)
+		r, ok := a.issueRef(req.Ticket)
 		if !ok {
-			return nil, errors.New("not a Jira issue link")
+			return nil, errors.New("not a Jira issue link or key")
 		}
 		ticket = r.URL()
+	}
+	if key, upper := jira.KeyInBranch(id); upper && a.Settings().Jira.Site != "" {
+		branchTicket = jira.Ref{Site: a.Settings().Jira.Site, Key: key}.URL()
 	}
 	var repos []workspace.Repo
 	for _, name := range req.Repos {
@@ -874,7 +877,7 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 		}
 		repos = append(repos, r)
 	}
-	_, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket})
+	_, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket, DefaultTicket: branchTicket})
 	if err != nil {
 		return nil, err
 	}

@@ -91,11 +91,24 @@ type JiraTicket struct {
 	NoAccess bool   `json:"noAccess"`
 }
 
-// JiraLookup reads the issue a Jira link points at.
+// issueRef finds the issue in a Jira link, or a bare key such as DEV-123 on
+// the configured site.
+func (a *App) issueRef(text string) (jira.Ref, bool) {
+	if r, ok := jira.Parse(text); ok {
+		return r, true
+	}
+	key, site := strings.ToUpper(strings.TrimSpace(text)), a.Settings().Jira.Site
+	if site == "" || !jira.IsKey(key) {
+		return jira.Ref{}, false
+	}
+	return jira.Ref{Site: site, Key: key}, true
+}
+
+// JiraLookup reads the issue a Jira link or key points at.
 func (a *App) JiraLookup(link string) (JiraTicket, error) {
-	r, ok := jira.Parse(link)
+	r, ok := a.issueRef(link)
 	if !ok {
-		return JiraTicket{}, errors.New("not a Jira issue link")
+		return JiraTicket{}, errors.New("not a Jira issue link or key")
 	}
 	t := JiraTicket{Key: r.Key, URL: r.URL()}
 	ctx, cancel := context.WithTimeout(a.ctx, 15*time.Second)
@@ -137,7 +150,8 @@ func (a *App) GuessTicket(branch string) JiraTicket {
 	return t
 }
 
-// SetTicket links change id to a Jira issue, or unlinks it when link is empty.
+// SetTicket links change id to a Jira issue by link or key, or unlinks it
+// when link is empty.
 func (a *App) SetTicket(id, link string) error {
 	lock := a.opLock(id)
 	lock.Lock()
@@ -148,9 +162,12 @@ func (a *App) SetTicket(id, link string) error {
 	}
 	c.Ticket = ""
 	if strings.TrimSpace(link) != "" {
-		r, ok := jira.Parse(link)
+		r, ok := a.issueRef(link)
 		if !ok {
-			return errors.New("not a Jira issue link")
+			if a.Settings().Jira.Site == "" && jira.IsKey(strings.ToUpper(strings.TrimSpace(link))) {
+				return errors.New("add your Jira site in Settings to link a ticket by key")
+			}
+			return errors.New("not a Jira issue link or key")
 		}
 		c.Ticket = r.URL()
 	}
