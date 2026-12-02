@@ -102,18 +102,18 @@ func TestVerdictComment(t *testing.T) {
 }
 
 func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
-	zinc := &runningBuild{name: "@kubex/zinc", done: make(chan struct{})}
+	lib := &runningBuild{name: "@acme/ui", done: make(chan struct{})}
 	go func() {
 		time.Sleep(20 * time.Millisecond)
-		close(zinc.done)
+		close(lib.done)
 	}()
 	var lines []string
-	err := waitBuilds(context.Background(), []*runningBuild{zinc}, func(l string) { lines = append(lines, l) })
-	if err == nil || !strings.Contains(err.Error(), "@kubex/zinc failed") || lines[0] != "waiting for @kubex/zinc to build" {
+	err := waitBuilds(context.Background(), []*runningBuild{lib}, func(l string) { lines = append(lines, l) })
+	if err == nil || !strings.Contains(err.Error(), "@acme/ui failed") || lines[0] != "waiting for @acme/ui to build" {
 		t.Errorf("err %v, lines %q", err, lines)
 	}
-	zinc.ok = true
-	if err := waitBuilds(context.Background(), []*runningBuild{zinc}, func(string) {}); err != nil {
+	lib.ok = true
+	if err := waitBuilds(context.Background(), []*runningBuild{lib}, func(string) {}); err != nil {
 		t.Error(err)
 	}
 }

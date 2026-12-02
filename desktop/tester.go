@@ -943,8 +943,8 @@ type runningBuild struct {
 	ok     bool
 }
 
-// runningDeps are the running builds of the packages in deps, such as zinc's
-// for rubix, which bundles zinc's output. Callers hold a.mu.
+// runningDeps are the running builds of the packages in deps, such as a
+// component library an app bundles. Callers hold a.mu.
 func (a *App) runningDeps(deps []string) []*runningBuild {
 	var out []*runningBuild
 	for _, b := range a.builds {

@@ -78,14 +78,14 @@ func TestBuildStopKillsChildren(t *testing.T) {
 
 func TestOrderBuildsPutsDependenciesFirst(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "rubix/static/package.json"), `{"name":"rubix","scripts":{"build":"rollup -c"},"dependencies":{"@kubex/zinc":"github:kubex/zinc"}}`)
-	write(t, filepath.Join(root, "zinc/package.json"), `{"name":"@kubex/zinc","scripts":{"build":"node build.js"}}`)
-	targets := append(FindBuilds("kubex/rubix", filepath.Join(root, "rubix")), FindBuilds("kubex/zinc", filepath.Join(root, "zinc"))...)
+	write(t, filepath.Join(root, "app/web/package.json"), `{"name":"app","scripts":{"build":"rollup -c"},"dependencies":{"@acme/ui":"github:acme/ui"}}`)
+	write(t, filepath.Join(root, "ui/package.json"), `{"name":"@acme/ui","scripts":{"build":"node build.js"}}`)
+	targets := append(FindBuilds("acme/app", filepath.Join(root, "app")), FindBuilds("acme/ui", filepath.Join(root, "ui"))...)
 	var got []string
 	for _, b := range OrderBuilds(targets) {
 		got = append(got, b.Repo)
 	}
-	if !slices.Equal(got, []string{"kubex/zinc", "kubex/rubix"}) {
+	if !slices.Equal(got, []string{"acme/ui", "acme/app"}) {
 		t.Errorf("order = %q", got)
 	}
 }
