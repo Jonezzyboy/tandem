@@ -75,3 +75,17 @@ func TestBuildStopKillsChildren(t *testing.T) {
 		t.Errorf("stop took %v", d)
 	}
 }
+
+func TestOrderBuildsPutsDependenciesFirst(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "rubix/static/package.json"), `{"name":"rubix","scripts":{"build":"rollup -c"},"dependencies":{"@kubex/zinc":"github:kubex/zinc"}}`)
+	write(t, filepath.Join(root, "zinc/package.json"), `{"name":"@kubex/zinc","scripts":{"build":"node build.js"}}`)
+	targets := append(FindBuilds("kubex/rubix", filepath.Join(root, "rubix")), FindBuilds("kubex/zinc", filepath.Join(root, "zinc"))...)
+	var got []string
+	for _, b := range OrderBuilds(targets) {
+		got = append(got, b.Repo)
+	}
+	if !slices.Equal(got, []string{"kubex/zinc", "kubex/rubix"}) {
+		t.Errorf("order = %q", got)
+	}
+}

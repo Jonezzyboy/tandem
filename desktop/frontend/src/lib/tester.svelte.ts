@@ -67,7 +67,14 @@ export async function runBuild(t: BuildTarget) {
 async function buildMoved(repos: string[]) {
   if (!repos.length) return
   await loadBuilds()
-  for (const t of tester.buildTargets) if (repos.includes(t.repo) && !tester.builds[buildKey(t)]?.running) runBuild(t)
+  await buildEach(tester.buildTargets.filter((t) => repos.includes(t.repo)))
+}
+
+// buildEach starts the builds of targets that aren't running, in the backend's
+// order: each is registered before the next starts, so a package depending on
+// an earlier one waits for its build.
+export async function buildEach(targets: BuildTarget[]) {
+  for (const t of targets) if (!tester.builds[buildKey(t)]?.running) await runBuild(t)
 }
 
 export function stopBuild(t: BuildTarget) {

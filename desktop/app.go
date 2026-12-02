@@ -53,7 +53,7 @@ type App struct {
 	inboxAt  time.Time
 	trains   map[string]context.CancelFunc
 	// builds are the tester's npm builds running, by repo and package dir.
-	builds map[string]context.CancelFunc
+	builds map[string]*runningBuild
 	// goup records each automatic go get by change, leg, dir, module and rev,
 	// with its error ("" on success), so one merge commit is tried once.
 	goup     map[string]string
@@ -95,7 +95,7 @@ func NewApp(store change.Store, roots []string) *App {
 		inflight:  map[string]bool{},
 		ops:       map[string]*sync.Mutex{},
 		trains:    map[string]context.CancelFunc{},
-		builds:    map[string]context.CancelFunc{},
+		builds:    map[string]*runningBuild{},
 		goup:      map[string]string{},
 		reviewers: map[string]reviewerCache{},
 		settings:  defaultSettings(),

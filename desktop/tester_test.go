@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/jira"
@@ -95,5 +98,22 @@ func TestVerdictComment(t *testing.T) {
 	}
 	if got := verdictComment("  ", nil, nil); got != "" {
 		t.Errorf("empty comment = %q", got)
+	}
+}
+
+func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
+	zinc := &runningBuild{name: "@kubex/zinc", done: make(chan struct{})}
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		close(zinc.done)
+	}()
+	var lines []string
+	err := waitBuilds(context.Background(), []*runningBuild{zinc}, func(l string) { lines = append(lines, l) })
+	if err == nil || !strings.Contains(err.Error(), "@kubex/zinc failed") || lines[0] != "waiting for @kubex/zinc to build" {
+		t.Errorf("err %v, lines %q", err, lines)
+	}
+	zinc.ok = true
+	if err := waitBuilds(context.Background(), []*runningBuild{zinc}, func(string) {}); err != nil {
+		t.Error(err)
 	}
 }

@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { api, errorText } from '@lib/api'
   import { navigate } from '@lib/state.svelte'
-  import { buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
+  import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
   import { ago, shortRepo } from '@lib/format'
   import type { BuildTarget, PlanRepo, TestCheck, TesterPlan, TestPR, TestStep, VerdictOption } from '@lib/types'
   import Description from './Description.svelte'
@@ -68,9 +68,6 @@
     return { text: `built ${ago(b.at, now)} ago`, tone: 'ok' }
   }
   const anyBuilding = $derived(tester.buildTargets.some((t) => tester.builds[buildKey(t)]?.running))
-  function buildAll() {
-    for (const t of tester.buildTargets) if (!tester.builds[buildKey(t)]?.running) runBuild(t)
-  }
   function scrollEnd(node: HTMLElement, _lines: number) {
     node.scrollTop = node.scrollHeight
     return { update() { node.scrollTop = node.scrollHeight } }
@@ -335,7 +332,7 @@
           <section class="panel builds" aria-label="Builds">
             <div class="panel-head">
               <span class="eyebrow">Builds · npm install, then npm run build</span>
-              {#if tester.buildTargets.length > 1}<button class="btn small" disabled={anyBuilding} onclick={buildAll}>Build all</button>{/if}
+              {#if tester.buildTargets.length > 1}<button class="btn small" disabled={anyBuilding} onclick={() => buildEach(tester.buildTargets)}>Build all</button>{/if}
             </div>
             {#each tester.buildTargets as t (buildKey(t))}
               {@const b = tester.builds[buildKey(t)]}
