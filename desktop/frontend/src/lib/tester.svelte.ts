@@ -62,6 +62,14 @@ export async function runBuild(t: BuildTarget) {
   }
 }
 
+// buildMoved starts the builds in repos whose checkout just changed, so the
+// packages under test match the code.
+async function buildMoved(repos: string[]) {
+  if (!repos.length) return
+  await loadBuilds()
+  for (const t of tester.buildTargets) if (repos.includes(t.repo) && !tester.builds[buildKey(t)]?.running) runBuild(t)
+}
+
 export function stopBuild(t: BuildTarget) {
   api.testerBuildStop(t.repo, t.dir)
 }
@@ -135,6 +143,7 @@ export async function startTest(key: string, title: string, url: string, repos: 
     }
     await loadState()
     loadStatus()
+    buildMoved(steps.filter((s) => s.ok).map((s) => s.repo))
     return steps
   } catch (e) {
     fail(e)
@@ -153,6 +162,7 @@ export async function pullLatest() {
     tester.pullNote = moved.length ? `updated ${moved.map((s) => shortRepo(s.repo)).join(', ')}` : steps.every((s) => s.ok) ? 'already up to date' : ''
     const stuck = steps.filter((s) => !s.ok)
     if (stuck.length) fail(stuck.map((s) => `${shortRepo(s.repo)}: ${s.message}`).join('; '))
+    buildMoved(moved.map((s) => s.repo))
     await loadStatus()
   } catch (e) {
     fail(e)
