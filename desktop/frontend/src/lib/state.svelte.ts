@@ -80,7 +80,13 @@ function recordTrain(ev: TrainEvent) {
   log(ev.change, `Train · ${where}${ev.phase} ${ev.detail}`.trim(), ev.phase === 'merged' || ev.phase === 'done' ? 'ok' : 'muted')
 }
 
+// loadChanges rereads the change list, which picks up changes td made while the app was open.
+export function loadChanges() {
+  api.changes().then((c) => { app.changes = c }).catch(fail)
+}
+
 export function loadInbox(force: boolean) {
+  loadChanges()
   app.inboxLoading = true
   api.inbox(force)
     .then((i) => { app.inbox = i })
@@ -140,8 +146,8 @@ export async function takeLink() {
 }
 
 export function init() {
-  api.changes().then((c) => { app.changes = c }).catch(fail)
   loadInbox(false)
+  window.addEventListener('focus', loadChanges)
   on<ChangeView>('change', (v) => { app.views[v.id] = v })
   on<ChangeSummary[]>('changes', (c) => { app.changes = c })
   on<Inbox>('inbox', (i) => { app.inbox = i })
