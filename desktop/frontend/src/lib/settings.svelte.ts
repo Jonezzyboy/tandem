@@ -2,7 +2,7 @@ import * as App from '@wailsjs/go/main/App'
 import { errorText, on } from './api'
 import type { Update } from './types'
 
-export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 'contrast'
+export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 'contrast' | 'cyperbunk'
 
 export interface Settings {
   theme: ThemeId
@@ -74,14 +74,28 @@ export interface Account {
   error: string
 }
 
-export const themes: { id: ThemeId; name: string; note: string }[] = [
+export const themes: { id: ThemeId; name: string; note: string; hidden?: boolean }[] = [
   { id: 'graphite', name: 'Graphite', note: 'The default dark theme' },
   { id: 'paper', name: 'Paper', note: 'Light, on a warm ground' },
   { id: 'midnight', name: 'Midnight', note: 'Deep blue dark' },
   { id: 'forest', name: 'Forest', note: 'Green-tinted dark' },
   { id: 'contrast', name: 'High contrast', note: 'Pure black, brighter text and borders' },
   { id: 'system', name: 'System', note: 'Paper or Graphite, following macOS' },
+  { id: 'cyperbunk', name: 'Cyperbunk', note: 'Wake up, operator', hidden: true },
 ]
+
+const secret = 'cyperbunk'
+let typed = ''
+
+// Typing the secret anywhere outside a text field toggles the hidden theme.
+export function secretKey(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null
+  if (e.metaKey || e.ctrlKey || e.altKey || e.key.length !== 1 || el?.closest('input, textarea, select, [contenteditable]')) return
+  typed = (typed + e.key.toLowerCase()).slice(-secret.length)
+  if (typed !== secret) return
+  typed = ''
+  saveSettings({ theme: prefs.settings.theme === 'cyperbunk' ? 'graphite' : 'cyperbunk' })
+}
 
 export type Scope = 'app' | 'change'
 

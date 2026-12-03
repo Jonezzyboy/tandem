@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { activeChanges, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
-  import { actions, initSettings, prefs, saveSettings, shortcutFor, shortcutFromEvent } from './lib/settings.svelte'
+  import { actions, initSettings, prefs, saveSettings, secretKey, shortcutFor, shortcutFromEvent } from './lib/settings.svelte'
   import { api } from './lib/api'
   import Sidebar from './components/Sidebar.svelte'
   import ChangeView from './components/ChangeView.svelte'
@@ -66,6 +66,7 @@
   // ⌘R is always taken over so the webview never reloads and drops state.
   function onKey(e: KeyboardEvent) {
     if (prefs.recording) return
+    secretKey(e)
     const pressed = shortcutFromEvent(e)
     if (!pressed) return
     const action = actions.find((a) => shortcutFor(a.id) === pressed)

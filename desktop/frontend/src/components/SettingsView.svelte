@@ -341,7 +341,7 @@
   <section aria-labelledby="s-theme">
     <h2 id="s-theme">Appearance</h2>
     <div class="themes" role="radiogroup" aria-labelledby="s-theme">
-      {#each themes as t (t.id)}
+      {#each themes.filter((t) => !t.hidden || prefs.settings.theme === t.id) as t (t.id)}
         {@const preview = t.id === 'system' ? (prefs.systemDark ? 'graphite' : 'paper') : t.id}
         <button
           class="theme"

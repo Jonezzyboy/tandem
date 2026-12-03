@@ -177,3 +177,52 @@
   --scrim: rgba(23, 24, 28, 0.35);
   --shadow: rgba(23, 24, 28, 0.18);
 }
+
+[data-theme='cyperbunk'] {
+  color-scheme: dark;
+  --bg: #0d0816;
+  --nav: #08050f;
+  --panel: #140c22;
+  --raised: #1a102c;
+  --hover: #26173f;
+  --selected: #2a1546;
+  --line: #2d1c4a;
+  --line-2: #47296e;
+  --text: #f2e9ff;
+  --text-2: #d4c2f2;
+  --muted: #9a87c0;
+  --accent: #ff2bd6;
+  --accent-hover: #ff5ae0;
+  --accent-bg: #3a0f3a;
+  --accent-text: #ff7ae6;
+  --link-hover: #ffb3f1;
+  --on-accent: #0d0816;
+  --ok: #39ff88;
+  --ok-text: #7dffb0;
+  --ok-bg: #0b2a1c;
+  --ok-border: #1f8a52;
+  --warn: #ffd23f;
+  --warn-text: #ffe27a;
+  --warn-bg: #2a2108;
+  --warn-row: #1c1608;
+  --warn-border: #8a6d14;
+  --danger: #c4124f;
+  --danger-hover: #e0185d;
+  --log-bg: #05030a;
+  --scrim: rgba(6, 2, 14, 0.7);
+  --shadow: rgba(255, 43, 214, 0.18);
+}
+
+/* Faint scanlines over the whole app; pointer-events keep it out of the way. */
+html[data-theme='cyperbunk'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, rgba(0, 255, 240, 0.035) 2px 3px);
+}
+
+html[data-theme='cyperbunk'] :is(h1, h2) {
+  text-shadow: 0 0 8px rgba(255, 43, 214, 0.55), 0 0 2px rgba(0, 255, 240, 0.6);
+}

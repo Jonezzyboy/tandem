@@ -91,11 +91,12 @@ type theme struct {
 
 // Keep in sync with the [data-theme] blocks in frontend/src/themes.css.
 var themes = map[string]theme{
-	"graphite": {options.RGBA{R: 17, G: 18, B: 22, A: 255}, true},
-	"midnight": {options.RGBA{R: 14, G: 19, B: 32, A: 255}, true},
-	"forest":   {options.RGBA{R: 16, G: 21, B: 18, A: 255}, true},
-	"contrast": {options.RGBA{R: 0, G: 0, B: 0, A: 255}, true},
-	"paper":    {options.RGBA{R: 243, G: 241, B: 234, A: 255}, false},
+	"graphite":  {options.RGBA{R: 17, G: 18, B: 22, A: 255}, true},
+	"midnight":  {options.RGBA{R: 14, G: 19, B: 32, A: 255}, true},
+	"forest":    {options.RGBA{R: 16, G: 21, B: 18, A: 255}, true},
+	"contrast":  {options.RGBA{R: 0, G: 0, B: 0, A: 255}, true},
+	"paper":     {options.RGBA{R: 243, G: 241, B: 234, A: 255}, false},
+	"cyperbunk": {options.RGBA{R: 13, G: 8, B: 22, A: 255}, true},
 }
 
 func defaultSettings() Settings {
