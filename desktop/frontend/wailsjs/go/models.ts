@@ -173,6 +173,7 @@ export namespace core {
 	    title: string;
 	    ticket: string;
 	    branch: string;
+	    titlePrefix: string;
 	    body: string;
 	    reviewers: string[];
 	    legs: LegView[];
@@ -196,6 +197,7 @@ export namespace core {
 	        this.title = source["title"];
 	        this.ticket = source["ticket"];
 	        this.branch = source["branch"];
+	        this.titlePrefix = source["titlePrefix"];
 	        this.body = source["body"];
 	        this.reviewers = source["reviewers"];
 	        this.legs = this.convertValues(source["legs"], LegView);
@@ -274,6 +276,20 @@ export namespace main {
 	        this.name = source["name"];
 	        this.avatarUrl = source["avatarUrl"];
 	        this.error = source["error"];
+	    }
+	}
+	export class AlsoBuild {
+	    when: string;
+	    build: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AlsoBuild(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.when = source["when"];
+	        this.build = source["build"];
 	    }
 	}
 	export class Attachment {
@@ -972,6 +988,7 @@ export namespace main {
 	    statuses: string[];
 	    cloneMissing: boolean;
 	    readyStatus?: string;
+	    alsoBuild: AlsoBuild[];
 	
 	    static createFrom(source: any = {}) {
 	        return new TesterSettings(source);
@@ -982,7 +999,26 @@ export namespace main {
 	        this.statuses = source["statuses"];
 	        this.cloneMissing = source["cloneMissing"];
 	        this.readyStatus = source["readyStatus"];
+	        this.alsoBuild = this.convertValues(source["alsoBuild"], AlsoBuild);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class Settings {
 	    theme: string;
@@ -1677,6 +1713,8 @@ export namespace testrun {
 	    branch?: string;
 	    stash?: string;
 	    tested?: string;
+	    workspaces?: string[];
+	    goClean?: string[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Repo(source);
@@ -1689,6 +1727,8 @@ export namespace testrun {
 	        this.branch = source["branch"];
 	        this.stash = source["stash"];
 	        this.tested = source["tested"];
+	        this.workspaces = source["workspaces"];
+	        this.goClean = source["goClean"];
 	    }
 	}
 	export class RepoStatus {
@@ -1744,6 +1784,7 @@ export namespace testrun {
 	    repos: Repo[];
 	    verdict?: Verdict;
 	    checks?: Check[];
+	    done?: Tested[];
 	
 	    static createFrom(source: any = {}) {
 	        return new Session(source);
@@ -1758,6 +1799,7 @@ export namespace testrun {
 	        this.repos = this.convertValues(source["repos"], Repo);
 	        this.verdict = this.convertValues(source["verdict"], Verdict);
 	        this.checks = this.convertValues(source["checks"], Check);
+	        this.done = this.convertValues(source["done"], Tested);
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {

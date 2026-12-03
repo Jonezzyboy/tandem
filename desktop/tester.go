@@ -864,7 +864,47 @@ func (a *App) TesterBuilds() ([]testrun.BuildTarget, error) {
 	for _, r := range st.Current.Repos {
 		out = append(out, testrun.FindBuilds(r.Name, r.Dir)...)
 	}
+	for _, t := range a.alsoBuilds(st.Current.Repos) {
+		if slices.ContainsFunc(out, func(o testrun.BuildTarget) bool { return o.Repo == t.Repo && o.Dir == t.Dir }) {
+			continue
+		}
+		// A missing clone keeps the target listed, so building it shows why it can't.
+		if root, err := a.buildRoot(st.Current.Repos, t.Repo); err == nil {
+			t.Name, t.Deps = testrun.Package(filepath.Join(root, filepath.FromSlash(t.Dir)))
+		}
+		out = append(out, t)
+	}
 	return testrun.OrderBuilds(out), nil
+}
+
+// alsoBuilds are the packages the AlsoBuild settings add for repos under test.
+func (a *App) alsoBuilds(repos []testrun.Repo) []testrun.BuildTarget {
+	var out []testrun.BuildTarget
+	for _, ab := range a.Settings().Tester.AlsoBuild {
+		if !slices.ContainsFunc(repos, func(r testrun.Repo) bool { return r.Name == ab.When }) {
+			continue
+		}
+		parts := strings.SplitN(ab.Build, "/", 3)
+		t := testrun.BuildTarget{Repo: parts[0] + "/" + parts[1]}
+		if len(parts) == 3 {
+			t.Dir = parts[2]
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// buildRoot is the checkout repo builds in: its dir under test, or the clone
+// of a repo an AlsoBuild setting adds.
+func (a *App) buildRoot(repos []testrun.Repo, repo string) (string, error) {
+	if i := slices.IndexFunc(repos, func(r testrun.Repo) bool { return r.Name == repo }); i >= 0 {
+		return repos[i].Dir, nil
+	}
+	if !slices.ContainsFunc(a.alsoBuilds(repos), func(t testrun.BuildTarget) bool { return t.Repo == repo }) {
+		return "", fmt.Errorf("%s isn't under test", repo)
+	}
+	r, err := workspace.Resolve(a.codeRoots(), repo)
+	return r.Path, err
 }
 
 // BuildEvent is a line of a build's output, or, with Done set, how it ended.
@@ -887,11 +927,10 @@ func (a *App) TesterBuild(repo, dir string) error {
 	if st.Current == nil {
 		return errors.New("nothing is being tested")
 	}
-	i := slices.IndexFunc(st.Current.Repos, func(r testrun.Repo) bool { return r.Name == repo })
-	if i < 0 {
-		return fmt.Errorf("%s isn't under test", repo)
+	root, err := a.buildRoot(st.Current.Repos, repo)
+	if err != nil {
+		return err
 	}
-	root := st.Current.Repos[i].Dir
 	path := filepath.Join(root, filepath.FromSlash(dir))
 	if rel, err := filepath.Rel(root, path); err != nil || strings.HasPrefix(rel, "..") {
 		return fmt.Errorf("%s is outside %s", dir, repo)

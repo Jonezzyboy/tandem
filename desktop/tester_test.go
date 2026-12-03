@@ -2,11 +2,14 @@ package main
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/jira"
 	"github.com/jonezzyboy/tandem/internal/testrun"
@@ -115,5 +118,33 @@ func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
 	lib.ok = true
 	if err := waitBuilds(context.Background(), []*runningBuild{lib}, func(string) {}); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestAlsoBuildAddsOtherReposWhenUnderTest(t *testing.T) {
+	s := normalize(Settings{Tester: TesterSettings{AlsoBuild: []AlsoBuild{
+		{When: " acme/ui ", Build: "acme/console/static/"},
+		{When: "acme/ui", Build: "acme/console/static"},
+		{When: "ui", Build: "acme/console"},
+		{When: "acme/api", Build: "acme/console"},
+	}}})
+	if len(s.Tester.AlsoBuild) != 2 || s.Tester.AlsoBuild[0] != (AlsoBuild{"acme/ui", "acme/console/static"}) {
+		t.Fatalf("normalized = %+v", s.Tester.AlsoBuild)
+	}
+	root := t.TempDir()
+	os.MkdirAll(filepath.Join(root, "acme/console/.git"), 0o755)
+	s.Roots = []string{root}
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	a.settings = s
+
+	repos := []testrun.Repo{{Name: "acme/ui", Dir: "/x/ui"}}
+	if got := a.alsoBuilds(repos); len(got) != 1 || got[0].Repo != "acme/console" || got[0].Dir != "static" {
+		t.Errorf("alsoBuilds = %+v", got)
+	}
+	if dir, err := a.buildRoot(repos, "acme/console"); err != nil || dir != filepath.Join(root, "acme/console") {
+		t.Errorf("console root = %q, %v", dir, err)
+	}
+	if _, err := a.buildRoot([]testrun.Repo{{Name: "acme/web"}}, "acme/console"); err == nil {
+		t.Error("console builds without acme/ui under test")
 	}
 }

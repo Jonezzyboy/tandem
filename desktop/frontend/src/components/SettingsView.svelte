@@ -127,6 +127,9 @@
     saveSettings({ tester: { ...prefs.settings.tester, ...next } })
   }
 
+  const parseAlsoBuild = (text: string) => text.split('\n').map((l) => l.trim().split(/\s+/))
+    .filter((w) => w.length === 2).map(([when, build]) => ({ when, build }))
+
   let jiraStatuses = $state<string[] | null>(null)
   let jiraStatusesError = $state('')
   $effect(() => {
@@ -235,6 +238,13 @@
         <label class="choice">
           <input type="checkbox" checked={prefs.settings.tester.cloneMissing} onchange={(e) => saveTester({ cloneMissing: e.currentTarget.checked })} />
           Clone a change's repos that aren't on this machine yet
+        </label>
+        <label class="stack">
+          <span>Also build</span>
+          <span class="small muted">One rule per line: a repo, then a package to build whenever that repo is under test, e.g. <span class="mono">acme/ui acme/console/web</span>. Packages that depend on others build after them.</span>
+          <textarea class="input mono" rows="3" placeholder="acme/ui acme/console/web"
+                    value={prefs.settings.tester.alsoBuild.map((b) => `${b.when} ${b.build}`).join('\n')}
+                    onchange={(e) => saveTester({ alsoBuild: parseAlsoBuild(e.currentTarget.value) })}></textarea>
         </label>
         {#if !prefs.settings.jira.site}<span class="small warn">Add your Jira site below so Tandem can find tickets to test.</span>{/if}
       </div>

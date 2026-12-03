@@ -17,8 +17,9 @@ export interface Settings {
   // the merge train finishes; "" leaves it.
   jira: { email: string; site: string; onPRs: string; onMerged: string }
   mode: 'developer' | 'tester'
-  // Jira statuses whose tickets are ready to test.
-  tester: { statuses: string[]; cloneMissing: boolean }
+  // Jira statuses whose tickets are ready to test. alsoBuild adds the build
+  // ("vendor/repo" or "vendor/repo/dir") whenever repo `when` is under test.
+  tester: { statuses: string[]; cloneMissing: boolean; alsoBuild: { when: string; build: string }[] }
   // Folders holding <owner>/<repo> clones; empty means $TANDEM_ROOT or ~/code.
   roots: string[]
   notify: Record<NotifyKind, boolean>
@@ -122,7 +123,7 @@ export const prefs = $state({
     triage: { enabled: false, url: 'http://localhost:11434', model: 'nimble', minConfidence: 0.85, retries: 1 },
     jira: { email: '', site: '', onPRs: '', onMerged: '' },
     mode: 'developer',
-    tester: { statuses: [], cloneMissing: true },
+    tester: { statuses: [], cloneMissing: true, alsoBuild: [] },
     roots: [],
     notify: { ci: true, review: true, merged: true, pins: true, train: true, requests: true },
     setupSeen: true,

@@ -72,6 +72,15 @@ type TesterSettings struct {
 	CloneMissing bool     `json:"cloneMissing"`
 	// ReadyStatus is the single status of 0.19, read only to migrate it.
 	ReadyStatus string `json:"readyStatus,omitempty"`
+	// AlsoBuild adds builds from other repos whenever a repo is under test.
+	AlsoBuild []AlsoBuild `json:"alsoBuild"`
+}
+
+// AlsoBuild is a package to build, as "vendor/repo" or "vendor/repo/dir",
+// whenever the repo When is under test.
+type AlsoBuild struct {
+	When  string `json:"when"`
+	Build string `json:"build"`
 }
 
 // theme is a theme's window background and whether macOS should draw it dark.
@@ -173,6 +182,14 @@ func normalize(s Settings) Settings {
 		statuses = []string{}
 	}
 	t.Statuses = statuses
+	also := []AlsoBuild{}
+	for _, b := range t.AlsoBuild {
+		b = AlsoBuild{strings.Trim(strings.TrimSpace(b.When), "/"), strings.Trim(strings.TrimSpace(b.Build), "/")}
+		if strings.Count(b.When, "/") == 1 && strings.Count(b.Build, "/") >= 1 && !slices.Contains(also, b) {
+			also = append(also, b)
+		}
+	}
+	t.AlsoBuild = also
 	var roots []string
 	for _, r := range s.Roots {
 		if r = expandHome(strings.TrimSpace(r)); r != "" && !slices.Contains(roots, r) {
