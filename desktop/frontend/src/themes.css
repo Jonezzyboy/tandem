@@ -226,3 +226,51 @@ html[data-theme='cyperbunk'] body::after {
 html[data-theme='cyperbunk'] :is(h1, h2) {
   text-shadow: 0 0 8px rgba(255, 43, 214, 0.55), 0 0 2px rgba(0, 255, 240, 0.6);
 }
+
+[data-theme='dalmatian'] {
+  color-scheme: light;
+  --bg: #fcfcfa;
+  --nav: #f4f3ef;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --hover: #efeee9;
+  --selected: #e4e3dd;
+  --line: #deddd6;
+  --line-2: #bdbcb4;
+  --text: #121212;
+  --text-2: #2e2e2e;
+  --muted: #5c5c58;
+  --accent: #c8102e;
+  --accent-hover: #a50d26;
+  --accent-bg: #fbe3e6;
+  --accent-text: #a50d26;
+  --link-hover: #7d0a1d;
+  --on-accent: #ffffff;
+  --ok: #1f7a4d;
+  --ok-text: #1a6b43;
+  --ok-bg: #e2f2e8;
+  --ok-border: #9fcfb2;
+  --warn: #b8440b;
+  --warn-text: #a03b09;
+  --warn-bg: #fbe9dd;
+  --warn-row: #fdf3ec;
+  --warn-border: #e3b394;
+  --danger: #b3361a;
+  --danger-hover: #9a2d15;
+  --log-bg: #f7f7f4;
+  --scrim: rgba(18, 18, 18, 0.35);
+  --shadow: rgba(18, 18, 18, 0.18);
+}
+
+/* Faint spots behind the sidebar; background-image only, so each nav keeps its own colour. */
+html[data-theme='dalmatian'] nav {
+  background-image:
+    radial-gradient(ellipse 14px 11px at 22% 9%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 8px 9px at 78% 17%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 18px 13px at 55% 34%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 7px 6px at 12% 47%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 12px 15px at 84% 58%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 10px 8px at 35% 71%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 16px 12px at 68% 86%, rgba(18, 18, 18, 0.09) 98%, transparent),
+    radial-gradient(ellipse 6px 7px at 18% 93%, rgba(18, 18, 18, 0.09) 98%, transparent);
+}
