@@ -153,9 +153,11 @@ func (a *App) GuessTicket(branch string) JiraTicket {
 // SetTicket links change id to a Jira issue by link or key, or unlinks it
 // when link is empty.
 func (a *App) SetTicket(id, link string) error {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err

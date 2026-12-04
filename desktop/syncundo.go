@@ -88,9 +88,11 @@ func (a *App) CanUndoSync(id string) []string {
 // git reset --keep so nothing uncommitted is lost. A leg that has moved on
 // since, by a new commit or a switch, is left alone.
 func (a *App) UndoSync(id string) ([]LegResult, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err

@@ -206,6 +206,18 @@ func (a *App) opLock(id string) *sync.Mutex {
 	return a.ops[id]
 }
 
+var errBusy = errors.New("a merge train or another action is using this change: try again once it finishes")
+
+// claim takes change id's lock for a user action, failing fast instead of
+// queueing behind a long holder such as a merge train and running late.
+func (a *App) claim(id string) (func(), error) {
+	lock := a.opLock(id)
+	if !lock.TryLock() {
+		return nil, errBusy
+	}
+	return lock.Unlock, nil
+}
+
 func (a *App) refresh(id string, remote bool) {
 	key := id + ":local"
 	if remote {
@@ -504,9 +516,11 @@ type LegResult struct {
 }
 
 func (a *App) Sync(id string) ([]LegResult, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err
@@ -663,9 +677,11 @@ func (a *App) PlanPRs(id string, req PRRequest) (PRPreview, error) {
 }
 
 func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return PRPreview{}, err
+	}
+	defer unlock()
 	c, title, g, err := a.prepare(id, req)
 	if err != nil {
 		return PRPreview{}, err
@@ -852,9 +868,11 @@ type StartItem struct {
 
 func (a *App) Start(req StartRequest) ([]StartItem, error) {
 	id := strings.TrimSpace(req.ID)
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if len(req.Repos) == 0 {
 		return nil, errors.New("pick at least one repo")
 	}
@@ -912,9 +930,11 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 }
 
 func (a *App) Link(id, upstream, downstream string) error {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err
@@ -950,9 +970,11 @@ func (a *App) Reorder(ids []string) error {
 // Rename sets change id's title; a leading title prefix is dropped, as PR
 // titles add it back.
 func (a *App) Rename(id, title string) error {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err
@@ -968,9 +990,11 @@ func (a *App) Rename(id, title string) error {
 // SetBranch points change id at branch, renaming the current branch in legs
 // that don't have it yet.
 func (a *App) SetBranch(id, branch string) error {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err
