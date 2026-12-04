@@ -505,14 +505,16 @@
     {#if stack.length}
       <nav class="stack-strip" aria-label="Stack">
         <span class="eyebrow">Stack</span>
-        {#each stack as p, i (p.id)}
-          {#if i}<span class="muted" aria-hidden="true">›</span>{/if}
-          {#if p.id === id}
-            <span class="mono current" aria-current="page">{i + 1}. {p.branch}</span>
-          {:else}
-            <button class="link mono" onclick={() => navigate({ name: 'change', id: p.id })} title={p.title}>{i + 1}. {p.branch}</button>
-          {/if}
-        {/each}
+        <ol class="parts">
+          {#each stack as p, i (p.id)}
+            <li>
+              <button class="part" class:current={p.id === id} aria-current={p.id === id ? 'page' : undefined}
+                onclick={() => p.id !== id && navigate({ name: 'change', id: p.id })} title="{p.branch}{p.title ? ` · ${p.title}` : ''}">
+                <span class="num mono">{i + 1}</span><span class="name">{p.title || p.branch}</span>
+              </button>
+            </li>
+          {/each}
+        </ol>
         {#if onTop}
           <button class="btn small next-part" onclick={() => (stackOpen = true)}><Icon name="plus" size={13} />Next part</button>
         {/if}
@@ -810,11 +812,28 @@
   .rerun { width: 24px; height: 24px; flex-shrink: 0; }
   .ticket-id, .branch-btn { display: inline-flex; align-items: center; gap: 4px; }
   .stack-strip {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px 8px 16px; border-radius: 12px;
+    display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
-  .stack-strip .current { font-weight: 600; }
-  .stack-strip .next-part { margin-left: auto; min-height: 26px; }
+  .stack-strip .parts { flex: 1; min-width: 0; display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
+  .stack-strip li { flex: 0 1 auto; min-width: 0; display: flex; }
+  .stack-strip .part {
+    display: flex; align-items: center; gap: 8px; max-width: 260px; min-width: 0; padding: 4px 10px 4px 4px;
+    border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text-2); cursor: pointer;
+    transition: transform 160ms ease-out;
+  }
+  .stack-strip .part:active:not(.current) { transform: scale(0.97); }
+  @media (hover: hover) and (pointer: fine) {
+    .stack-strip .part:not(.current):hover { background: var(--hover); color: var(--text); }
+  }
+  .stack-strip .part.current { background: var(--accent-bg); border-color: var(--accent); color: var(--text); cursor: default; }
+  .stack-strip .num {
+    flex-shrink: 0; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%;
+    font-size: 11px; background: var(--raised); border: 1px solid var(--line-2);
+  }
+  .stack-strip .current .num { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .stack-strip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stack-strip .next-part { flex-shrink: 0; min-height: 26px; }
   .ticket-strip {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px 10px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
