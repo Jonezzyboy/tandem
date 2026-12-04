@@ -57,6 +57,9 @@ func runPR(ctx context.Context, e *env, args []string) error {
 		return err
 	}
 	opts := core.PROptions{Draft: *draft, Ready: *ready, ForceWithLease: *forceLease}
+	if all, err := e.store.List(); err == nil {
+		opts.Stack = core.Stack(all, c)
+	}
 	plans := core.PlanPRs(ctx, c, g, opts)
 
 	fmt.Fprintf(e.out, "%s  %s\n", e.ui.Bold(c.ID), t)

@@ -37,6 +37,8 @@ type PROptions struct {
 	Draft          bool
 	Ready          bool
 	ForceWithLease bool
+	// Stack is the change's line of parts, bottom first, listed in each PR.
+	Stack []*change.Change
 }
 
 // TitlePrefix leads a change's PR titles: the Jira key in its branch, else its ID.
@@ -135,7 +137,7 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 			continue
 		}
 		wg.Go(func() {
-			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket))
+			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket, stackFor(c, p, o.Stack)))
 			if updated == p.State.PR.Body {
 				return
 			}
@@ -161,6 +163,22 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 		})
 	}
 	wg.Wait()
+}
+
+// stackFor is the stack as listed in p's PR: each part with its PR in p's repo.
+func stackFor(c *change.Change, p *PRPlan, line []*change.Change) prbody.Stack {
+	var s prbody.Stack
+	for i, x := range line {
+		part := prbody.Part{Branch: x.Branch, Title: x.Title}
+		if x.ID == c.ID {
+			s.At = i
+			part.Number, part.URL = p.State.PR.Number, p.State.PR.URL
+		} else if l, err := x.Leg(p.Leg.Repo); err == nil && l.Repo == p.Leg.Repo && l.PRURL != "" {
+			part.Number, part.URL = l.PR, l.PRURL
+		}
+		s.Parts = append(s.Parts, part)
+	}
+	return s
 }
 
 // baseOnOrigin reports whether GitHub has the leg's base, which a PR into it

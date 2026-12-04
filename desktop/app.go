@@ -687,8 +687,12 @@ func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
 	if err != nil {
 		return PRPreview{}, err
 	}
-	plans := core.PlanPRs(a.ctx, c, g, req.options())
-	core.PublishPRs(a.ctx, c, plans, title, req.options())
+	opts := req.options()
+	if all, err := a.store.List(); err == nil {
+		opts.Stack = core.Stack(all, c)
+	}
+	plans := core.PlanPRs(a.ctx, c, g, opts)
+	core.PublishPRs(a.ctx, c, plans, title, opts)
 	a.dropSyncUndo(id)
 	if err := a.store.Save(c); err != nil {
 		return PRPreview{}, err
