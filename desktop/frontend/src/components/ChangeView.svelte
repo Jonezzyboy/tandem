@@ -829,7 +829,7 @@
   .legs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 1.4fr) minmax(0, 1.3fr) 136px;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 2.4fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 1.1fr) 136px;
     gap: 14px; padding: 13px 16px; align-items: center; border-top: 1px solid var(--line);
   }
   .row.head { border-top: 0; background: var(--panel); padding: 10px 16px; }
