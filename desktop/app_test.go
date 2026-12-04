@@ -246,3 +246,34 @@ func TestActionsFailFastWhileTheChangeIsHeld(t *testing.T) {
 	}
 	unlock()
 }
+
+func TestStackPartsInSummariesAndJiraHold(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	now := time.Now()
+	for _, c := range []*change.Change{
+		{ID: "DEV-1", Branch: "DEV-1", Created: now},
+		{ID: "DEV-1-2", Branch: "DEV-1-2", Parent: "DEV-1", Created: now.Add(time.Second)},
+		{ID: "DEV-7", Branch: "DEV-7", Created: now.Add(time.Minute)},
+	} {
+		if err := a.store.Save(c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	parts := map[string]ChangeSummary{}
+	for _, s := range a.Changes() {
+		parts[s.ID] = s
+	}
+	if parts["DEV-1"].Part != 1 || parts["DEV-1-2"].Part != 2 || parts["DEV-1-2"].Parent != "DEV-1" || parts["DEV-7"].Part != 0 {
+		t.Errorf("summaries: %+v", parts)
+	}
+
+	merged := core.ChangeView{Remote: true, Legs: []core.LegView{{PR: &core.PRView{State: "MERGED"}}}}
+	a.views["DEV-1"] = merged
+	if rest := a.unmergedParts("DEV-1"); len(rest) != 1 || rest[0] != "DEV-1-2" {
+		t.Errorf("DEV-1 would move Jira with DEV-1-2 open: %v", rest)
+	}
+	a.views["DEV-1-2"] = merged
+	if rest := a.unmergedParts("DEV-1-2"); len(rest) != 0 {
+		t.Errorf("whole stack merged, still held by %v", rest)
+	}
+}
