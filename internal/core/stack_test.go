@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -135,5 +136,54 @@ func TestStartPicksUpAStackMadeByHand(t *testing.T) {
 	top, _ = f.store.Load("DEV-2")
 	if top.Parent != "DEV-1" {
 		t.Errorf("DEV-2 wasn't linked under DEV-1: parent %q", top.Parent)
+	}
+}
+
+func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+	g, _ := BuildGraph(part)
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "--delete", "DEV-1")
+	if plans := PlanPRs(ctx, part, g, PROptions{}); plans[0].Err == nil || !strings.Contains(plans[0].Err.Error(), "publish the part it's stacked on first") {
+		t.Errorf("planned a PR into a base GitHub lacks: %+v", plans[0])
+	}
+
+	f.prOn("proto", "DEV-1-2", 7, "OPEN", "DEV-1")
+	f.prOn("proto", "7", 7, "OPEN", "DEV-1")
+
+	tc := TrainPreflight(ctx, part, g)
+	if len(tc) != 1 || !slices.ContainsFunc(tc[0].Problems, func(p string) bool { return strings.HasPrefix(p, "stacked on DEV-1") }) {
+		t.Errorf("train let a part still on its parent through: %+v", tc)
+	}
+
+	f.prOn("proto", "DEV-1", 1, "MERGED", "main")
+	f.prOn("api", "DEV-1", 2, "MERGED", "main")
+	cands, _ := CleanCandidates(ctx, f.store)
+	for _, cc := range cands {
+		if cc.Change.ID == "DEV-1" && (cc.Ready || !strings.Contains(cc.Reason, "DEV-1-2 still stacked on it")) {
+			t.Errorf("DEV-1 cleanable under its part: %+v", cc)
+		}
+	}
+	if cc, _ := DiscardCandidate(ctx, f.store, "DEV-1"); !slices.ContainsFunc(cc.Warnings, func(w string) bool { return strings.Contains(w, "DEV-1-2 is stacked on") }) {
+		t.Errorf("discard didn't warn: %+v", cc.Warnings)
+	}
+
+	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	plans := PlanPRs(ctx, part, g, PROptions{})
+	if !strings.Contains(plans[0].Note, "retarget it from DEV-1 to main") {
+		t.Errorf("plan note %q", plans[0].Note)
+	}
+	PublishPRs(ctx, part, plans, "DEV-1: Retries", PROptions{})
+	edited, _ := os.ReadFile(filepath.Join(f.ghDir, "edited"))
+	if plans[0].Err != nil || !strings.Contains(string(edited), "proto pr edit 7 --base main") {
+		t.Errorf("not retargeted: %v %q", plans[0].Err, edited)
 	}
 }

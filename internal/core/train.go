@@ -115,6 +115,9 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 		case s.PR.State != "OPEN":
 			tc.Problems = append(tc.Problems, "PR closed without merging")
 		default:
+			if on := stackedBase(ctx, c, s.Leg); on != "" {
+				tc.Problems = append(tc.Problems, "stacked on "+on+": merge that part first, then this leg moves onto its own base")
+			}
 			tc.Problems = append(tc.Problems, readiness(s.PR, !repinned[s.Leg.Repo])...)
 			if mods := uncommitted[s.Leg.Repo]; len(mods) > 0 {
 				tc.Problems = append(tc.Problems, "go.mod updated to the merged "+strings.Join(mods, ", ")+" but not committed: commit and push it")
@@ -126,6 +129,18 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 		out = append(out, tc)
 	}
 	return out
+}
+
+// stackedBase is the parent branch a part's leg still sits on, or "" for a
+// leg on its repo's default branch.
+func stackedBase(ctx context.Context, c *change.Change, l *change.Leg) string {
+	if c.Parent == "" {
+		return ""
+	}
+	if def, err := gitx.DefaultBase(ctx, l.Dir()); err == nil && def.Branch == l.Base {
+		return ""
+	}
+	return l.Base
 }
 
 func readiness(pr *gh.PR, checksCount bool) []string {
