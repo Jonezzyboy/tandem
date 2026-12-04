@@ -84,7 +84,7 @@ func runList(ctx context.Context, e *env, args []string) error {
 	var rows [][]ui.Cell
 	for _, c := range all {
 		rows = append(rows, []ui.Cell{
-			{Text: c.ID, Color: e.ui.Bold}, ui.Plain(strconv.Itoa(len(c.Legs)) + " legs"), ui.Plain(c.Title),
+			{Text: c.ID, Color: e.ui.Bold}, ui.Plain(strconv.Itoa(len(c.Legs)) + " legs"), ui.Plain(c.Title), {Text: partLabel(all, c), Color: e.ui.Dim},
 		})
 	}
 	e.ui.Table(e.out, "", rows)

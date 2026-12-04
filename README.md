@@ -262,6 +262,14 @@ changes picks the one it has checked out.
 - **PRs** each carry a Related PRs section between
   `<!-- tandem:related -->` markers. Publishing rewrites only that section, never
   your description. A change with one PR gets just the Jira link, no table.
+- **Stacks** split one ticket's work into parts that merge one after another.
+  A part (`td stack`, or **Stack a part** in the app) is a change on top of
+  another: in repos both share, its branch is cut from, and PR'd into, the part
+  below, and every PR lists the stack. Once the part below merges, the part
+  moves onto `main` by itself: rebased, pushed with a lease, and its PR
+  retargeted. A branch whose open PR already targets another change's branch is
+  picked up as a part of it. The merge train and `td clean` wait for the part
+  below, and the Jira ticket moves only when the whole stack has merged.
 
 ## Commands
 
@@ -269,12 +277,13 @@ changes picks the one it has checked out.
 |---|---|
 | `td start <ID> [repo...] [--existing] [--title T] [--worktree]` | Create a change: a branch per repo, checked out (or a worktree each). `--existing` also takes in every repo that already has a branch named `<ID>`. |
 | `td add [ID] [repo...] [--existing]` | Add repos to a change; the merge order updates. `--existing` adds every repo with the change's branch. |
+| `td stack [ID] [repo...] [--name N] [--title T]` | Start the next part stacked on a change, named like `ABC-123-2` unless `--name` says otherwise, in the named repos or else all of the change's. |
 | `td remove [ID] <repo>...` | Take repos out of a change. Their branches stay. |
 | `td branch [ID] <branch>` | Point a change at another branch. Repos that already have it (locally or on origin) use it as is; the rest have their current branch renamed. |
 | `td switch [ID] [--base]` | Check out the change's branch in every repo, or with `--base` their main branch. |
 | `td status [ID] [--offline]` | Local state, PR, CI and review for every repo, in merge order. |
 | `td check [ID] [repo...]` | Run local checks, all repos at once. |
-| `td sync [ID]` | Fetch every repo and rebase the clean ones onto their base. |
+| `td sync [ID]` | Fetch every repo, move a part off its merged parent, and rebase the clean ones onto their base. |
 | `td pr [ID] [--title] [--body \| --body-file] [--draft] [--ready] [--reviewer a,b] [--dry-run]` | Push, open or update PRs, refresh the Related PRs section in all of them, and with `--ready` take drafts out of draft. |
 | `td link` / `td unlink [ID] <upstream> <downstream>` | Declare or remove a merge-order edge. |
 | `td pin [ID] [--no-commit] [--no-push]` | Point downstream Go repos at their upstream's merge commit, or its pushed commit before it merges, and push. |
