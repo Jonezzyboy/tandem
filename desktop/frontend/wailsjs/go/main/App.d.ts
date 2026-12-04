@@ -70,6 +70,8 @@ export function KeyBranches(arg1:string):Promise<Array<string>>;
 
 export function Link(arg1:string,arg2:string,arg3:string):Promise<void>;
 
+export function NextPartName(arg1:string):Promise<string>;
+
 export function NotificationStatus():Promise<main.NotifyStatus>;
 
 export function OpenEditor(arg1:string):Promise<void>;

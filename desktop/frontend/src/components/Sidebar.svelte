@@ -181,6 +181,7 @@
   <span class="row">
     <span class="id-line">
       <span class="mono id">{c.id}</span>
+      {#if c.part}<span class="part mono" title={c.parent ? `Part ${c.part} of a stack, on ${c.parent}` : 'Bottom part of a stack'}>part {c.part}</span>{/if}
       {#if c.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
     </span>
     {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
@@ -382,6 +383,7 @@
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
   .row > :global(kbd) { flex-shrink: 0; }
   .id { font-size: 12px; color: var(--accent-text); }
+  .part { font-size: 10px; color: var(--text-2); border: 1px solid var(--line-2); border-radius: 4px; padding: 0 4px; }
   /* Plain wrapping text, so the dot trails the ID's last word however it wraps. */
   .id-line { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; }
   .live { flex-shrink: 0; width: 6px; height: 6px; border-radius: 3px; background: var(--ok); }

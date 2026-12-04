@@ -61,9 +61,16 @@ export interface ChangeView {
   graphError?: string
   blocked: number
   worktrees: boolean
+  stack: StackEntry[] | null
   remote: boolean
   remoteAt: string
   checkedAt: string
+}
+
+export interface StackEntry {
+  id: string
+  title: string
+  branch: string
 }
 
 export interface ChangeSummary {
@@ -76,6 +83,8 @@ export interface ChangeSummary {
   failing: number
   remote: boolean
   merged: boolean
+  parent: string
+  part: number
   headline: string
   tone: 'ok' | 'warn' | 'muted'
   created: string
