@@ -1,5 +1,21 @@
 export namespace core {
 	
+	export class StackEntry {
+	    id: string;
+	    title: string;
+	    branch: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new StackEntry(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.title = source["title"];
+	        this.branch = source["branch"];
+	    }
+	}
 	export class EdgeView {
 	    from: string;
 	    to: string;
@@ -181,6 +197,7 @@ export namespace core {
 	    graphError?: string;
 	    blocked: number;
 	    worktrees: boolean;
+	    stack: StackEntry[];
 	    remote: boolean;
 	    // Go type: time
 	    remoteAt: any;
@@ -205,6 +222,7 @@ export namespace core {
 	        this.graphError = source["graphError"];
 	        this.blocked = source["blocked"];
 	        this.worktrees = source["worktrees"];
+	        this.stack = this.convertValues(source["stack"], StackEntry);
 	        this.remote = source["remote"];
 	        this.remoteAt = this.convertValues(source["remoteAt"], null);
 	        this.checkedAt = this.convertValues(source["checkedAt"], null);
@@ -228,6 +246,7 @@ export namespace core {
 		    return a;
 		}
 	}
+	
 	
 	
 	
@@ -336,6 +355,8 @@ export namespace main {
 	    failing: number;
 	    remote: boolean;
 	    merged: boolean;
+	    parent: string;
+	    part: number;
 	    headline: string;
 	    tone: string;
 	    // Go type: time
@@ -356,6 +377,8 @@ export namespace main {
 	        this.failing = source["failing"];
 	        this.remote = source["remote"];
 	        this.merged = source["merged"];
+	        this.parent = source["parent"];
+	        this.part = source["part"];
 	        this.headline = source["headline"];
 	        this.tone = source["tone"];
 	        this.created = this.convertValues(source["created"], null);
@@ -1245,6 +1268,7 @@ export namespace main {
 	    repos: string[];
 	    worktrees: boolean;
 	    ticket: string;
+	    parent: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new StartRequest(source);
@@ -1257,6 +1281,7 @@ export namespace main {
 	        this.repos = source["repos"];
 	        this.worktrees = source["worktrees"];
 	        this.ticket = source["ticket"];
+	        this.parent = source["parent"];
 	    }
 	}
 	export class SyncPreview {

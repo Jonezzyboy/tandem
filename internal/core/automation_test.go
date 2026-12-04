@@ -35,6 +35,8 @@ case "$1 $2" in
   echo "$repo" >> "$FAKE_GH_DIR/merged"
   sha=$(git rev-parse @{u})
   sed -e 's/"state":"OPEN"/"state":"MERGED"/' -e "s/\"mergeCommit\":null/\"mergeCommit\":{\"oid\":\"$sha\"}/" "$f" > "$f.tmp" && mv "$f.tmp" "$f" ;;
+"pr edit")
+  echo "$repo $*" >> "$FAKE_GH_DIR/edited" ;;
 "run view")
   echo "--- FAIL: TestThing (30.00s) timeout" ;;
 "run rerun")

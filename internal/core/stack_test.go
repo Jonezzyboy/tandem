@@ -1,0 +1,189 @@
+package core
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/jonezzyboy/tandem/internal/change"
+	"github.com/jonezzyboy/tandem/internal/workspace"
+)
+
+func ids(line []*change.Change) string {
+	var s []string
+	for _, c := range line {
+		s = append(s, c.ID)
+	}
+	return strings.Join(s, " ")
+}
+
+// prOn records repo's PR for branch, targeting base.
+func (f *fixture) prOn(repo, branch string, number int, state, base string) {
+	json := fmt.Sprintf(`{"number":%d,"url":"https://github.com/acme/%s/pull/%d","state":"%s","body":"","isDraft":false,"reviewDecision":"","headRefOid":"__HEAD__","baseRefName":"%s","statusCheckRollup":[],"mergeCommit":null}`,
+		number, repo, number, state, base)
+	write(f.t, filepath.Join(f.ghDir, repo+"."+branch+".json"), json, 0o644)
+}
+
+func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	name, err := NextPartName(f.store, c)
+	if err != nil || name != "DEV-1-2" {
+		t.Fatalf("next part %q, %v", name, err)
+	}
+	proto, _ := c.Leg("proto")
+	part, results, err := Start(ctx, f.store, name, "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	pl := &part.Legs[0]
+	if part.Parent != "DEV-1" || part.Title != "Retries" || pl.Base != "DEV-1" || pl.BaseRef != "DEV-1" {
+		t.Fatalf("part %+v, leg %+v", part, pl)
+	}
+	f.commit(*pl, "part.txt", "part")
+	run(t, pl.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1-2")
+	pl.PR = 7
+
+	all, _ := f.store.List()
+	if got := ids(Stack(all, c)); got != "DEV-1 DEV-1-2" {
+		t.Errorf("stack %q", got)
+	}
+	if _, err := NextPartName(f.store, c); err == nil {
+		t.Error("a second part was allowed on DEV-1")
+	}
+	if n, _ := NextPartName(f.store, part); n != "DEV-1-3" {
+		t.Errorf("third part named %q", n)
+	}
+
+	if moved := MoveUp(ctx, part, c, false); len(moved) != 0 {
+		t.Fatalf("moved before the parent merged: %+v", moved)
+	}
+	// Squash-merge DEV-1 as GitHub would, leaving the clone on main so the move
+	// has to happen in a worktree of its own.
+	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
+	run(t, proto.Dir(), "git", "merge", "--quiet", "--squash", "DEV-1")
+	run(t, proto.Dir(), "git", "commit", "--quiet", "-m", "DEV-1 squashed")
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "main")
+	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+
+	run(t, proto.Dir(), "git", "switch", "--quiet", "DEV-1-2")
+	f.commit(*pl, "local.txt", "not pushed")
+	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
+	moved := MoveUp(ctx, part, c, false)
+	if len(moved) != 1 || moved[0].Moved || !strings.Contains(moved[0].Message, "not pushed") {
+		t.Fatalf("moved a branch with unpushed commits: %+v", moved)
+	}
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "DEV-1-2")
+
+	moved = MoveUp(ctx, part, c, false)
+	if len(moved) != 1 || !moved[0].Moved || !moved[0].Pushed || moved[0].Err != nil {
+		t.Fatalf("move: %+v", moved)
+	}
+	if pl.Base != "main" || pl.BaseRef != "origin/main" {
+		t.Errorf("leg now on %s (%s)", pl.Base, pl.BaseRef)
+	}
+	if got := run(t, proto.Dir(), "git", "log", "--format=%s", "origin/main..origin/DEV-1-2"); got != "change local.txt\nchange part.txt" {
+		t.Errorf("part's commits over main:\n%s", got)
+	}
+	if cur := run(t, proto.Dir(), "git", "branch", "--show-current"); cur != "main" {
+		t.Errorf("the clone was left on %s", cur)
+	}
+	if wt := run(t, proto.Dir(), "git", "worktree", "list"); strings.Count(wt, "\n") != 0 {
+		t.Errorf("temporary worktree left behind:\n%s", wt)
+	}
+	edited, _ := os.ReadFile(filepath.Join(f.ghDir, "edited"))
+	if !strings.Contains(string(edited), "proto pr edit 7 --base main") {
+		t.Errorf("PR not retargeted: %q", edited)
+	}
+	if again := MoveUp(ctx, part, c, false); len(again) != 0 {
+		t.Errorf("moved twice: %+v", again)
+	}
+}
+
+func TestStartPicksUpAStackMadeByHand(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	r := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	run(t, r.Path, "git", "switch", "--quiet", "-c", "DEV-1")
+	f.commit(change.Leg{Source: r.Path}, "one.txt", "one")
+	run(t, r.Path, "git", "switch", "--quiet", "-c", "DEV-2")
+	f.commit(change.Leg{Source: r.Path}, "two.txt", "two")
+	run(t, r.Path, "git", "push", "--quiet", "-u", "origin", "DEV-1", "DEV-2")
+	f.prOn("proto", "DEV-2", 2, "OPEN", "DEV-1")
+
+	top, results, err := Start(ctx, f.store, "DEV-2", "", []workspace.Repo{r}, StartOptions{})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	if results[0].StackedOn != "DEV-1" || !strings.Contains(results[0].Warning, "no change tracks") {
+		t.Errorf("result %+v", results[0])
+	}
+	if l := top.Legs[0]; l.Base != "DEV-1" || l.BaseRef != "origin/DEV-1" {
+		t.Errorf("leg on %s (%s)", l.Base, l.BaseRef)
+	}
+	if st, err := Snapshot(ctx, top, false)[0].Status, error(nil); err != nil || st.Ahead != 1 {
+		t.Errorf("ahead of its base by %d, want 1", st.Ahead)
+	}
+
+	if _, _, err := Start(ctx, f.store, "DEV-1", "", []workspace.Repo{r}, StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	top, _ = f.store.Load("DEV-2")
+	if top.Parent != "DEV-1" {
+		t.Errorf("DEV-2 wasn't linked under DEV-1: parent %q", top.Parent)
+	}
+}
+
+func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+	g, _ := BuildGraph(part)
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "--delete", "DEV-1")
+	if plans := PlanPRs(ctx, part, g, PROptions{}); plans[0].Err == nil || !strings.Contains(plans[0].Err.Error(), "publish the part it's stacked on first") {
+		t.Errorf("planned a PR into a base GitHub lacks: %+v", plans[0])
+	}
+
+	f.prOn("proto", "DEV-1-2", 7, "OPEN", "DEV-1")
+	f.prOn("proto", "7", 7, "OPEN", "DEV-1")
+
+	tc := TrainPreflight(ctx, part, g)
+	if len(tc) != 1 || !slices.ContainsFunc(tc[0].Problems, func(p string) bool { return strings.HasPrefix(p, "stacked on DEV-1") }) {
+		t.Errorf("train let a part still on its parent through: %+v", tc)
+	}
+
+	f.prOn("proto", "DEV-1", 1, "MERGED", "main")
+	f.prOn("api", "DEV-1", 2, "MERGED", "main")
+	cands, _ := CleanCandidates(ctx, f.store)
+	for _, cc := range cands {
+		if cc.Change.ID == "DEV-1" && (cc.Ready || !strings.Contains(cc.Reason, "DEV-1-2 still stacked on it")) {
+			t.Errorf("DEV-1 cleanable under its part: %+v", cc)
+		}
+	}
+	if cc, _ := DiscardCandidate(ctx, f.store, "DEV-1"); !slices.ContainsFunc(cc.Warnings, func(w string) bool { return strings.Contains(w, "DEV-1-2 is stacked on") }) {
+		t.Errorf("discard didn't warn: %+v", cc.Warnings)
+	}
+
+	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	plans := PlanPRs(ctx, part, g, PROptions{})
+	if !strings.Contains(plans[0].Note, "retarget it from DEV-1 to main") {
+		t.Errorf("plan note %q", plans[0].Note)
+	}
+	PublishPRs(ctx, part, plans, "DEV-1: Retries", PROptions{})
+	edited, _ := os.ReadFile(filepath.Join(f.ghDir, "edited"))
+	if plans[0].Err != nil || !strings.Contains(string(edited), "proto pr edit 7 --base main") {
+		t.Errorf("not retargeted: %v %q", plans[0].Err, edited)
+	}
+}

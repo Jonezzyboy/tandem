@@ -46,6 +46,11 @@ func runStatus(ctx context.Context, e *env, args []string) error {
 	case blockers > 0:
 		summary = e.ui.Orange(fmt.Sprintf("%d of %d legs blocked", blockers, len(states)))
 	}
+	if all, err := e.store.List(); err == nil {
+		if part := partLabel(all, c); part != "" {
+			summary += "  " + e.ui.Dim(part)
+		}
+	}
 	fmt.Fprintf(e.out, "%s  %s  %s\n", e.ui.Bold(c.ID), c.Title, summary)
 
 	rows := [][]ui.Cell{{

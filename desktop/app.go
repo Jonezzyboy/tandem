@@ -236,13 +236,16 @@ func (a *App) refresh(id string, remote bool) {
 }
 
 func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
+	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
+	defer cancel()
+	if remote {
+		a.moveUp(ctx, id)
+	}
 	c, err := a.store.Load(id)
 	if err != nil {
 		return core.ChangeView{}, err
 	}
 	g, graphErr := core.BuildGraph(c)
-	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
-	defer cancel()
 	states := core.Snapshot(ctx, c, remote)
 	if remote {
 		if err := a.savePRs(id, c); err != nil {
@@ -250,6 +253,8 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 		}
 	}
 	v := core.BuildView(c, g, graphErr, states, remote)
+	all, _ := a.store.List()
+	v.Stack = core.StackEntries(all, c)
 	a.mu.Lock()
 	prev, had := a.views[id]
 	a.mu.Unlock()
@@ -352,6 +357,54 @@ func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.Cha
 	return ran
 }
 
+// moveUp moves a part's legs off its parent once the parent's PRs merge,
+// reporting each outcome once. It skips while an operation or train holds the
+// change.
+func (a *App) moveUp(ctx context.Context, id string) {
+	lock := a.opLock(id)
+	if !lock.TryLock() {
+		return
+	}
+	defer lock.Unlock()
+	c, err := a.store.Load(id)
+	if err != nil || c.Parent == "" {
+		return
+	}
+	parent, err := a.store.Load(c.Parent)
+	if err != nil {
+		return
+	}
+	saved := false
+	for _, m := range core.MoveUp(ctx, c, parent, false) {
+		msg, tone := m.Message, "ok"
+		switch {
+		case m.Err != nil:
+			msg, tone = core.FirstLine(m.Err.Error()), "warn"
+		case !m.Moved:
+			tone = "warn"
+		}
+		if m.Moved && !saved {
+			if err := a.store.Save(c); err != nil {
+				a.activity(id, err.Error(), "warn")
+				return
+			}
+			saved = true
+		}
+		key := strings.Join([]string{"move", id, m.Leg.Repo, msg}, "|")
+		a.mu.Lock()
+		_, told := a.goup[key]
+		a.goup[key] = msg
+		a.mu.Unlock()
+		if told {
+			continue
+		}
+		a.activity(id, fmt.Sprintf("%s: %s merged, %s", m.Leg.Name(), c.Parent, msg), tone)
+		if m.Moved {
+			a.notify(Note{Kind: notifyMerged, Change: id, Body: fmt.Sprintf("%s merged, so %s's %s moved onto %s.", c.Parent, id, m.Leg.Name(), m.To)})
+		}
+	}
+}
+
 func goupKey(id, repo string, p core.PinView) string {
 	return strings.Join([]string{id, repo, p.Dir, p.Module, p.Rev}, "|")
 }
@@ -406,7 +459,11 @@ type ChangeSummary struct {
 	Failing    int    `json:"failing"`
 	Remote     bool   `json:"remote"`
 	// Merged means every leg's PR has merged.
-	Merged   bool      `json:"merged"`
+	Merged bool `json:"merged"`
+	// Parent is the change this one is stacked on, and Part its place in the
+	// stack from 1, or 0 for a change on its own.
+	Parent   string    `json:"parent"`
+	Part     int       `json:"part"`
 	Headline string    `json:"headline"`
 	Tone     string    `json:"tone"`
 	Created  time.Time `json:"created"`
@@ -419,7 +476,10 @@ func (a *App) Changes() []ChangeSummary {
 	defer a.mu.Unlock()
 	out := make([]ChangeSummary, 0, len(all))
 	for _, c := range all {
-		s := ChangeSummary{ID: c.ID, Title: c.Title, Legs: len(c.Legs), Created: c.Created, Tone: "muted", Worktrees: c.UsesWorktrees()}
+		s := ChangeSummary{ID: c.ID, Title: c.Title, Legs: len(c.Legs), Created: c.Created, Tone: "muted", Worktrees: c.UsesWorktrees(), Parent: c.Parent}
+		if line := core.Stack(all, c); len(line) > 1 {
+			s.Part = slices.Index(line, c) + 1
+		}
 		legs := plural(s.Legs, "leg")
 		v, ok := a.views[c.ID]
 		if ok && len(v.Legs) > 0 {
@@ -523,10 +583,25 @@ func (a *App) Sync(id string) ([]LegResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	out := []LegResult{}
+	if parent, err := a.store.Load(c.Parent); c.Parent != "" && err == nil {
+		moved := core.MoveUp(a.ctx, c, parent, true)
+		for _, m := range moved {
+			r := LegResult{Leg: m.Leg.Name(), OK: m.Moved && m.Err == nil, Message: m.Message}
+			if m.Err != nil {
+				r.Message = core.FirstLine(m.Err.Error())
+			}
+			out = append(out, r)
+		}
+		if len(moved) > 0 {
+			if err := a.store.Save(c); err != nil {
+				return nil, err
+			}
+		}
+	}
 	g, _ := core.BuildGraph(c)
 	results := core.Sync(a.ctx, c, core.OrderedLegs(c, g.Levels))
 	a.saveSyncUndo(id, results)
-	out := []LegResult{}
 	for _, r := range results {
 		out = append(out, LegResult{Leg: r.Leg.Name(), OK: r.OK, Message: r.Message})
 	}
@@ -687,8 +762,12 @@ func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
 	if err != nil {
 		return PRPreview{}, err
 	}
-	plans := core.PlanPRs(a.ctx, c, g, req.options())
-	core.PublishPRs(a.ctx, c, plans, title, req.options())
+	opts := req.options()
+	if all, err := a.store.List(); err == nil {
+		opts.Stack = core.Stack(all, c)
+	}
+	plans := core.PlanPRs(a.ctx, c, g, opts)
+	core.PublishPRs(a.ctx, c, plans, title, opts)
 	a.dropSyncUndo(id)
 	if err := a.store.Save(c); err != nil {
 		return PRPreview{}, err
@@ -858,6 +937,8 @@ type StartRequest struct {
 	Worktrees bool `json:"worktrees"`
 	// Ticket is a Jira issue link to keep on the change.
 	Ticket string `json:"ticket"`
+	// Parent stacks the new change as a part on that change.
+	Parent string `json:"parent"`
 }
 
 type StartItem struct {
@@ -896,7 +977,7 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 		}
 		repos = append(repos, r)
 	}
-	_, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket, DefaultTicket: branchTicket})
+	_, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket, DefaultTicket: branchTicket, Parent: req.Parent})
 	if err != nil {
 		return nil, err
 	}
@@ -928,6 +1009,15 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 	a.emit("changes", a.Changes())
 	go a.refresh(id, true)
 	return out, nil
+}
+
+// NextPartName is the default ID for a part stacked on id.
+func (a *App) NextPartName(id string) (string, error) {
+	parent, err := a.store.Load(id)
+	if err != nil {
+		return "", err
+	}
+	return core.NextPartName(a.store, parent)
 }
 
 func (a *App) Link(id, upstream, downstream string) error {

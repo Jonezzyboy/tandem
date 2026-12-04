@@ -26,6 +26,9 @@ type ChangeView struct {
 	Blocked     int        `json:"blocked"`
 	// Worktrees is the change's mode: a worktree per leg, not the clone's checkout.
 	Worktrees bool `json:"worktrees"`
+	// Stack is the line of parts the change belongs to, bottom first; empty
+	// for a change on its own.
+	Stack []StackEntry `json:"stack"`
 	// Remote is false until GitHub state has been read at least once.
 	Remote    bool      `json:"remote"`
 	RemoteAt  time.Time `json:"remoteAt"`

@@ -534,3 +534,45 @@ func TestStartFromExistingBranches(t *testing.T) {
 		t.Errorf("add --existing should add only the new match:\n%s", out)
 	}
 }
+
+func TestStackCLI(t *testing.T) {
+	base := t.TempDir()
+	root := filepath.Join(base, "code")
+	t.Setenv("TANDEM_ROOT", root)
+	t.Setenv("TANDEM_HOME", filepath.Join(root, ".tandem"))
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(base, "gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "Test")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "test@example.com")
+	}
+	t.Chdir(base)
+
+	newRepo(t, root, "proto", map[string]string{"go.mod": "module example.com/proto\n\ngo 1.26\n"})
+	newRepo(t, root, "api", map[string]string{"go.mod": "module example.com/api\n\ngo 1.26\n"})
+	mustTD(t, "start", "DEV-9", "proto", "api", "--title", "Streaming")
+
+	out := mustTD(t, "stack", "DEV-9", "proto")
+	for _, want := range []string{"DEV-9-2  Streaming", "acme/proto", "stacked on DEV-9"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stack output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "acme/api") {
+		t.Errorf("stacked a repo that wasn't named:\n%s", out)
+	}
+	if out := mustTD(t, "status", "DEV-9-2", "--offline"); !strings.Contains(out, "part 2 of 2 on DEV-9") {
+		t.Errorf("status:\n%s", out)
+	}
+	if out := mustTD(t, "list"); !strings.Contains(out, "part 1 of 2") || !strings.Contains(out, "part 2 of 2 on DEV-9") {
+		t.Errorf("list:\n%s", out)
+	}
+	if out, code := td(t, "stack", "DEV-9"); code == 0 || !strings.Contains(out, "already has DEV-9-2 stacked on it") {
+		t.Errorf("second part on DEV-9 exited %d:\n%s", code, out)
+	}
+	if out := mustTD(t, "stack", "DEV-9-2", "--name", "DEV-9-tail"); !strings.Contains(out, "DEV-9-tail") || !strings.Contains(out, "acme/proto") {
+		t.Errorf("named part:\n%s", out)
+	}
+}

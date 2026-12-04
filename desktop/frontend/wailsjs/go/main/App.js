@@ -130,6 +130,10 @@ export function Link(arg1, arg2, arg3) {
   return window['go']['main']['App']['Link'](arg1, arg2, arg3);
 }
 
+export function NextPartName(arg1) {
+  return window['go']['main']['App']['NextPartName'](arg1);
+}
+
 export function NotificationStatus() {
   return window['go']['main']['App']['NotificationStatus']();
 }

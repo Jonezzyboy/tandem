@@ -37,6 +37,8 @@ type PROptions struct {
 	Draft          bool
 	Ready          bool
 	ForceWithLease bool
+	// Stack is the change's line of parts, bottom first, listed in each PR.
+	Stack []*change.Change
 }
 
 // TitlePrefix leads a change's PR titles: the Jira key in its branch, else its ID.
@@ -82,12 +84,17 @@ func PlanPRs(ctx context.Context, c *change.Change, g Graph, o PROptions) []*PRP
 			p.Note = "already merged"
 		case s.PR != nil && s.PR.State == "OPEN":
 			p.Action, p.Note = PRUpdate, "push, refresh related PRs on #"+strconv.Itoa(s.PR.Number)
+			if s.PR.BaseRefName != "" && s.PR.BaseRefName != s.Leg.Base {
+				p.Note += ", retarget it from " + s.PR.BaseRefName + " to " + s.Leg.Base
+			}
 			if o.Ready && s.PR.IsDraft {
 				p.Ready = true
 				p.Note += ", mark ready for review"
 			}
 		case s.Status.Ahead == 0:
 			p.Note = "nothing to open: no commits ahead of " + s.Leg.BaseRef
+		case !baseOnOrigin(ctx, s.Leg):
+			p.Err = fmt.Errorf("%s isn't on GitHub yet: publish the part it's stacked on first", s.Leg.Base)
 		default:
 			p.Action, p.Note = PRCreate, fmt.Sprintf("push %d commits, open PR into %s", s.Status.Ahead, s.Leg.Base)
 			if o.Draft {
@@ -130,7 +137,7 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 			continue
 		}
 		wg.Go(func() {
-			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket))
+			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket, stackFor(c, p, o.Stack)))
 			if updated == p.State.PR.Body {
 				return
 			}
@@ -158,6 +165,28 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 	wg.Wait()
 }
 
+// stackFor is the stack as listed in p's PR: each part with its PR in p's repo.
+func stackFor(c *change.Change, p *PRPlan, line []*change.Change) prbody.Stack {
+	var s prbody.Stack
+	for i, x := range line {
+		part := prbody.Part{Branch: x.Branch, Title: x.Title}
+		if x.ID == c.ID {
+			s.At = i
+			part.Number, part.URL = p.State.PR.Number, p.State.PR.URL
+		} else if l, err := x.Leg(p.Leg.Repo); err == nil && l.Repo == p.Leg.Repo && l.PRURL != "" {
+			part.Number, part.URL = l.PR, l.PRURL
+		}
+		s.Parts = append(s.Parts, part)
+	}
+	return s
+}
+
+// baseOnOrigin reports whether GitHub has the leg's base, which a PR into it
+// needs; a repo without origin can't open PRs anyway.
+func baseOnOrigin(ctx context.Context, l *change.Leg) bool {
+	return !gitx.HasRemote(ctx, l.Dir(), "origin") || gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+l.Base)
+}
+
 func pushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithLease bool) error {
 	push := []string{"push", "--quiet", "-u", "origin", c.Branch}
 	if forceWithLease {
@@ -176,6 +205,13 @@ func publish(ctx context.Context, c *change.Change, p *PRPlan, title string, o P
 		return
 	}
 	if p.Action != PRCreate {
+		if pr := p.State.PR; pr != nil && pr.BaseRefName != "" && pr.BaseRefName != p.Leg.Base {
+			if err := gh.EditBase(ctx, p.Leg.Dir(), pr.Number, p.Leg.Base); err != nil {
+				p.Err = err
+				return
+			}
+			pr.BaseRefName = p.Leg.Base
+		}
 		return
 	}
 	n, u, err := gh.Create(ctx, p.Leg.Dir(), gh.CreateOpts{

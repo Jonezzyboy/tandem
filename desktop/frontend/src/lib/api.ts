@@ -28,8 +28,9 @@ export const api = {
   repos: () => App.Repos() as unknown as Promise<RepoInfo[]>,
   keyBranches: (id: string) => App.KeyBranches(id),
   branchRepos: (branch: string) => App.BranchRepos(branch) as unknown as Promise<BranchInfo[]>,
-  start: (id: string, title: string, repos: string[], worktrees = false, ticket = '') =>
-    App.Start({ id, title, repos, worktrees, ticket } as never) as unknown as Promise<StartItem[]>,
+  start: (id: string, title: string, repos: string[], worktrees = false, ticket = '', parent = '') =>
+    App.Start({ id, title, repos, worktrees, ticket, parent } as never) as unknown as Promise<StartItem[]>,
+  nextPartName: (id: string) => App.NextPartName(id),
   link: (id: string, up: string, down: string) => App.Link(id, up, down),
   rename: (id: string, title: string) => App.Rename(id, title),
   reorder: (ids: string[]) => App.Reorder(ids),

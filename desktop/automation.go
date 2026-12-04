@@ -209,9 +209,33 @@ func (a *App) StartTrain(id, method string) error {
 		a.notify(Note{Kind: notifyTrain, Change: id, Title: "Merge train stopped · " + id, Body: core.FirstLine(err.Error())})
 	} else {
 		a.notify(Note{Kind: notifyTrain, Change: id, Title: "Merge train finished · " + id, Body: "Every leg has merged."})
-		go a.moveTicket(id, a.Settings().Jira.OnMerged)
+		if rest := a.unmergedParts(id); len(rest) > 0 {
+			a.activity(id, "Jira: the ticket stays put until the rest of the stack merges ("+strings.Join(rest, ", ")+")", "muted")
+		} else {
+			go a.moveTicket(id, a.Settings().Jira.OnMerged)
+		}
 	}
 	return err
+}
+
+// unmergedParts lists the other parts of id's stack not yet seen fully merged.
+func (a *App) unmergedParts(id string) []string {
+	all, _ := a.store.List()
+	i := slices.IndexFunc(all, func(c *change.Change) bool { return c.ID == id })
+	if i < 0 {
+		return nil
+	}
+	merged := map[string]bool{}
+	for _, s := range a.Changes() {
+		merged[s.ID] = s.Merged
+	}
+	var out []string
+	for _, x := range core.Stack(all, all[i]) {
+		if x.ID != id && !merged[x.ID] {
+			out = append(out, x.ID)
+		}
+	}
+	return out
 }
 
 func (a *App) CancelTrain(id string) {

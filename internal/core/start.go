@@ -23,8 +23,11 @@ type AddResult struct {
 	// the repo now has it checked out.
 	Created  bool
 	Switched bool
-	Warning  string
-	Err      error
+	// StackedOn is the branch an existing branch's open PR targets, when that
+	// isn't the repo's default: the leg sits on it.
+	StackedOn string
+	Warning   string
+	Err       error
 }
 
 type StartOptions struct {
@@ -35,6 +38,10 @@ type StartOptions struct {
 	Ticket string
 	// DefaultTicket is the Jira link a new change gets when Ticket is empty.
 	DefaultTicket string
+	// Parent stacks a new change on that change: legs it shares with the
+	// parent are cut from the parent's branch, and the ticket and title carry
+	// over unless given.
+	Parent string
 }
 
 // Start loads or creates change id and, per repo concurrently, creates the
@@ -47,14 +54,35 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		return nil, nil, err
 	}
 	c, err := store.Load(id)
+	created := errors.Is(err, fs.ErrNotExist)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case created:
 		if err := store.CheckNew(id); err != nil {
 			return nil, nil, err
 		}
 		c = &change.Change{ID: id, Branch: id, Created: time.Now().UTC(), Worktrees: o.Worktrees, Ticket: o.DefaultTicket}
+		if o.Parent != "" {
+			p, err := store.Load(o.Parent)
+			if err != nil {
+				return nil, nil, err
+			}
+			if _, err := NextPartName(store, p); err != nil {
+				return nil, nil, err
+			}
+			c.Parent, c.Worktrees = p.ID, p.UsesWorktrees()
+			if c.Ticket == "" {
+				c.Ticket = p.Ticket
+			}
+			if title == "" {
+				title = p.Title
+			}
+		}
 	case err != nil:
 		return nil, nil, err
+	}
+	var parent *change.Change
+	if c.Parent != "" {
+		parent, _ = store.Load(c.Parent)
 	}
 	if title != "" {
 		c.Title = title
@@ -88,9 +116,9 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		}
 		wg.Go(func() {
 			if c.Worktrees {
-				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, &results[i])
+				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, parent, &results[i])
 			} else {
-				addLeg(ctx, c.Branch, &results[i])
+				addLeg(ctx, c.Branch, parent, &results[i])
 			}
 		})
 	}
@@ -101,6 +129,9 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		}
 	}
 	if len(c.Legs) > 0 {
+		if err := linkStack(store, c, created, results); err != nil {
+			return c, results, err
+		}
 		if err := store.Save(c); err != nil {
 			return c, results, err
 		}
@@ -108,14 +139,15 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 	return c, results, nil
 }
 
-func addLeg(ctx context.Context, branch string, res *AddResult) {
+func addLeg(ctx context.Context, branch string, parent *change.Change, res *AddResult) {
 	r := res.Repo
 	if gitx.HasRemote(ctx, r.Path, "origin") {
 		if err := gitx.Fetch(ctx, r.Path); err != nil {
 			res.Warning = "fetch failed, used local refs"
 		}
 	}
-	base, err := gitx.DefaultBase(ctx, r.Path)
+	base, stackedOn, err := legBase(ctx, r, branch, parent)
+	res.StackedOn = stackedOn
 	if err != nil {
 		res.Err = err
 		return
@@ -131,14 +163,15 @@ func addLeg(ctx context.Context, branch string, res *AddResult) {
 	res.Switched = true
 }
 
-func addWorktreeLeg(ctx context.Context, dir, branch string, res *AddResult) {
+func addWorktreeLeg(ctx context.Context, dir, branch string, parent *change.Change, res *AddResult) {
 	r := res.Repo
 	if gitx.HasRemote(ctx, r.Path, "origin") {
 		if err := gitx.Fetch(ctx, r.Path); err != nil {
 			res.Warning = "fetch failed, used local refs"
 		}
 	}
-	base, err := gitx.DefaultBase(ctx, r.Path)
+	base, stackedOn, err := legBase(ctx, r, branch, parent)
+	res.StackedOn = stackedOn
 	if err != nil {
 		res.Err = err
 		return

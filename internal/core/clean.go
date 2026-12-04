@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -63,9 +64,29 @@ func CleanCandidates(ctx context.Context, store change.Store) ([]CleanCandidate,
 	}
 	out := make([]CleanCandidate, 0, len(all))
 	for _, c := range all {
-		out = append(out, candidate(ctx, store, c))
+		cc := candidate(ctx, store, c)
+		if kids := stackedOn(all, c); len(kids) > 0 {
+			why := strings.Join(kids, ", ") + " still stacked on it"
+			if cc.Ready {
+				cc.Ready, cc.Reason = false, why
+			} else {
+				cc.Reason += "; " + why
+			}
+		}
+		out = append(out, cc)
 	}
 	return out, nil
+}
+
+// stackedOn lists the parts with a leg still cut from c's branch.
+func stackedOn(all []*change.Change, c *change.Change) []string {
+	var out []string
+	for _, x := range all {
+		if x.Parent == c.ID && slices.ContainsFunc(x.Legs, func(l change.Leg) bool { return l.Base == c.Branch }) {
+			out = append(out, x.ID)
+		}
+	}
+	return out
 }
 
 // DiscardCandidate is the change id cleaned whether or not its work landed:
@@ -76,6 +97,11 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		return CleanCandidate{}, err
 	}
 	cc := CleanCandidate{Change: c, Dir: store.Dir(c.ID), Ready: true}
+	if all, err := store.List(); err == nil {
+		for _, id := range stackedOn(all, c) {
+			cc.Warnings = append(cc.Warnings, id+" is stacked on "+c.Branch+": its legs stay cut from it until it merges or you rebase them")
+		}
+	}
 	for _, s := range Snapshot(ctx, c, true) {
 		l := s.Leg
 		if s.StatusErr != nil {
