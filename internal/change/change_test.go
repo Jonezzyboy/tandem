@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -166,5 +167,26 @@ func TestSavePRsKeepsEditsMadeMeanwhile(t *testing.T) {
 	got, _ := s.Load("X-1")
 	if got.Title != "new" || len(got.Legs) != 2 || got.Legs[0].PR != 7 {
 		t.Errorf("after SavePRs: %+v", got)
+	}
+}
+
+func TestWriteFileConcurrentWritersNeverMix(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "view.json")
+	big, small := strings.Repeat("a", 1<<20), "b"
+	var wg sync.WaitGroup
+	for i := range 40 {
+		wg.Go(func() {
+			if err := WriteFile(path, []byte([]string{big, small}[i%2])); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	got, err := os.ReadFile(path)
+	if err != nil || (string(got) != big && string(got) != small) {
+		t.Fatalf("file is a mix of writes (%d bytes), err %v", len(got), err)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
+		t.Errorf("temp files left behind: %d entries", len(entries))
 	}
 }

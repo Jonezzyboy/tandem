@@ -107,6 +107,8 @@
     try {
       await api.setBranch(id, next)
     } catch (e) {
+      // Reopen with the text so a busy or rejected change can be retried.
+      branchDraft ??= next
       fail(e)
     }
   }
@@ -127,6 +129,7 @@
     try {
       await api.rename(id, next)
     } catch (e) {
+      titleDraft ??= next
       fail(e)
     }
   }

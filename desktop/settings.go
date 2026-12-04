@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/triage"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -234,11 +235,7 @@ func saveSettings(s Settings) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return change.WriteFile(path, append(data, '\n'))
 }
 
 // systemDark reports macOS dark mode. AppleInterfaceStyle is only set in dark

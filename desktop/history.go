@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/jonezzyboy/tandem/internal/change"
 )
 
 const (
@@ -85,7 +87,5 @@ func writeHistory(path string, entries []HistoryEntry) {
 			b.WriteByte('\n')
 		}
 	}
-	if os.WriteFile(path+".tmp", []byte(b.String()), 0o644) == nil {
-		os.Rename(path+".tmp", path)
-	}
+	change.WriteFile(path, []byte(b.String()))
 }

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/gitx"
 )
@@ -164,11 +165,7 @@ func (s Store) Save(st State) error {
 	if err != nil {
 		return err
 	}
-	tmp := s.Path + ".tmp"
-	if err := os.WriteFile(tmp, append(data, '\n'), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.Path)
+	return change.WriteFile(s.Path, append(data, '\n'))
 }
 
 // Target is a repo with the change's branch; Dir is empty when it isn't cloned,

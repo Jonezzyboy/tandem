@@ -25,9 +25,11 @@ type PinItem struct {
 // Pin re-points downstream Go legs at their upstream's merge commit (or pushed
 // HEAD before it merges), commits and pushes.
 func (a *App) Pin(id string) ([]PinItem, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err
@@ -61,9 +63,11 @@ func (a *App) Pin(id string) ([]PinItem, error) {
 // CommitPins commits and pushes the go.mod/go.sum updates for merged upstreams
 // in every leg that has them, running any go get still outstanding first.
 func (a *App) CommitPins(id string) ([]LegResult, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err
@@ -174,9 +178,11 @@ func (a *App) StartTrain(id, method string) error {
 		a.mu.Unlock()
 	}()
 
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err
@@ -293,10 +299,11 @@ func (a *App) Clean(ids []string) ([]CleanResult, error) {
 }
 
 func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
-	lock := a.opLock(cc.Change.ID)
-	lock.Lock()
-	err := core.Clean(a.ctx, cc)
-	lock.Unlock()
+	unlock, err := a.claim(cc.Change.ID)
+	if err == nil {
+		err = core.Clean(a.ctx, cc)
+		unlock()
+	}
 	r := CleanResult{ID: cc.Change.ID, OK: err == nil, Message: done}
 	if err != nil {
 		r.Message = strings.ReplaceAll(err.Error(), "\n", "; ")
@@ -335,9 +342,11 @@ func (a *App) Discard(id string) (CleanResult, error) {
 // Switch checks out the change's branch in every leg (toBase: each leg's base
 // branch), leaving legs with uncommitted work where they are.
 func (a *App) Switch(id string, toBase bool) ([]LegResult, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err
@@ -368,9 +377,11 @@ func (a *App) AddRepos(id string, repos []string) ([]StartItem, error) {
 
 // RemoveLeg takes a repo out of a change, leaving its branch in the repo.
 func (a *App) RemoveLeg(id, leg string) (string, error) {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return "", err
@@ -389,9 +400,11 @@ func (a *App) RemoveLeg(id, leg string) (string, error) {
 
 // Unlink drops a declared merge-order edge.
 func (a *App) Unlink(id, upstream, downstream string) error {
-	lock := a.opLock(id)
-	lock.Lock()
-	defer lock.Unlock()
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return err

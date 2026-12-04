@@ -1,0 +1,23 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { renderMarkdown } from './markdown.ts'
+
+// The preview is shown with {@html} in a page that can call the app's Go methods.
+test('renderMarkdown shows raw HTML and unsafe links as text', () => {
+  const html = renderMarkdown(
+    [
+      '<script>alert(1)</script>',
+      'hi <img src=x onerror="alert(1)"> there',
+      '<a href="javascript:alert(1)">a</a>',
+      '[click](javascript:alert(1))',
+      '![pic](https://example.com/x.png" onerror="alert(1))',
+    ].join('\n\n'),
+  )
+  assert.doesNotMatch(html, /<(script|img|iframe)\b/i)
+  assert.doesNotMatch(html, /<a\b[^>]*javascript:/i)
+  assert.doesNotMatch(html, /<[^>]*\son\w+=/i)
+})
+
+test('renderMarkdown keeps safe links and formatting', () => {
+  assert.equal(renderMarkdown('**b** [x](https://example.com)'), '<p><strong>b</strong> <a href="https://example.com">x</a></p>\n')
+})

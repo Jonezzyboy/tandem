@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/jira"
 )
 
@@ -158,10 +159,7 @@ func (a *App) OpenShare(text string) (SharedChange, error) {
 	if err := os.MkdirAll(a.store.Home, 0o755); err != nil {
 		return SharedChange{}, err
 	}
-	if err := os.WriteFile(path+".tmp", data, 0o644); err != nil {
-		return SharedChange{}, err
-	}
-	return SharedChange{Key: s.Key(), Share: s}, os.Rename(path+".tmp", path)
+	return SharedChange{Key: s.Key(), Share: s}, change.WriteFile(path, data)
 }
 
 func (a *App) shares() map[string]Share {

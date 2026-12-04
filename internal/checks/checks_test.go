@@ -1,10 +1,13 @@
 package checks
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 func write(t *testing.T, path, data string) {
@@ -88,5 +91,14 @@ func TestDetectBadConfig(t *testing.T) {
 	write(t, filepath.Join(root, ".tandem.yml"), "checks: [\n")
 	if _, err := Detect(root); err == nil {
 		t.Error("a malformed .tandem.yml was accepted")
+	}
+}
+
+func TestRunStopsAtDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	r := Run(ctx, Check{Name: "hang", Dir: t.TempDir(), Args: []string{"sleep", "10"}})
+	if r.Err == nil || !strings.Contains(r.Output, "stopped: context deadline exceeded") || r.Duration > 5*time.Second {
+		t.Fatalf("hung check wasn't stopped: err=%v output=%q after %s", r.Err, r.Output, r.Duration)
 	}
 }

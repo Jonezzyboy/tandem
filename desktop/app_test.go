@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -226,4 +227,22 @@ func TestGuessTicketSignedOut(t *testing.T) {
 			t.Errorf("GuessTicket(%q) = %+v, want unlinked", branch, got)
 		}
 	}
+}
+
+func TestActionsFailFastWhileTheChangeIsHeld(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	if err := a.store.Save(&change.Change{ID: "DEV-1", Branch: "DEV-1"}); err != nil {
+		t.Fatal(err)
+	}
+	lock := a.opLock("DEV-1")
+	lock.Lock()
+	if err := a.Rename("DEV-1", "held"); !errors.Is(err, errBusy) {
+		t.Fatalf("rename while held: %v, want errBusy", err)
+	}
+	lock.Unlock()
+	unlock, err := a.claim("DEV-1")
+	if err != nil {
+		t.Fatalf("claim once free: %v", err)
+	}
+	unlock()
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -61,11 +62,7 @@ func saveWindow(s windowState) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return change.WriteFile(path, data)
 }
 
 // restoreWindow shows the window, which starts hidden, and puts it back where
