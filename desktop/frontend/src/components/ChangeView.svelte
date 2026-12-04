@@ -429,10 +429,6 @@
             <button class="link branch-btn" onclick={() => (branchDraft = view.branch)} style="--wails-draggable: no-drag"
               title="Branch: click to point this change at another; one that doesn't exist yet is renamed from {view.branch}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
           {/if}
-          {#if onTop && view.legs.length}
-            <button class="link" onclick={() => (stackOpen = true)} style="--wails-draggable: no-drag"
-              title="Start the next part of this ticket on top of {view.branch}">stack a part</button><span>·</span>
-          {/if}
           <span title="Local git state is watched every few seconds; GitHub is read every minute">
             {view.remote ? `GitHub ${ago(view.remoteAt, now)} ago` : 'GitHub not read yet'}
           </span>
@@ -467,6 +463,11 @@
         <button class="icon-btn" aria-label="Delete this change" title="Delete change" disabled={planningDiscard} onclick={planDiscard}>
           <Icon name="trash" spin={planningDiscard} />
         </button>
+        {#if onTop && view.legs.length}
+          <button class="icon-btn" aria-label="Stack a part on this change" title="Stack a part: the next PRs for this ticket, on top of {view.branch}" onclick={() => (stackOpen = true)}>
+            <Icon name="stack" />
+          </button>
+        {/if}
         <button class="icon-btn" aria-label="Share with a tester" title="Share with a tester ({keycaps(shortcutFor('shareTester')).join('')})" onclick={() => (shareOpen = true)}>
           <Icon name="link" />
         </button>
@@ -512,6 +513,9 @@
             <button class="link mono" onclick={() => navigate({ name: 'change', id: p.id })} title={p.title}>{i + 1}. {p.branch}</button>
           {/if}
         {/each}
+        {#if onTop}
+          <button class="btn small next-part" onclick={() => (stackOpen = true)}><Icon name="plus" size={13} />Next part</button>
+        {/if}
       </nav>
     {/if}
 
@@ -810,6 +814,7 @@
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
   .stack-strip .current { font-weight: 600; }
+  .stack-strip .next-part { margin-left: auto; min-height: 26px; }
   .ticket-strip {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px 10px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
