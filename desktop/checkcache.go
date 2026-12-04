@@ -59,7 +59,7 @@ func legState(ctx context.Context, dir string) string {
 	if err != nil {
 		return ""
 	}
-	status, err := gitx.Run(ctx, dir, "status", "--porcelain=v1", "--untracked-files=all")
+	status, err := gitx.Run(ctx, dir, "status", "--porcelain=v1", "-z", "--untracked-files=all")
 	if err != nil {
 		return ""
 	}
@@ -72,7 +72,8 @@ func legState(ctx context.Context, dir string) string {
 		h.Write([]byte(s))
 		h.Write([]byte{0})
 	}
-	for line := range strings.SplitSeq(status, "\n") {
+	// -z leaves names with spaces or non-ASCII unquoted, so they can be read.
+	for line := range strings.SplitSeq(status, "\x00") {
 		if len(line) > 3 && line[:2] == "??" {
 			if data, err := os.ReadFile(filepath.Join(dir, line[3:])); err == nil {
 				h.Write(data)

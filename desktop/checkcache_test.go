@@ -45,6 +45,12 @@ func TestLegState(t *testing.T) {
 	if untracked == edited || legState(ctx, dir) == untracked {
 		t.Error("an untracked file or its contents didn't change the state")
 	}
+	write("my test.go", "package a\n")
+	spaced := legState(ctx, dir)
+	write("my test.go", "package a\n// more\n")
+	if legState(ctx, dir) == spaced {
+		t.Error("an edit to an untracked file with a space in its name didn't change the state")
+	}
 	if legState(ctx, t.TempDir()) != "" {
 		t.Error("a non-repo has a state")
 	}
