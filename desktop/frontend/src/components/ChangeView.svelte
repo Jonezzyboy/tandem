@@ -785,7 +785,8 @@
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
   .ticket-strip > .grow-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ticket-details { flex-basis: 100%; display: flex; flex-direction: column; gap: 14px; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
+  /* Lets a wide description table scroll instead of stretching the strip. */
+  .ticket-details { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
   .ticket-details dt { margin-bottom: 3px; }
   .ticket-details dd { margin: 0; color: var(--text); }
