@@ -23,5 +23,8 @@
     "src/**/*.svelte",
     "wailsjs/**/*.ts",
     "wailsjs/**/*.d.ts"
+  ],
+  "exclude": [
+    "src/**/*.test.ts"
   ]
 }
