@@ -229,48 +229,40 @@ html[data-theme='cyperbunk'] :is(h1, h2) {
 
 [data-theme='dalmatian'] {
   color-scheme: light;
-  --bg: #fcfcfa;
-  --nav: #f4f3ef;
+  --bg: #fbfbfa;
+  --nav: #ffffff;
   --panel: #ffffff;
   --raised: #ffffff;
-  --hover: #efeee9;
-  --selected: #e4e3dd;
-  --line: #deddd6;
-  --line-2: #bdbcb4;
-  --text: #121212;
-  --text-2: #2e2e2e;
-  --muted: #5c5c58;
-  --accent: #c8102e;
-  --accent-hover: #a50d26;
-  --accent-bg: #fbe3e6;
-  --accent-text: #a50d26;
-  --link-hover: #7d0a1d;
+  --hover: #f2f2f0;
+  --selected: #ececea;
+  --line: #e7e7e4;
+  --line-2: #d2d2ce;
+  --text: #141414;
+  --text-2: #3a3a3a;
+  --muted: #6b6b68;
+  --accent: #141414;
+  --accent-hover: #2e2e2e;
+  --accent-bg: #ececea;
+  --accent-text: #141414;
+  --link-hover: #000000;
   --on-accent: #ffffff;
   --ok: #1f7a4d;
   --ok-text: #1a6b43;
-  --ok-bg: #e2f2e8;
-  --ok-border: #9fcfb2;
+  --ok-bg: #e8f4ec;
+  --ok-border: #a7d3b8;
   --warn: #b8440b;
   --warn-text: #a03b09;
-  --warn-bg: #fbe9dd;
-  --warn-row: #fdf3ec;
-  --warn-border: #e3b394;
-  --danger: #b3361a;
-  --danger-hover: #9a2d15;
-  --log-bg: #f7f7f4;
-  --scrim: rgba(18, 18, 18, 0.35);
-  --shadow: rgba(18, 18, 18, 0.18);
+  --warn-bg: #fbece2;
+  --warn-row: #fdf5ef;
+  --warn-border: #e6bb9f;
+  --danger: #c41e3a;
+  --danger-hover: #a3182f;
+  --log-bg: #f7f7f5;
+  --scrim: rgba(20, 20, 20, 0.32);
+  --shadow: rgba(20, 20, 20, 0.12);
 }
 
-/* Faint spots behind the sidebar; background-image only, so each nav keeps its own colour. */
-html[data-theme='dalmatian'] nav {
-  background-image:
-    radial-gradient(ellipse 14px 11px at 22% 9%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 8px 9px at 78% 17%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 18px 13px at 55% 34%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 7px 6px at 12% 47%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 12px 15px at 84% 58%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 10px 8px at 35% 71%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 16px 12px at 68% 86%, rgba(18, 18, 18, 0.09) 98%, transparent),
-    radial-gradient(ellipse 6px 7px at 18% 93%, rgba(18, 18, 18, 0.09) 98%, transparent);
+/* A patch of spots in the sidebar's empty drag strip, clear of the window buttons. */
+html[data-theme='dalmatian'] nav > .top {
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='52' viewBox='0 0 140 52' fill='%23141414'><path d='M14 18c2-6 11-8 15-3 4 4 2 12-4 14-7 3-13-4-11-11z'/><path d='M44 33c1-4 6-6 9-4 3 3 2 8-2 9-4 1-8-1-7-5z'/><path d='M58 9c3-3 8-3 10 0 2 4-1 8-5 8s-8-4-5-8z'/><path d='M80 22c3-7 14-9 19-3 4 6 1 15-7 16-9 2-15-6-12-13z'/><path d='M112 40c1-3 5-4 7-2s1 6-2 6-6-1-5-4z'/><path d='M118 8c4-4 12-3 14 2 2 6-3 11-9 11-6-1-9-8-5-13z'/><path d='M28 43c1-2 4-2 5 0s-1 4-3 4-3-2-2-4z'/><path d='M134 30c2-2 6-1 6 2v6c-3 1-7-4-6-8z'/></svg>") right center / 140px 52px no-repeat;
 }

@@ -97,7 +97,7 @@ var themes = map[string]theme{
 	"contrast":  {options.RGBA{R: 0, G: 0, B: 0, A: 255}, true},
 	"paper":     {options.RGBA{R: 243, G: 241, B: 234, A: 255}, false},
 	"cyperbunk": {options.RGBA{R: 13, G: 8, B: 22, A: 255}, true},
-	"dalmatian": {options.RGBA{R: 252, G: 252, B: 250, A: 255}, false},
+	"dalmatian": {options.RGBA{R: 251, G: 251, B: 250, A: 255}, false},
 }
 
 func defaultSettings() Settings {
