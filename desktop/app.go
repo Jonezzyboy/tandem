@@ -28,6 +28,8 @@ const (
 	localEvery  = 4 * time.Second
 	remoteEvery = 60 * time.Second
 	allEvery    = 5 * time.Minute
+
+	checkTimeout = 30 * time.Minute
 	// A focused change older than this gets a GitHub refresh straight away.
 	remoteStale = 20 * time.Second
 	inboxStale  = 60 * time.Second
@@ -564,6 +566,9 @@ func (a *App) Check(id, leg string, changedOnly bool) ([]CheckEvent, error) {
 		}
 		legs = []*change.Leg{l}
 	}
+	// A hung check (a test waiting on a service that isn't up) would otherwise run until the app quits.
+	ctx, cancel := context.WithTimeout(a.ctx, checkTimeout)
+	defer cancel()
 	passed := a.passedChecks(id)
 	var mu sync.Mutex
 	out := []CheckEvent{}
@@ -571,7 +576,7 @@ func (a *App) Check(id, leg string, changedOnly bool) ([]CheckEvent, error) {
 	var wg sync.WaitGroup
 	for _, l := range legs {
 		wg.Go(func() {
-			state := legState(a.ctx, l.Dir())
+			state := legState(ctx, l.Dir())
 			if changedOnly && passed.same(l.Name(), state) {
 				ev := CheckEvent{Change: id, Leg: l.Name(), Name: "unchanged", State: "skip", Output: "nothing changed since its checks last passed"}
 				a.emit("check", ev)
@@ -581,7 +586,7 @@ func (a *App) Check(id, leg string, changedOnly bool) ([]CheckEvent, error) {
 				return
 			}
 			ok, ran := true, false
-			_, err := core.RunChecks(a.ctx, c, l, func(r checks.Result, done bool) {
+			_, err := core.RunChecks(ctx, c, l, func(r checks.Result, done bool) {
 				ev := checkEvent(id, l.Name(), r, done)
 				a.emit("check", ev)
 				if done {

@@ -187,6 +187,9 @@ func Run(ctx context.Context, c Check) Result {
 	r := Result{Check: c, Err: err, Duration: time.Since(start)}
 	if err != nil {
 		r.Output = tail(buf.String(), tailLines)
+		if ctx.Err() != nil {
+			r.Output = strings.TrimSpace(r.Output + "\nstopped: " + ctx.Err().Error())
+		}
 	}
 	return r
 }
