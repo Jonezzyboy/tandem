@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/jonezzyboy/tandem/internal/change"
 )
 
 const draftFile = "draft.json"
@@ -43,11 +45,7 @@ func (a *App) SaveDraft(id string, d PRDraft) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, draftFile)
-	if err := os.WriteFile(path+".tmp", data, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return change.WriteFile(filepath.Join(dir, draftFile), data)
 }
 
 func (a *App) DiscardDraft(id string) error {

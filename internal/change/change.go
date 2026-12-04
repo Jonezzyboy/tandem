@@ -209,25 +209,30 @@ func (s Store) SavePRs(found *Change) error {
 	return s.Save(c)
 }
 
-// writeJSON replaces dir/name in one rename, so a reader never sees half a file.
 func writeJSON(dir, name string, v any) error {
 	data, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, "."+name+"-*")
+	return WriteFile(filepath.Join(dir, name), append(data, '\n'))
+}
+
+// WriteFile replaces path in one rename, so a reader never sees half a file.
+// Each write gets its own temp file, so concurrent writers never mix.
+func WriteFile(path string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), filepath.Join(dir, name))
+	return os.Rename(tmp.Name(), path)
 }
 
 // orderFile at Home ranks changes, first to last, as the user arranged them.

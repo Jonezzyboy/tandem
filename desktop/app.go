@@ -392,11 +392,7 @@ func (a *App) persist(v core.ChangeView) {
 	if err != nil {
 		return
 	}
-	path := filepath.Join(a.store.Dir(v.ID), viewFile)
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, data, 0o644) == nil {
-		os.Rename(tmp, path)
-	}
+	change.WriteFile(filepath.Join(a.store.Dir(v.ID), viewFile), data)
 }
 
 type ChangeSummary struct {
