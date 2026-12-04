@@ -71,6 +71,7 @@ func saveWindow(s windowState) error {
 // against. It runs once, as DOM ready also fires on reloads.
 func (a *App) restoreWindow(ctx context.Context) {
 	a.restoreOnce.Do(func() {
+		hideToolbarInFullScreen()
 		runtime.WindowShow(ctx)
 		a.placeWindow(ctx)
 	})
