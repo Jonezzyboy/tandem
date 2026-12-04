@@ -58,9 +58,12 @@ type Change struct {
 	// Worktrees makes each leg a worktree under the change's directory instead
 	// of the branch checked out in the repo's clone. Set when the change is
 	// created; legs added later follow it.
-	Worktrees bool   `json:"worktrees,omitempty"`
-	Legs      []Leg  `json:"legs"`
-	Declared  []Edge `json:"declared,omitempty"`
+	Worktrees bool `json:"worktrees,omitempty"`
+	// Parent is the change this one is stacked on: each leg the parent also
+	// has is cut from, and PR'd into, the parent's branch until that merges.
+	Parent   string `json:"parent,omitempty"`
+	Legs     []Leg  `json:"legs"`
+	Declared []Edge `json:"declared,omitempty"`
 }
 
 // UsesWorktrees reports whether the change's legs are worktrees: set at

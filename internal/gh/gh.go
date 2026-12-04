@@ -51,6 +51,7 @@ type PR struct {
 	IsDraft           bool    `json:"isDraft"`
 	ReviewDecision    string  `json:"reviewDecision"`
 	HeadRefOid        string  `json:"headRefOid"`
+	BaseRefName       string  `json:"baseRefName"`
 	StatusCheckRollup []Check `json:"statusCheckRollup"`
 	MergeCommit       *struct {
 		OID string `json:"oid"`
@@ -65,7 +66,7 @@ func (pr *PR) MergeSHA() string {
 	return pr.MergeCommit.OID
 }
 
-const viewFields = "number,url,state,title,body,isDraft,reviewDecision,headRefOid,statusCheckRollup,mergeCommit"
+const viewFields = "number,url,state,title,body,isDraft,reviewDecision,headRefOid,baseRefName,statusCheckRollup,mergeCommit"
 
 // View looks a PR up by number or head branch. It returns nil, nil when the
 // branch has no PR.
@@ -192,6 +193,12 @@ func Merge(ctx context.Context, dir string, number int, method, head string) err
 
 func EditBody(ctx context.Context, dir string, number int, body string) error {
 	_, err := run(ctx, dir, body, "pr", "edit", strconv.Itoa(number), "--body-file", "-")
+	return err
+}
+
+// EditBase points the PR at base, as when the PR it was stacked on merges.
+func EditBase(ctx context.Context, dir string, number int, base string) error {
+	_, err := run(ctx, dir, "", "pr", "edit", strconv.Itoa(number), "--base", base)
 	return err
 }
 
