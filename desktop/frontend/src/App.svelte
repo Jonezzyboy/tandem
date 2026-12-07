@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { activeChanges, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
+  import { top } from './lib/stacks'
+  import { activeEntries, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
   import { actions, initSettings, prefs, saveSettings, secretKey, shortcutFor, shortcutFromEvent } from './lib/settings.svelte'
   import { api } from './lib/api'
   import Sidebar from './components/Sidebar.svelte'
@@ -81,10 +82,10 @@
     }
     const jump = /^meta\+([1-9])$/.exec(pressed)
     if (jump) {
-      const c = activeChanges()[Number(jump[1]) - 1]
-      if (c) {
+      const entry = activeEntries()[Number(jump[1]) - 1]
+      if (entry) {
         e.preventDefault()
-        navigate({ name: 'change', id: c.id })
+        navigate({ name: 'change', id: top(entry).id })
       }
     }
   }
