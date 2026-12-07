@@ -198,8 +198,17 @@ func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
 		t.Errorf("discard didn't warn: %+v", cc.Warnings)
 	}
 
-	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "DEV-1")
+	proto.PR = 6
 	plans := PlanPRs(ctx, part, g, PROptions{})
+	PublishPRs(ctx, part, plans, "DEV-1: Retries", PROptions{Stack: []*change.Change{c, part}})
+	linked, _ := os.ReadFile(filepath.Join(f.ghDir, "linked"))
+	if plans[0].Err != nil || string(linked) != "proto stack link 6 7\n" {
+		t.Errorf("not linked into a GitHub stack: %v %q", plans[0].Err, linked)
+	}
+
+	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	plans = PlanPRs(ctx, part, g, PROptions{})
 	if !strings.Contains(plans[0].Note, "retarget it from DEV-1 to main") {
 		t.Errorf("plan note %q", plans[0].Note)
 	}

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -199,6 +200,16 @@ func EditBody(ctx context.Context, dir string, number int, body string) error {
 // EditBase points the PR at base, as when the PR it was stacked on merges.
 func EditBase(ctx context.Context, dir string, number int, base string) error {
 	_, err := run(ctx, dir, "", "pr", "edit", strconv.Itoa(number), "--base", base)
+	return err
+}
+
+// LinkStack joins below and above into one GitHub stack, adding above to
+// below's stack when it has one; PRs already stacked together are left alone.
+func LinkStack(ctx context.Context, dir string, below, above int) error {
+	_, err := run(ctx, dir, "", "stack", "link", strconv.Itoa(below), strconv.Itoa(above))
+	if err != nil && strings.Contains(err.Error(), "unknown command") {
+		return errors.New("install gh-stack to link stacked PRs: gh extension install github/gh-stack")
+	}
 	return err
 }
 
