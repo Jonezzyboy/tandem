@@ -146,5 +146,10 @@
     color: var(--warn-text);
     font-size: 13px;
     box-shadow: 0 8px 24px var(--shadow);
+    transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+    @starting-style { opacity: 0; transform: translateY(8px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .toast { transition: opacity 200ms var(--ease-out); }
   }
 </style>

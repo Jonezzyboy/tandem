@@ -168,3 +168,19 @@ select.input {
 
 .spin { animation: spin 0.9s linear infinite; transform-origin: 50% 50%; will-change: transform; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Dialogs hang from the top of the window, so they grow down from there. The command palette has
+   no .sheet and stays instant: it opens too often to animate. */
+.scrim:has(+ .sheet[role='dialog']) {
+  transition: opacity 150ms ease-out;
+  @starting-style { opacity: 0; }
+}
+.sheet[role='dialog'] {
+  transform-origin: top center;
+  transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out);
+  @starting-style { opacity: 0; scale: 0.96; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[role='dialog'] { transition: opacity 200ms var(--ease-out); }
+}
