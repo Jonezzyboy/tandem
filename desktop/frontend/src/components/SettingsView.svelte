@@ -678,11 +678,11 @@
   .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
   .switch {
     appearance: none; flex-shrink: 0; width: 34px; height: 20px; border-radius: 999px; position: relative; cursor: pointer;
-    background: var(--line-2); transition: background 0.15s;
+    background: var(--line-2); transition: background-color 150ms ease;
   }
   .switch::after {
     content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--text); transition: transform 0.15s;
+    background: var(--text); transition: transform 160ms var(--ease-out);
   }
   .switch:checked { background: var(--accent); }
   .switch:checked::after { transform: translateX(14px); background: var(--on-accent); }

@@ -2,6 +2,7 @@
   --sans: 'Geist Variable', system-ui, sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, monospace;
   --display: 'Bricolage Grotesque Variable', var(--sans);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 * { box-sizing: border-box; }
@@ -16,6 +17,22 @@ body {
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
+}
+
+/* Slim overlay-style scrollbars: WKWebView draws a wide classic gutter whenever a mouse is
+   connected. The transparent border insets the thumb; it fills out when grabbed. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 14%, transparent) content-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  min-height: 32px;
+}
+:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--text) 26%, transparent); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--text) 42%, transparent);
+  border-width: 2px;
 }
 
 a { color: var(--accent-text); text-decoration: none; }
@@ -40,7 +57,7 @@ button, input, textarea { font: inherit; color: inherit; }
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: transform 160ms ease-out;
+  transition: transform 160ms var(--ease-out);
 }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: scale(0.97); }
 /* Block, so the box is exactly the icon: inline SVG sits on the text baseline,
@@ -62,7 +79,7 @@ svg.icon { display: block; flex-shrink: 0; }
   background: transparent;
   color: var(--muted);
   cursor: pointer;
-  transition: transform 160ms ease-out;
+  transition: transform 160ms var(--ease-out);
 }
 .icon-btn:hover:not(:disabled) { background: var(--raised); color: var(--text); }
 .icon-btn:disabled { opacity: 0.35; cursor: default; }
@@ -107,7 +124,7 @@ input[type='radio'] { border-radius: 50%; }
 input[type='checkbox']:not(.switch)::after, input[type='radio']::after {
   content: '';
   opacity: 0;
-  transition: transform 140ms ease-out, opacity 140ms ease-out;
+  transition: transform 140ms var(--ease-out), opacity 140ms var(--ease-out);
 }
 input[type='checkbox']:not(.switch)::after {
   width: 8px;
@@ -151,3 +168,19 @@ select.input {
 
 .spin { animation: spin 0.9s linear infinite; transform-origin: 50% 50%; will-change: transform; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Dialogs hang from the top of the window, so they grow down from there. The command palette has
+   no .sheet and stays instant: it opens too often to animate. */
+.scrim:has(+ .sheet[role='dialog']) {
+  transition: opacity 150ms ease-out;
+  @starting-style { opacity: 0; }
+}
+.sheet[role='dialog'] {
+  transform-origin: top center;
+  transition: opacity 200ms var(--ease-out), scale 200ms var(--ease-out);
+  @starting-style { opacity: 0; scale: 0.96; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet[role='dialog'] { transition: opacity 200ms var(--ease-out); }
+}

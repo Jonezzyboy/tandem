@@ -243,7 +243,7 @@
     <section class="progress" aria-label="Progress">
       <div class="progress-head">
         <span class="eyebrow">{doneCount} of {progress.length} repos {starting ? 'done' : 'finished'}</span>
-        <div class="bar"><div style:width="{progress.length ? (doneCount / progress.length) * 100 : 0}%"></div></div>
+        <div class="bar"><div style:transform="scaleX({progress.length ? doneCount / progress.length : 0})"></div></div>
       </div>
       {#each progress as s (s.repo)}
         <div class="step">
@@ -304,7 +304,7 @@
         <section class="panel checklist" aria-label="Checklist">
           <div class="panel-head">
             <span class="eyebrow">Checklist{checks.length ? ` · ${checked} of ${checks.length}` : ''}</span>
-            {#if checks.length}<div class="bar"><div style:width="{(checked / checks.length) * 100}%"></div></div>{/if}
+            {#if checks.length}<div class="bar"><div style:transform="scaleX({checked / checks.length})"></div></div>{/if}
           </div>
           {#if !checks.length}<p class="small muted">Nothing to check yet. Add what you mean to try, and tick it off as you go.</p>{/if}
           <div class="items">
@@ -610,7 +610,7 @@
   .progress { max-width: 760px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .progress-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); }
   .bar { width: 220px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-  .bar > div { height: 100%; background: var(--ok); transition: width 0.3s ease-out; }
+  .bar > div { height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
   .step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); font-size: 13px; }
   .row-actions { display: flex; gap: 8px; }
   .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; min-height: 0; }

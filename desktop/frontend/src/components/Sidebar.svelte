@@ -65,6 +65,14 @@
   let landing = $state<{ id: string; left: number; top: number } | null>(null)
   let listEl = $state<HTMLElement>()
   let justDragged = false
+  // The open stack being dragged, folded to its header until it lands so the card stays one row tall.
+  let folding = $state<string | null>(null)
+
+  function measure(d: Drag) {
+    const rects = [...listEl!.querySelectorAll<HTMLElement>(':scope > .change-wrap')].map((w) => w.getBoundingClientRect())
+    d.tops = rects.map((q) => q.top)
+    d.heights = rects.map((q) => q.height)
+  }
 
   async function move(key: string, to: number) {
     const entries = [...active]
@@ -112,11 +120,11 @@
     if (e.button !== 0 || landing || (e.target as HTMLElement).closest('.quick-switch, .fold') || !listEl) return
     const el = e.currentTarget as HTMLElement
     const r = el.getBoundingClientRect()
-    const rects = [...listEl.querySelectorAll<HTMLElement>(':scope > .change-wrap')].map((w) => w.getBoundingClientRect())
     drag = {
-      id, from: i, to: i, tops: rects.map((q) => q.top), heights: rects.map((q) => q.height), el,
+      id, from: i, to: i, tops: [], heights: [], el,
       startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, grabX: e.clientX - r.left, grabY: e.clientY - r.top, width: r.width, moved: false,
     }
+    measure(drag)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
@@ -142,6 +150,16 @@
     if (!drag.moved) {
       // Keeps moves and the release coming while the pointer is outside the window.
       try { drag.el.setPointerCapture(e.pointerId) } catch {}
+      const entry = active[drag.from]
+      if (entry.parts.length > 1 && !collapsed[entry.key]) {
+        folding = entry.key
+        const d = drag
+        tick().then(() => {
+          if (drag !== d) return
+          measure(d)
+          d.grabY = Math.min(d.grabY, d.heights[d.from] - 8)
+        })
+      }
     }
     drag.moved = true
     drag.x = e.clientX
@@ -187,7 +205,10 @@
     requestAnimationFrame(() => {
       if (landing) landing = { id: d.id, left: slotRect.left, top: slotRect.top }
     })
-    setTimeout(() => (landing = null), 200)
+    setTimeout(() => {
+      landing = null
+      folding = null
+    }, 200)
   }
 
   async function onKey(e: KeyboardEvent, id: string, i: number) {
@@ -227,7 +248,7 @@
 
 {#snippet stackBody(entry: Entry, n: number, live: boolean, i = -1)}
   {@const root = entry.parts[0]}
-  {@const open = !collapsed[entry.key]}
+  {@const open = !collapsed[entry.key] && folding !== entry.key}
   {@const merged = entry.parts.filter((p) => p.merged && !isLanded(entry))}
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
   {@const within = entry.parts.some((p) => p.id === currentChange)}
@@ -451,7 +472,7 @@
   .change { flex-direction: column; gap: 2px; padding: 9px 10px; width: 100%; }
   .list { display: flex; flex-direction: column; gap: 2px; }
   .change-wrap { position: relative; }
-  .change-wrap { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); touch-action: none; }
+  .change-wrap { transition: transform 0.18s var(--ease-out); touch-action: none; }
   /* WebKit leaves rows unpainted mid-slide inside the scrolling list unless each has its own layer. */
   .list.dragging .change-wrap { will-change: transform; }
   .change-wrap.placeholder { visibility: hidden; }
@@ -460,13 +481,13 @@
   .drag-card {
     position: fixed; top: 0; left: 0; z-index: 50; pointer-events: none; border-radius: 8px; background: var(--raised);
     scale: 1.03; box-shadow: 0 0 0 1px var(--line-2), 0 14px 32px var(--shadow);
-    transition: scale 0.15s ease-out, box-shadow 0.15s ease-out;
+    transition: scale 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
   }
   @starting-style { .drag-card { scale: 1; box-shadow: 0 0 0 1px var(--line-2); } }
   .drag-card .change { cursor: grabbing; background: transparent; }
   .drag-card.landing {
     scale: 1; box-shadow: 0 0 0 1px var(--line-2);
-    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.18s ease-out, box-shadow 0.18s ease-out;
+    transition: transform 0.18s var(--ease-out), scale 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
   }
   .quick-switch {
     position: absolute; right: 6px; bottom: 7px; width: 26px; height: 26px;
@@ -482,11 +503,14 @@
   .chevron-btn {
     flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 6px -6px 0 4px; padding: 0;
     border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
-    transition: color 120ms ease, transform 160ms ease-out;
+    transition: color 120ms ease, transform 160ms var(--ease-out);
   }
   .chevron-btn:hover { color: var(--text); }
   .chevron-btn:active { transform: scale(0.9); }
-  .chevron { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .chevron { transition: transform 200ms var(--ease-out); }
+  @media (prefers-reduced-motion: reduce) {
+    .change-wrap, .drag-card, .drag-card.landing, .chevron { transition: none; }
+  }
   .chevron.open { transform: rotate(90deg); }
   .stack-name { flex: 1; min-width: 0; }
   .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
