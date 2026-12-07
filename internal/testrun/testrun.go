@@ -96,6 +96,34 @@ type Tested struct {
 	SHA    string `json:"sha"`
 }
 
+// tested records that repo t.Name was tested at t.SHA, replacing an older record.
+func (s *Session) tested(t Tested) {
+	s.Done = append(slices.DeleteFunc(s.Done, func(d Tested) bool { return d.Name == t.Name }), t)
+}
+
+// Release takes the repo named name out of s so another change can switch
+// it: the commit tested is kept if s's branch was checked out, and s's go.work
+// is undone. The repo comes back holding any work s set aside, for the taker
+// to restore.
+func Release(ctx context.Context, s *Session, name string) (Repo, error) {
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	if i < 0 {
+		return Repo{}, fmt.Errorf("%s isn't under test for %s", name, s.Key)
+	}
+	r := s.Repos[i]
+	if _, err := unlinkGo(ctx, r); err != nil {
+		return r, err
+	}
+	if gitx.CurrentBranch(ctx, r.Dir) == r.branch(s.Key) {
+		if sha, err := gitx.Run(ctx, r.Dir, "rev-parse", "HEAD"); err == nil {
+			s.tested(Tested{Name: r.Name, Branch: r.branch(s.Key), SHA: sha})
+		}
+	}
+	s.Repos = slices.Delete(s.Repos, i, i+1)
+	r.Workspaces, r.GoClean = nil, nil
+	return r, nil
+}
+
 // Record is the history entry for s, finished now.
 func (s *Session) Record() Record {
 	r := Record{Key: s.Key, Title: s.Title, URL: s.URL, Result: "stopped", Started: s.Started, At: time.Now().UTC(), Checks: len(s.Checks)}
@@ -128,8 +156,21 @@ func (st State) Last(key string) *Record {
 }
 
 type State struct {
+	Sessions []*Session `json:"sessions"`
+	// Current is the one session state files held before several changes
+	// could be under test; Load moves it into Sessions.
 	Current *Session `json:"current,omitempty"`
 	History []Record `json:"history"`
+}
+
+// Session is the change keyed key under test, or nil.
+func (st State) Session(key string) *Session {
+	for _, s := range st.Sessions {
+		if s.Key == key {
+			return s
+		}
+	}
+	return nil
 }
 
 const historyLimit = 50
@@ -150,6 +191,10 @@ func (s Store) Load() (State, error) {
 	}
 	if err := json.Unmarshal(data, &st); err != nil {
 		return st, fmt.Errorf("read %s: %w", s.Path, err)
+	}
+	if st.Current != nil {
+		st.Sessions = append([]*Session{st.Current}, st.Sessions...)
+		st.Current = nil
 	}
 	return st, nil
 }
@@ -445,7 +490,7 @@ func End(ctx context.Context, s *Session) ([]Step, []Repo) {
 		case !st.OK:
 			left = append(left, r)
 		case r.Tested != "":
-			s.Done = append(s.Done, Tested{Name: r.Name, Branch: r.branch(s.Key), SHA: r.Tested})
+			s.tested(Tested{Name: r.Name, Branch: r.branch(s.Key), SHA: r.Tested})
 		}
 	}
 	return steps, left
