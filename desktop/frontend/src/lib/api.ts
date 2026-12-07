@@ -45,15 +45,15 @@ export const api = {
   testerState: () => App.TesterState() as unknown as Promise<TesterState>,
   testerStart: (req: { key: string; title: string; url: string; repos: { name: string; branch: string }[]; setAside: boolean; checks: TestCheck[] }) =>
     App.TesterStart(req as never) as unknown as Promise<TestStep[]>,
-  testerChecks: (checks: TestCheck[]) => App.TesterChecks(checks as never),
-  testerBuilds: () => App.TesterBuilds() as unknown as Promise<BuildTarget[]>,
-  testerBuild: (repo: string, dir: string) => App.TesterBuild(repo, dir),
+  testerChecks: (key: string, checks: TestCheck[]) => App.TesterChecks(key, checks as never),
+  testerBuilds: (key: string) => App.TesterBuilds(key) as unknown as Promise<BuildTarget[]>,
+  testerBuild: (key: string, repo: string, dir: string) => App.TesterBuild(key, repo, dir),
   testerBuildStop: (repo: string, dir: string) => App.TesterBuildStop(repo, dir),
-  testerStatus: () => App.TesterStatus() as unknown as Promise<TestRepoStatus[]>,
-  testerPull: () => App.TesterPull() as unknown as Promise<TestStep[]>,
-  testerFinish: () => App.TesterFinish() as unknown as Promise<TestFinish>,
+  testerStatus: (key: string) => App.TesterStatus(key) as unknown as Promise<TestRepoStatus[]>,
+  testerPull: (key: string) => App.TesterPull(key) as unknown as Promise<TestStep[]>,
+  testerFinish: (key: string) => App.TesterFinish(key) as unknown as Promise<TestFinish>,
   testerVerdicts: (key: string) => App.TesterVerdicts(key) as unknown as Promise<VerdictOption[]>,
-  testerVerdict: (req: { id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }) =>
+  testerVerdict: (req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }) =>
     App.TesterVerdict(req as never),
   jiraStatuses: () => App.JiraStatuses() as unknown as Promise<string[]>,
   openURL: (url: string) => App.OpenURL(url),

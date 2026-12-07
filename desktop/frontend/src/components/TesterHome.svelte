@@ -122,7 +122,7 @@
     statuses.map((status) => ({ status, items: shown.filter((i) => i.status === status) })).filter((g) => g.items.length),
   )
   // The one ticket to suggest: the first shown whose CI passes.
-  const suggested = $derived(tester.state.current ? '' : (groups.flatMap((g) => g.items).find((i) => queueCI(i) === 'passing')?.key ?? ''))
+  const suggested = $derived(tester.state.sessions.length ? '' : (groups.flatMap((g) => g.items).find((i) => queueCI(i) === 'passing')?.key ?? ''))
 
   const busy = $derived(tester.queueLoading || !!tester.queue?.loading)
   const done = $derived(tester.finished)
@@ -241,7 +241,7 @@
       <div class="group-head eyebrow"><span>{g.status} · {g.items.length}</span><span>PRs · CI</span></div>
       {#each g.items as item (item.key)}
         {@const c = ci(item)}
-        {@const testing = tester.state.current?.key === item.key}
+        {@const testing = tester.state.sessions.some((s) => s.key === item.key)}
         {@const retest = retestNote(item.key)}
         <article class="row" class:testing>
           <div class="stack grow">

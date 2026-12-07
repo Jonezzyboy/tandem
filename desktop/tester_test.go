@@ -148,3 +148,69 @@ func TestAlsoBuildAddsOtherReposWhenUnderTest(t *testing.T) {
 		t.Error("console builds without acme/ui under test")
 	}
 }
+
+func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
+	base := t.TempDir()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(base, "gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	for _, k := range []string{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"} {
+		t.Setenv(k, "Test")
+	}
+	for _, k := range []string{"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"} {
+		t.Setenv(k, "test@example.com")
+	}
+	origin, dev, root := filepath.Join(base, "api.git"), filepath.Join(base, "dev"), filepath.Join(base, "code")
+	api := filepath.Join(root, "acme", "api")
+	sh(t, base, "git", "init", "--quiet", "--bare", "-b", "main", origin)
+	sh(t, base, "git", "clone", "--quiet", origin, dev)
+	put(t, filepath.Join(dev, "app.txt"), "v1\n", 0o644)
+	sh(t, dev, "git", "add", ".")
+	sh(t, dev, "git", "commit", "--quiet", "-m", "init")
+	sh(t, dev, "git", "push", "--quiet", "origin", "main")
+	for _, b := range []string{"DEV-1", "DEV-2"} {
+		sh(t, dev, "git", "switch", "--quiet", "-c", b, "main")
+		put(t, filepath.Join(dev, b+".txt"), b, 0o644)
+		sh(t, dev, "git", "add", ".")
+		sh(t, dev, "git", "commit", "--quiet", "-m", b)
+		sh(t, dev, "git", "push", "--quiet", "-u", "origin", b)
+	}
+	sh(t, base, "git", "clone", "--quiet", origin, api)
+
+	a := NewApp(change.Store{Home: filepath.Join(base, "home")}, []string{root})
+	a.ctx = context.Background()
+	a.emit = func(string, any) {}
+	start := func(key string) []testrun.Step {
+		t.Helper()
+		steps, err := a.TesterStart(TestStartRequest{Key: key, Repos: []StartRepo{{Name: "acme/api", Branch: key}}, SetAside: true})
+		if err != nil || len(steps) != 1 || !steps[0].OK {
+			t.Fatalf("start %s: %+v %v", key, steps, err)
+		}
+		return steps
+	}
+	put(t, filepath.Join(api, "app.txt"), "mine\n", 0o644)
+	start("DEV-1")
+	if steps := start("DEV-2"); !strings.Contains(steps[0].Message, "taken from DEV-1") {
+		t.Errorf("step %q", steps[0].Message)
+	}
+	st, _ := a.TesterState()
+	one, two := st.Session("DEV-1"), st.Session("DEV-2")
+	if one == nil || two == nil || len(one.Repos) != 0 || len(one.Done) != 1 || two.Repos[0].Stash == "" {
+		t.Fatalf("sessions %+v %+v", one, two)
+	}
+	if h := holder(st, "DEV-1", "acme/api"); h == nil || h.Key != "DEV-2" {
+		t.Errorf("holder = %+v", h)
+	}
+
+	if fin, err := a.TesterFinish("DEV-2"); err != nil || !fin.Done {
+		t.Fatalf("finish DEV-2: %+v %v", fin, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || sh(t, api, "git", "branch", "--show-current") != "main" {
+		t.Errorf("after DEV-2: app.txt %q", got)
+	}
+	if fin, err := a.TesterFinish("DEV-1"); err != nil || !fin.Done {
+		t.Fatalf("finish DEV-1: %+v %v", fin, err)
+	}
+	if st, _ := a.TesterState(); len(st.Sessions) != 0 || len(st.History) != 2 || len(st.Last("DEV-1").Repos) != 1 {
+		t.Errorf("state after both: %+v", st)
+	}
+}

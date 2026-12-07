@@ -311,6 +311,8 @@ export interface PlanRepo {
   current: string
   dirty: number
   pr: TestPR | null
+  // Another change under test that holds this repo; testing this one takes it.
+  testing: string
 }
 
 export interface TestCommit {
@@ -379,7 +381,7 @@ export interface TestRecord {
 }
 
 export interface TesterState {
-  current: TestSession | null
+  sessions: TestSession[]
   history: TestRecord[]
 }
 

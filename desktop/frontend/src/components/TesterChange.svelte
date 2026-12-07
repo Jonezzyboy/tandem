@@ -2,7 +2,7 @@
   import { onDestroy, onMount } from 'svelte'
   import { api, errorText } from '@lib/api'
   import { navigate } from '@lib/state.svelte'
-  import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
+  import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, session as sessionOf, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
   import { ago, shortRepo } from '@lib/format'
   import type { BuildTarget, PlanRepo, TestCheck, TesterPlan, TestPR, TestStep, VerdictOption } from '@lib/types'
   import Description from './Description.svelte'
@@ -25,8 +25,7 @@
   }
   onMount(load)
 
-  const session = $derived(tester.state.current?.key === id ? tester.state.current : null)
-  const other = $derived(tester.state.current && tester.state.current.key !== id ? tester.state.current : null)
+  const session = $derived(sessionOf(id))
   const starting = $derived(tester.starting === id)
   // A start that left some repos behind stays on screen until dismissed.
   let lastSteps = $state<TestStep[] | null>(null)
@@ -34,26 +33,31 @@
   const usable = $derived(plan ? plan.repos.filter((r) => r.cloned || plan!.cloneRoot) : [])
   const uncloneable = $derived(plan ? plan.repos.filter((r) => !r.cloned && !plan!.cloneRoot) : [])
   const dirty = $derived(usable.filter((r) => r.cloned && r.dirty > 0 && r.current !== r.branch))
+  // Repos another change under test holds, which testing this one switches.
+  const held = $derived(usable.filter((r) => r.testing))
+  const heldBy = $derived([...new Set(held.map((r) => r.testing))].map((key) => ({ key, repos: held.filter((r) => r.testing === key) })))
+  // While testing, repos of this change since taken by another one.
+  const away = $derived(session ? usable.filter((r) => !session.repos.some((s) => s.name === r.name)) : [])
   let setAside = $state(true)
 
   const title = $derived(plan?.ticket.summary || session?.title || '')
   const url = $derived(plan?.ticket.url || session?.url || '')
 
-  async function test() {
+  async function test(repos = usable) {
     if (!plan) return
     lastSteps = null
-    const steps = await startTest(id, title, url, usable.map((r) => ({ name: r.name, branch: r.branch })), setAside && dirty.length > 0, draft ?? [])
+    const steps = await startTest(id, title, url, repos.map((r) => ({ name: r.name, branch: r.branch })), setAside && dirty.length > 0, draft ?? [])
     if (steps.some((s) => !s.ok)) lastSteps = steps
     load()
   }
 
   // While testing, origin is checked for new commits every minute.
-  const tick = setInterval(() => { if (session) loadStatus() }, 60_000)
+  const tick = setInterval(() => { if (session) loadStatus(id) }, 60_000)
   onDestroy(() => clearInterval(tick))
   $effect(() => {
     if (session) {
-      loadStatus()
-      loadBuilds()
+      loadStatus(id)
+      loadBuilds(id)
     }
   })
 
@@ -77,7 +81,7 @@
   const behind = $derived(tester.status.filter((s) => s.behind > 0))
 
   async function backToMain(verdictMsg = '') {
-    if (await finish(verdictMsg)) navigate({ name: 'ready' })
+    if (await finish(id, verdictMsg)) navigate({ name: 'ready' })
   }
 
   // The ticket's own transitions, offered as the test result.
@@ -90,13 +94,13 @@
   const checks = $derived(session?.checks ?? [])
   const checked = $derived(checks.filter((c) => c.done).length)
   function toggleCheck(i: number) {
-    saveChecks(checks.map((c, j) => (j === i ? { ...c, done: !c.done } : c)))
+    saveChecks(id, checks.map((c, j) => (j === i ? { ...c, done: !c.done } : c)))
   }
   let newCheck = $state('')
   function addCheck() {
     const text = newCheck.trim()
     if (!text) return
-    if (session) saveChecks([...checks, { text, done: false }])
+    if (session) saveChecks(id, [...checks, { text, done: false }])
     else draft = [...(draft ?? []), { text, done: false }]
     newCheck = ''
   }
@@ -155,7 +159,7 @@
   async function record() {
     if (!choice || !canRecord) return
     recording = true
-    const msg = await verdict({ id: choice.id, note, withChecks: withChecks && checks.length > 0, files: files.map(({ name, data }) => ({ name, data })) })
+    const msg = await verdict({ key: id, id: choice.id, note, withChecks: withChecks && checks.length > 0, files: files.map(({ name, data }) => ({ name, data })) })
     recording = false
     if (!msg) return
     justRecorded = msg
@@ -173,9 +177,10 @@
   function machine(r: PlanRepo): { text: string; tone: string } {
     if (!r.cloned) return plan?.cloneRoot ? { text: 'not cloned yet: Tandem clones it', tone: 'warn' } : { text: 'not cloned, and cloning is off in Settings', tone: 'warn' }
     const parts = [r.current ? `on ${r.current}` : 'detached HEAD']
+    if (r.testing) parts.push(`checked out for ${r.testing}`)
     if (r.dirty) parts.push(`${r.dirty} uncommitted file${r.dirty === 1 ? '' : 's'}`)
     else parts.push('clean')
-    return { text: parts.join(' · '), tone: r.dirty && r.current !== r.branch ? 'warn' : 'muted' }
+    return { text: parts.join(' · '), tone: r.testing || (r.dirty && r.current !== r.branch) ? 'warn' : 'muted' }
   }
 
   const progress = $derived(lastSteps ?? Object.values(tester.steps))
@@ -206,14 +211,14 @@
     </div>
     <div class="actions" style="--wails-draggable: no-drag">
       {#if session && !starting && !lastSteps}
-        <button class="btn" class:primary={behind.length > 0} disabled={tester.pulling} onclick={pullLatest} title="Bring every repo under test up to origin's latest">
+        <button class="btn" class:primary={behind.length > 0} disabled={tester.pulling} onclick={() => pullLatest(id)} title="Bring every repo under test up to origin's latest">
           <Icon name="sync" spin={tester.pulling} />Pull latest
         </button>
         <button class="btn" disabled={tester.finishing} onclick={() => backToMain(recorded)}>
           <Icon name="refresh" spin={tester.finishing} />Back to main
         </button>
       {:else if !session && !starting && !lastSteps}
-        <button class="btn primary big" disabled={!plan || usable.length === 0 || !!other} onclick={test}>
+        <button class="btn primary big" disabled={!plan || usable.length === 0} onclick={() => test()}>
           <Icon name="branch" />{usable.length > 1 ? `Switch ${usable.length} repos and test` : 'Switch and test'}
         </button>
       {/if}
@@ -268,6 +273,13 @@
       </div>
     {/if}
   {:else if session}
+    {#if away.length}
+      <div class="banner">
+        <Icon name="branch" />
+        <span class="grow">{away.map((r) => shortRepo(r.name)).join(', ')} {away.length === 1 ? 'was' : 'were'} switched to {away.every((r) => r.testing) ? [...new Set(away.map((r) => r.testing))].join(', ') : 'another change'}.</span>
+        <button class="btn small" disabled={starting} onclick={() => test(away)}>Check out again</button>
+      </div>
+    {/if}
     {#if behind.length}
       <div class="banner">
         <Icon name="sync" />
@@ -332,7 +344,7 @@
           <section class="panel builds" aria-label="Builds">
             <div class="panel-head">
               <span class="eyebrow">Builds · npm install, then npm run build</span>
-              {#if tester.buildTargets.length > 1}<button class="btn small" disabled={anyBuilding} onclick={() => buildEach(tester.buildTargets)}>Build all</button>{/if}
+              {#if tester.buildTargets.length > 1}<button class="btn small" disabled={anyBuilding} onclick={() => buildEach(id, tester.buildTargets)}>Build all</button>{/if}
             </div>
             {#each tester.buildTargets as t (buildKey(t))}
               {@const b = tester.builds[buildKey(t)]}
@@ -348,7 +360,7 @@
                 {#if b?.running}
                   <button class="btn small" onclick={() => stopBuild(t)}><Icon name="close" size={14} />Stop</button>
                 {:else}
-                  <button class="btn small" onclick={() => { openLog = buildKey(t); runBuild(t) }}><Icon name="play" size={14} />Build</button>
+                  <button class="btn small" onclick={() => { openLog = buildKey(t); runBuild(id, t) }}><Icon name="play" size={14} />Build</button>
                 {/if}
               </div>
               {#if openLog === buildKey(t) && b?.lines.length}
@@ -422,10 +434,11 @@
       </section>
     </div>
   {:else}
-    {#if other}
-      <div class="note"><Icon name="alert" color="var(--warn)" /><span class="grow">You're testing <span class="mono">{other.key}</span>. Go back to main before testing another change.</span>
-        <button class="btn small" onclick={() => navigate({ name: 'test', id: other.key })}>Open {other.key}</button></div>
-    {:else if plan && !plan.repos.length}
+    {#each heldBy as { key, repos } (key)}
+      <div class="note"><Icon name="alert" color="var(--warn)" /><span class="grow">{repos.map((r) => shortRepo(r.name)).join(', ')} {repos.length === 1 ? 'is' : 'are'} checked out for <span class="mono">{key}</span>, which you're also testing. Testing {id} switches {repos.length === 1 ? 'it' : 'them'} to {id}'s branch{repos.length === 1 ? '' : 'es'}, and {key} keeps its other repos.</span>
+        <button class="btn small" onclick={() => navigate({ name: 'test', id: key })}>Open {key}</button></div>
+    {/each}
+    {#if plan && !plan.repos.length}
       <div class="note"><Icon name="alert" color="var(--warn)" /><span>No open PR names {id} in its branch or title, and none of your clones has a <span class="mono">{id}</span> branch on origin. If it's already merged, test it on main.</span></div>
     {/if}
     {#if plan?.error}<div class="small warn">{plan.error}</div>{/if}
