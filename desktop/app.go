@@ -370,12 +370,8 @@ func (a *App) moveUp(ctx context.Context, id string) {
 	if err != nil || c.Parent == "" {
 		return
 	}
-	parent, err := a.store.Load(c.Parent)
-	if err != nil {
-		return
-	}
 	saved := false
-	for _, m := range core.MoveUp(ctx, c, parent, false) {
+	for _, m := range core.MoveUp(ctx, c, core.Ancestors(a.store, c), false) {
 		msg, tone := m.Message, "ok"
 		switch {
 		case m.Err != nil:
@@ -584,8 +580,8 @@ func (a *App) Sync(id string) ([]LegResult, error) {
 		return nil, err
 	}
 	out := []LegResult{}
-	if parent, err := a.store.Load(c.Parent); c.Parent != "" && err == nil {
-		moved := core.MoveUp(a.ctx, c, parent, true)
+	if ancestors := core.Ancestors(a.store, c); len(ancestors) > 0 {
+		moved := core.MoveUp(a.ctx, c, ancestors, true)
 		for _, m := range moved {
 			r := LegResult{Leg: m.Leg.Name(), OK: m.Moved && m.Err == nil, Message: m.Message}
 			if m.Err != nil {
