@@ -65,6 +65,14 @@
   let landing = $state<{ id: string; left: number; top: number } | null>(null)
   let listEl = $state<HTMLElement>()
   let justDragged = false
+  // The open stack being dragged, folded to its header until it lands so the card stays one row tall.
+  let folding = $state<string | null>(null)
+
+  function measure(d: Drag) {
+    const rects = [...listEl!.querySelectorAll<HTMLElement>(':scope > .change-wrap')].map((w) => w.getBoundingClientRect())
+    d.tops = rects.map((q) => q.top)
+    d.heights = rects.map((q) => q.height)
+  }
 
   async function move(key: string, to: number) {
     const entries = [...active]
@@ -112,11 +120,11 @@
     if (e.button !== 0 || landing || (e.target as HTMLElement).closest('.quick-switch, .fold') || !listEl) return
     const el = e.currentTarget as HTMLElement
     const r = el.getBoundingClientRect()
-    const rects = [...listEl.querySelectorAll<HTMLElement>(':scope > .change-wrap')].map((w) => w.getBoundingClientRect())
     drag = {
-      id, from: i, to: i, tops: rects.map((q) => q.top), heights: rects.map((q) => q.height), el,
+      id, from: i, to: i, tops: [], heights: [], el,
       startX: e.clientX, startY: e.clientY, x: e.clientX, y: e.clientY, grabX: e.clientX - r.left, grabY: e.clientY - r.top, width: r.width, moved: false,
     }
+    measure(drag)
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
@@ -142,6 +150,16 @@
     if (!drag.moved) {
       // Keeps moves and the release coming while the pointer is outside the window.
       try { drag.el.setPointerCapture(e.pointerId) } catch {}
+      const entry = active[drag.from]
+      if (entry.parts.length > 1 && !collapsed[entry.key]) {
+        folding = entry.key
+        const d = drag
+        tick().then(() => {
+          if (drag !== d) return
+          measure(d)
+          d.grabY = Math.min(d.grabY, d.heights[d.from] - 8)
+        })
+      }
     }
     drag.moved = true
     drag.x = e.clientX
@@ -187,7 +205,10 @@
     requestAnimationFrame(() => {
       if (landing) landing = { id: d.id, left: slotRect.left, top: slotRect.top }
     })
-    setTimeout(() => (landing = null), 200)
+    setTimeout(() => {
+      landing = null
+      folding = null
+    }, 200)
   }
 
   async function onKey(e: KeyboardEvent, id: string, i: number) {
@@ -227,7 +248,7 @@
 
 {#snippet stackBody(entry: Entry, n: number, live: boolean, i = -1)}
   {@const root = entry.parts[0]}
-  {@const open = !collapsed[entry.key]}
+  {@const open = !collapsed[entry.key] && folding !== entry.key}
   {@const merged = entry.parts.filter((p) => p.merged && !isLanded(entry))}
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
   {@const within = entry.parts.some((p) => p.id === currentChange)}
