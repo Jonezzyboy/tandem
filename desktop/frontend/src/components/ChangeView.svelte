@@ -820,7 +820,7 @@
   .stack-strip .part {
     display: flex; align-items: center; gap: 8px; max-width: 260px; min-width: 0; padding: 4px 10px 4px 4px;
     border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text-2); cursor: pointer;
-    transition: transform 160ms ease-out;
+    transition: transform 160ms var(--ease-out);
   }
   .stack-strip .part:active:not(.current) { transform: scale(0.97); }
   @media (hover: hover) and (pointer: fine) {

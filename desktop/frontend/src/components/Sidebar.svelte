@@ -472,7 +472,7 @@
   .change { flex-direction: column; gap: 2px; padding: 9px 10px; width: 100%; }
   .list { display: flex; flex-direction: column; gap: 2px; }
   .change-wrap { position: relative; }
-  .change-wrap { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); touch-action: none; }
+  .change-wrap { transition: transform 0.18s var(--ease-out); touch-action: none; }
   /* WebKit leaves rows unpainted mid-slide inside the scrolling list unless each has its own layer. */
   .list.dragging .change-wrap { will-change: transform; }
   .change-wrap.placeholder { visibility: hidden; }
@@ -481,13 +481,13 @@
   .drag-card {
     position: fixed; top: 0; left: 0; z-index: 50; pointer-events: none; border-radius: 8px; background: var(--raised);
     scale: 1.03; box-shadow: 0 0 0 1px var(--line-2), 0 14px 32px var(--shadow);
-    transition: scale 0.15s ease-out, box-shadow 0.15s ease-out;
+    transition: scale 0.15s var(--ease-out), box-shadow 0.15s var(--ease-out);
   }
   @starting-style { .drag-card { scale: 1; box-shadow: 0 0 0 1px var(--line-2); } }
   .drag-card .change { cursor: grabbing; background: transparent; }
   .drag-card.landing {
     scale: 1; box-shadow: 0 0 0 1px var(--line-2);
-    transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.18s ease-out, box-shadow 0.18s ease-out;
+    transition: transform 0.18s var(--ease-out), scale 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
   }
   .quick-switch {
     position: absolute; right: 6px; bottom: 7px; width: 26px; height: 26px;
@@ -503,11 +503,14 @@
   .chevron-btn {
     flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 6px -6px 0 4px; padding: 0;
     border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
-    transition: color 120ms ease, transform 160ms ease-out;
+    transition: color 120ms ease, transform 160ms var(--ease-out);
   }
   .chevron-btn:hover { color: var(--text); }
   .chevron-btn:active { transform: scale(0.9); }
-  .chevron { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .chevron { transition: transform 200ms var(--ease-out); }
+  @media (prefers-reduced-motion: reduce) {
+    .change-wrap, .drag-card, .drag-card.landing, .chevron { transition: none; }
+  }
   .chevron.open { transform: rotate(90deg); }
   .stack-name { flex: 1; min-width: 0; }
   .count { font-size: 12px; color: var(--muted); white-space: nowrap; }

@@ -300,6 +300,9 @@
   .bar > div { width: 30%; height: 100%; background: var(--accent-text); transform: translateX(-100%); }
   .bar.on > div { animation: sweep 1.1s ease-in-out infinite; }
   @keyframes sweep { to { transform: translateX(340%); } }
+  @media (prefers-reduced-motion: reduce) {
+    .bar.on > div { animation: pulse 1.4s ease-in-out infinite; width: 100%; transform: none; }
+  }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .filters .input { min-height: 30px; font-size: 13px; }
   .filters select.input { max-width: 190px; }
