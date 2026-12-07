@@ -37,7 +37,8 @@ type PROptions struct {
 	Draft          bool
 	Ready          bool
 	ForceWithLease bool
-	// Stack is the change's line of parts, bottom first, listed in each PR.
+	// Stack is the change's line of parts, bottom first; each PR is linked
+	// into a GitHub stack with the part it sits on.
 	Stack []*change.Change
 }
 
@@ -137,7 +138,7 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 			continue
 		}
 		wg.Go(func() {
-			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket, stackFor(c, p, o.Stack)))
+			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket))
 			if updated == p.State.PR.Body {
 				return
 			}
@@ -146,6 +147,19 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 				return
 			}
 			p.State.PR.Body = updated
+		})
+	}
+	wg.Wait()
+
+	for _, p := range plans {
+		below := stackedOnPR(p, o.Stack)
+		if below == 0 || p.Err != nil || p.State.PR == nil || p.State.PR.State != "OPEN" {
+			continue
+		}
+		wg.Go(func() {
+			if err := gh.LinkStack(ctx, p.Leg.Dir(), below, p.State.PR.Number); err != nil {
+				p.Err = err
+			}
 		})
 	}
 	wg.Wait()
@@ -165,20 +179,17 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 	wg.Wait()
 }
 
-// stackFor is the stack as listed in p's PR: each part with its PR in p's repo.
-func stackFor(c *change.Change, p *PRPlan, line []*change.Change) prbody.Stack {
-	var s prbody.Stack
-	for i, x := range line {
-		part := prbody.Part{Branch: x.Branch, Title: x.Title}
-		if x.ID == c.ID {
-			s.At = i
-			part.Number, part.URL = p.State.PR.Number, p.State.PR.URL
-		} else if l, err := x.Leg(p.Leg.Repo); err == nil && l.Repo == p.Leg.Repo && l.PRURL != "" {
-			part.Number, part.URL = l.PR, l.PRURL
+// stackedOnPR is the PR of the part p's leg sits on, in the same repo, or 0.
+func stackedOnPR(p *PRPlan, line []*change.Change) int {
+	for _, x := range line {
+		if x.Branch != p.Leg.Base {
+			continue
 		}
-		s.Parts = append(s.Parts, part)
+		if l, err := x.Leg(p.Leg.Repo); err == nil && l.Repo == p.Leg.Repo {
+			return l.PR
+		}
 	}
-	return s
+	return 0
 }
 
 // baseOnOrigin reports whether GitHub has the leg's base, which a PR into it

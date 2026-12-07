@@ -25,6 +25,8 @@ case "$1 $2" in
   url="https://github.com/acme/$repo/pull/$n"
   printf '{"number":%d,"url":"%s","state":"OPEN","body":"","statusCheckRollup":[]}' "$n" "$url" > "$FAKE_GH_DIR/$repo.json"
   echo "$url" ;;
+"stack link")
+  echo "$repo $*" >> "$FAKE_GH_DIR/linked" ;;
 "pr edit")
   cat > "$FAKE_GH_DIR/$repo.body" ;;
 *) echo "unexpected: $*" >&2; exit 1 ;;

@@ -60,7 +60,7 @@ func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
 		t.Errorf("third part named %q", n)
 	}
 
-	if moved := MoveUp(ctx, part, c, false); len(moved) != 0 {
+	if moved := MoveUp(ctx, part, []*change.Change{c}, false); len(moved) != 0 {
 		t.Fatalf("moved before the parent merged: %+v", moved)
 	}
 	// Squash-merge DEV-1 as GitHub would, leaving the clone on main so the move
@@ -74,13 +74,13 @@ func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
 	run(t, proto.Dir(), "git", "switch", "--quiet", "DEV-1-2")
 	f.commit(*pl, "local.txt", "not pushed")
 	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
-	moved := MoveUp(ctx, part, c, false)
+	moved := MoveUp(ctx, part, []*change.Change{c}, false)
 	if len(moved) != 1 || moved[0].Moved || !strings.Contains(moved[0].Message, "not pushed") {
 		t.Fatalf("moved a branch with unpushed commits: %+v", moved)
 	}
 	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "DEV-1-2")
 
-	moved = MoveUp(ctx, part, c, false)
+	moved = MoveUp(ctx, part, []*change.Change{c}, false)
 	if len(moved) != 1 || !moved[0].Moved || !moved[0].Pushed || moved[0].Err != nil {
 		t.Fatalf("move: %+v", moved)
 	}
@@ -100,8 +100,30 @@ func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
 	if !strings.Contains(string(edited), "proto pr edit 7 --base main") {
 		t.Errorf("PR not retargeted: %q", edited)
 	}
-	if again := MoveUp(ctx, part, c, false); len(again) != 0 {
+	if again := MoveUp(ctx, part, []*change.Change{c}, false); len(again) != 0 {
 		t.Errorf("moved twice: %+v", again)
+	}
+}
+
+func TestPartStacksOnNearestPartWithTheRepo(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	mid, results, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	top, results, err := Start(ctx, f.store, "DEV-1-3", "", []workspace.Repo{{Name: api.Repo, Path: api.Source}}, StartOptions{Parent: mid.ID})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	if l := top.Legs[0]; l.Base != "DEV-1" || l.BaseRef != "DEV-1" {
+		t.Fatalf("api leg cut from %s (%s), want DEV-1", l.Base, l.BaseRef)
+	}
+	if got := ids(Ancestors(f.store, top)); got != "DEV-1-2 DEV-1" {
+		t.Errorf("ancestors %q", got)
 	}
 }
 
@@ -176,8 +198,17 @@ func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
 		t.Errorf("discard didn't warn: %+v", cc.Warnings)
 	}
 
-	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "DEV-1")
+	proto.PR = 6
 	plans := PlanPRs(ctx, part, g, PROptions{})
+	PublishPRs(ctx, part, plans, "DEV-1: Retries", PROptions{Stack: []*change.Change{c, part}})
+	linked, _ := os.ReadFile(filepath.Join(f.ghDir, "linked"))
+	if plans[0].Err != nil || string(linked) != "proto stack link 6 7\n" {
+		t.Errorf("not linked into a GitHub stack: %v %q", plans[0].Err, linked)
+	}
+
+	pl.PR, pl.Base, pl.BaseRef = 0, "main", "origin/main"
+	plans = PlanPRs(ctx, part, g, PROptions{})
 	if !strings.Contains(plans[0].Note, "retarget it from DEV-1 to main") {
 		t.Errorf("plan note %q", plans[0].Note)
 	}

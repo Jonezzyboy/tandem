@@ -38,9 +38,9 @@ type StartOptions struct {
 	Ticket string
 	// DefaultTicket is the Jira link a new change gets when Ticket is empty.
 	DefaultTicket string
-	// Parent stacks a new change on that change: legs it shares with the
-	// parent are cut from the parent's branch, and the ticket and title carry
-	// over unless given.
+	// Parent stacks a new change on that change: each leg is cut from the
+	// branch of the nearest part below with that repo, and the ticket and
+	// title carry over unless given.
 	Parent string
 }
 
@@ -80,10 +80,7 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 	case err != nil:
 		return nil, nil, err
 	}
-	var parent *change.Change
-	if c.Parent != "" {
-		parent, _ = store.Load(c.Parent)
-	}
+	ancestors := Ancestors(store, c)
 	if title != "" {
 		c.Title = title
 	}
@@ -116,9 +113,9 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		}
 		wg.Go(func() {
 			if c.Worktrees {
-				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, parent, &results[i])
+				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, ancestors, &results[i])
 			} else {
-				addLeg(ctx, c.Branch, parent, &results[i])
+				addLeg(ctx, c.Branch, ancestors, &results[i])
 			}
 		})
 	}
@@ -139,14 +136,14 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 	return c, results, nil
 }
 
-func addLeg(ctx context.Context, branch string, parent *change.Change, res *AddResult) {
+func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res *AddResult) {
 	r := res.Repo
 	if gitx.HasRemote(ctx, r.Path, "origin") {
 		if err := gitx.Fetch(ctx, r.Path); err != nil {
 			res.Warning = "fetch failed, used local refs"
 		}
 	}
-	base, stackedOn, err := legBase(ctx, r, branch, parent)
+	base, stackedOn, err := legBase(ctx, r, branch, ancestors)
 	res.StackedOn = stackedOn
 	if err != nil {
 		res.Err = err
@@ -163,14 +160,14 @@ func addLeg(ctx context.Context, branch string, parent *change.Change, res *AddR
 	res.Switched = true
 }
 
-func addWorktreeLeg(ctx context.Context, dir, branch string, parent *change.Change, res *AddResult) {
+func addWorktreeLeg(ctx context.Context, dir, branch string, ancestors []*change.Change, res *AddResult) {
 	r := res.Repo
 	if gitx.HasRemote(ctx, r.Path, "origin") {
 		if err := gitx.Fetch(ctx, r.Path); err != nil {
 			res.Warning = "fetch failed, used local refs"
 		}
 	}
-	base, stackedOn, err := legBase(ctx, r, branch, parent)
+	base, stackedOn, err := legBase(ctx, r, branch, ancestors)
 	res.StackedOn = stackedOn
 	if err != nil {
 		res.Err = err

@@ -28,26 +28,10 @@ type Ticket struct {
 	URL   string
 }
 
-// Part is one part of a stacked change, with its PR in the repo the block is
-// for; no URL means that part has no PR there.
-type Part struct {
-	Branch string
-	Title  string
-	Number int
-	URL    string
-}
-
-// Stack is the line of parts bottom first, At the index of this PR's part.
-type Stack struct {
-	Parts []Part
-	At    int
-}
-
-// Block renders the PRs as a table in merge order, marking self (a PR URL),
-// then the stack this PR's change belongs to. A lone PR gets no table and a
-// lone part no stack. Links are explicit so GitHub doesn't expand each into
-// the shared title.
-func Block(entries []Entry, self string, ticket Ticket, stack Stack) string {
+// Block renders the PRs as a table in merge order, marking self (a PR URL).
+// A lone PR gets no table. Links are explicit so GitHub doesn't expand each
+// into the shared title.
+func Block(entries []Entry, self string, ticket Ticket) string {
 	sorted := slices.Clone(entries)
 	slices.SortFunc(sorted, func(a, b Entry) int {
 		return cmp.Or(cmp.Compare(a.Level, b.Level), cmp.Compare(a.Repo, b.Repo))
@@ -62,25 +46,6 @@ func Block(entries []Entry, self string, ticket Ticket, stack Stack) string {
 			b.WriteString("\n")
 		}
 		related(&b, sorted, self)
-	}
-	if len(stack.Parts) >= 2 {
-		if ticket.URL != "" || len(entries) >= 2 {
-			b.WriteString("\n")
-		}
-		fmt.Fprintf(&b, "### Stack — part %d of %d\n\n", stack.At+1, len(stack.Parts))
-		for i, p := range stack.Parts {
-			line := "`" + p.Branch + "`"
-			if p.Title != "" {
-				line += " " + p.Title
-			}
-			if p.URL != "" {
-				line += " · [#" + strconv.Itoa(p.Number) + "](" + p.URL + ")"
-			}
-			if i == stack.At {
-				line = "**" + line + " (this part)**"
-			}
-			fmt.Fprintf(&b, "%d. %s\n", i+1, line)
-		}
 	}
 	b.WriteString(endMarker)
 	return b.String()

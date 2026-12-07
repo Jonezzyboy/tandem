@@ -69,14 +69,7 @@ func partLabel(all []*change.Change, c *change.Change) string {
 
 // moveUp moves c's legs off a merged parent before a sync, printing what moved.
 func moveUp(ctx context.Context, e *env, c *change.Change) (failed bool, err error) {
-	if c.Parent == "" {
-		return false, nil
-	}
-	parent, err := e.store.Load(c.Parent)
-	if err != nil {
-		return false, nil
-	}
-	moved := core.MoveUp(ctx, c, parent, true)
+	moved := core.MoveUp(ctx, c, core.Ancestors(e.store, c), true)
 	if len(moved) == 0 {
 		return false, nil
 	}

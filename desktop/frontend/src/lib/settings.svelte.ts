@@ -2,7 +2,7 @@ import * as App from '@wailsjs/go/main/App'
 import { errorText, on } from './api'
 import type { Update } from './types'
 
-export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 'contrast' | 'cyperbunk' | 'dalmatian'
+export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 'contrast' | 'cyperbunk' | 'dalmatian' | 'blueprint' | 'riso' | 'abyss' | 'lacquer'
 
 export interface Settings {
   theme: ThemeId
@@ -80,6 +80,10 @@ export const themes: { id: ThemeId; name: string; note: string; hidden?: boolean
   { id: 'midnight', name: 'Midnight', note: 'Deep blue dark' },
   { id: 'forest', name: 'Forest', note: 'Green-tinted dark' },
   { id: 'contrast', name: 'High contrast', note: 'Pure black, brighter text and borders' },
+  { id: 'blueprint', name: 'Blueprint', note: 'Drafting blue on a faint grid' },
+  { id: 'riso', name: 'Riso', note: 'Two-ink print on warm paper' },
+  { id: 'abyss', name: 'Abyss', note: 'Deep sea, lit from below' },
+  { id: 'lacquer', name: 'Lacquer', note: 'Black lacquer and gold leaf' },
   { id: 'system', name: 'System', note: 'Paper or Graphite, following macOS' },
   { id: 'cyperbunk', name: 'Cyperbunk', note: 'Wake up, operator', hidden: true },
   { id: 'dalmatian', name: 'Dalmatian', note: 'Spotted, with a red collar', hidden: true },

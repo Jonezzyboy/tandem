@@ -90,16 +90,34 @@ func StackEntries(all []*change.Change, c *change.Change) []StackEntry {
 	return out
 }
 
+// Ancestors is c's parent, its parent, and so on up the stack, nearest first.
+func Ancestors(store change.Store, c *change.Change) []*change.Change {
+	var out []*change.Change
+	seen := map[string]bool{c.ID: true}
+	for id := c.Parent; id != "" && !seen[id]; {
+		p, err := store.Load(id)
+		if err != nil {
+			break
+		}
+		seen[id] = true
+		out = append(out, p)
+		id = p.Parent
+	}
+	return out
+}
+
 // legBase is the branch a new leg for r is cut from and PR'd into. A part's
-// leg sits on its parent's branch in a repo the parent also has. Otherwise an
+// leg sits on the branch of its nearest ancestor with a leg in r. Otherwise an
 // existing branch whose open PR targets another branch than the default is
 // taken as stacked on that branch, reported as stackedOn.
-func legBase(ctx context.Context, r workspace.Repo, branch string, parent *change.Change) (base gitx.Base, stackedOn string, err error) {
-	if parent != nil && slices.ContainsFunc(parent.Legs, func(l change.Leg) bool { return l.Repo == r.Name }) {
-		return branchBase(ctx, r.Path, parent.Branch, true), "", nil
+func legBase(ctx context.Context, r workspace.Repo, branch string, ancestors []*change.Change) (base gitx.Base, stackedOn string, err error) {
+	for _, a := range ancestors {
+		if slices.ContainsFunc(a.Legs, func(l change.Leg) bool { return l.Repo == r.Name }) {
+			return branchBase(ctx, r.Path, a.Branch, true), "", nil
+		}
 	}
 	def, err := gitx.DefaultBase(ctx, r.Path)
-	if err != nil || parent != nil {
+	if err != nil || len(ancestors) > 0 {
 		return def, "", err
 	}
 	if !gitx.RefExists(ctx, r.Path, "refs/heads/"+branch) && !gitx.RefExists(ctx, r.Path, "refs/remotes/origin/"+branch) {
@@ -181,19 +199,24 @@ type MoveResult struct {
 	Err     error
 }
 
-// MoveUp moves each leg of c that sits on a parent leg whose PR has merged
+// MoveUp moves each leg of c that sits on an ancestor's leg whose PR has merged
 // onto that leg's own base: its commits are replayed onto the new base, and
 // when its branch was in step with origin, the branch is pushed with a lease
 // and its PR retargeted. A leg with commits not yet pushed is moved only when
 // explicit (a sync the user asked for), and then left for the next publish.
 // A leg off its branch with uncommitted work, or whose replay conflicts, is
 // left as it was. c's legs get their new bases; the caller saves c.
-func MoveUp(ctx context.Context, c, parent *change.Change, explicit bool) []MoveResult {
+func MoveUp(ctx context.Context, c *change.Change, ancestors []*change.Change, explicit bool) []MoveResult {
 	var out []MoveResult
 	for i := range c.Legs {
 		l := &c.Legs[i]
+		at := slices.IndexFunc(ancestors, func(a *change.Change) bool { return a.Branch == l.Base })
+		if at < 0 {
+			continue
+		}
+		parent := ancestors[at]
 		pl, err := parent.Leg(l.Repo)
-		if err != nil || pl.Repo != l.Repo || l.Base != parent.Branch {
+		if err != nil || pl.Repo != l.Repo {
 			continue
 		}
 		pr, err := ViewPR(ctx, parent, pl)
