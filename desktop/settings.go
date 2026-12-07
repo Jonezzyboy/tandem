@@ -99,6 +99,10 @@ var themes = map[string]theme{
 	"paper":     {options.RGBA{R: 243, G: 241, B: 234, A: 255}, false},
 	"cyperbunk": {options.RGBA{R: 13, G: 8, B: 22, A: 255}, true},
 	"dalmatian": {options.RGBA{R: 251, G: 251, B: 250, A: 255}, false},
+	"blueprint": {options.RGBA{R: 14, G: 39, B: 66, A: 255}, true},
+	"riso":      {options.RGBA{R: 244, G: 239, B: 228, A: 255}, false},
+	"abyss":     {options.RGBA{R: 4, G: 20, B: 23, A: 255}, true},
+	"lacquer":   {options.RGBA{R: 13, G: 11, B: 10, A: 255}, true},
 }
 
 func defaultSettings() Settings {
