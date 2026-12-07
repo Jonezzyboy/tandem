@@ -232,13 +232,13 @@
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
   {@const within = entry.parts.some((p) => p.id === currentChange)}
   <div class="stack">
-    <div class="stack-head">
-      <button class="icon-btn fold" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
+    <div class="stack-head" class:active={!open && within}>
+      <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
         onclick={() => toggleStack(entry.key)}>
         <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </button>
-      <button class="change stack-name" class:active={!open && within} data-change={live ? entry.key : undefined}
+      <button class="change stack-name" data-change={live ? entry.key : undefined}
         onclick={() => { if (!justDragged) navigate({ name: 'change', id: top(entry).id }) }}
         onkeydown={(e) => i >= 0 && onKey(e, entry.key, i)}
         title="Opens part {top(entry).part}. Drag, or ⌥↑ ⌥↓, to reorder the stack">
@@ -474,14 +474,24 @@
   }
   .change-wrap:hover > .quick-switch, .part-wrap:hover > .quick-switch, .quick-switch:focus-visible, .quick-switch.busy { opacity: 1; }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .stack-head { display: flex; align-items: flex-start; }
-  .fold.icon-btn { width: 22px; height: 22px; margin: 8px -4px 0 2px; flex-shrink: 0; }
-  .chevron { transition: transform 160ms ease-out; }
+  /* One surface for the chevron and the name, so hover and selection cover both. */
+  .stack-head { display: flex; align-items: flex-start; border-radius: 8px; }
+  .stack-head:hover { background: var(--panel); }
+  .stack-head.active { background: var(--selected); }
+  .stack-head .stack-name, .stack-head .stack-name:hover { background: transparent; }
+  .chevron-btn {
+    flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 6px -6px 0 4px; padding: 0;
+    border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
+    transition: color 120ms ease, transform 160ms ease-out;
+  }
+  .chevron-btn:hover { color: var(--text); }
+  .chevron-btn:active { transform: scale(0.9); }
+  .chevron { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
   .chevron.open { transform: rotate(90deg); }
   .stack-name { flex: 1; min-width: 0; }
   .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
   .title.strong { font-weight: 600; }
-  .parts { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 20px; padding-left: 8px; border-left: 2px solid var(--line-2); }
+  .parts { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 15px; padding-left: 8px; border-left: 2px solid var(--line-2); }
   .part-wrap { position: relative; }
   .part-row { padding: 7px 10px; }
   .part-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
