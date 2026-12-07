@@ -295,6 +295,9 @@ type PlanRepo struct {
 	Current string  `json:"current"`
 	Dirty   int     `json:"dirty"`
 	PR      *TestPR `json:"pr"`
+	// Testing is another change under test that holds this repo; testing this
+	// one switches it away from that change.
+	Testing string `json:"testing"`
 }
 
 type TesterPlan struct {
@@ -334,9 +337,8 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 	if shared {
 		p.Share = &share
 	}
-	if st, err := a.testStore().Load(); err == nil {
-		p.Last = st.Last(key)
-	}
+	st, _ := a.testStore().Load()
+	p.Last = st.Last(key)
 	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
 	defer cancel()
 	var prs []TestPR
@@ -426,6 +428,9 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 		}
 	}
 	for _, r := range byName {
+		if o := holder(st, key, r.Name); o != nil {
+			r.Testing = o.Key
+		}
 		if repo, err := workspace.Resolve(a.codeRoots(), r.Name); err == nil {
 			r.Cloned = true
 			r.Current = gitx.CurrentBranch(ctx, repo.Path)
@@ -459,9 +464,35 @@ func (a *App) testStore() testrun.Store {
 	return testrun.Store{Path: filepath.Join(a.store.Home, "tester.json")}
 }
 
-// TesterState is the change under test, if any, and what was tested before.
+// holder is the change other than key under test that holds repo, or nil.
+func holder(st testrun.State, key, repo string) *testrun.Session {
+	for _, s := range st.Sessions {
+		if s.Key != key && slices.ContainsFunc(s.Repos, func(r testrun.Repo) bool { return r.Name == repo }) {
+			return s
+		}
+	}
+	return nil
+}
+
+// session loads the state and the change keyed key under test in it.
+func (a *App) session(key string) (testrun.State, *testrun.Session, error) {
+	st, err := a.testStore().Load()
+	if err != nil {
+		return st, nil, err
+	}
+	s := st.Session(key)
+	if s == nil {
+		return st, nil, fmt.Errorf("%s isn't being tested", key)
+	}
+	return st, s, nil
+}
+
+// TesterState is the changes under test and what was tested before.
 func (a *App) TesterState() (testrun.State, error) {
 	st, err := a.testStore().Load()
+	if st.Sessions == nil {
+		st.Sessions = []*testrun.Session{}
+	}
 	if st.History == nil {
 		st.History = []testrun.Record{}
 	}
@@ -483,8 +514,8 @@ type StartRepo struct {
 }
 
 // TesterStart switches every repo in req to the change's branch, emitting
-// "tester-step" as each repo progresses. Testing one change at a time keeps
-// "back to main" simple, so another under test is refused.
+// "tester-step" as each repo progresses. A repo another change under test
+// holds is taken from it, along with any work it set aside.
 func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
@@ -492,30 +523,65 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	if err != nil {
 		return nil, err
 	}
-	if st.Current != nil && st.Current.Key != req.Key {
-		return nil, fmt.Errorf("you're testing %s: go back to main first", st.Current.Key)
-	}
 	if len(req.Repos) == 0 {
 		return nil, errors.New("no repos have this change's branch")
 	}
-	targets := make([]testrun.Target, len(req.Repos))
-	for i, sr := range req.Repos {
-		targets[i] = testrun.Target{Name: sr.Name, Branch: sr.Branch}
-		if r, err := workspace.Resolve(a.codeRoots(), sr.Name); err == nil {
-			targets[i].Dir = r.Path
-		}
-	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
 	defer cancel()
+	type taken struct {
+		from *testrun.Session
+		repo testrun.Repo
+	}
+	released := map[string]taken{}
+	var refused []testrun.Step
+	var targets []testrun.Target
+	for _, sr := range req.Repos {
+		t := testrun.Target{Name: sr.Name, Branch: sr.Branch}
+		if r, err := workspace.Resolve(a.codeRoots(), sr.Name); err == nil {
+			t.Dir = r.Path
+		}
+		if o := holder(st, req.Key, sr.Name); o != nil {
+			r, err := testrun.Release(ctx, o, sr.Name)
+			if err != nil {
+				step := testrun.Step{Repo: sr.Name, Done: true, Message: "couldn't take it from " + o.Key + ": " + core.FirstLine(err.Error())}
+				a.emit("tester-step", step)
+				refused = append(refused, step)
+				continue
+			}
+			released[sr.Name] = taken{o, r}
+		}
+		targets = append(targets, t)
+	}
 	s, steps := testrun.Begin(ctx, req.Key, req.Title, req.URL, targets, testrun.Options{
 		SetAside: req.SetAside, CloneRoot: a.cloneRoot(),
 		OnStep: func(s testrun.Step) { a.emit("tester-step", s) },
 	})
+	for i, step := range steps {
+		tk, ok := released[step.Repo]
+		if !ok {
+			continue
+		}
+		j := slices.IndexFunc(s.Repos, func(r testrun.Repo) bool { return r.Name == step.Repo })
+		if !step.OK || j < 0 {
+			tk.from.Repos = append(tk.from.Repos, tk.repo)
+			testrun.LinkGo(ctx, tk.from)
+			continue
+		}
+		steps[i].Message += " · taken from " + tk.from.Key
+		switch {
+		case tk.repo.Stash == "":
+		case s.Repos[j].Stash == "":
+			s.Repos[j].Stash = tk.repo.Stash
+		default:
+			steps[i].Message += " · work set aside for " + tk.from.Key + " is still in git stash"
+		}
+		a.emit("tester-step", steps[i])
+	}
 	if len(s.Repos) > 0 {
 		s.Checks = req.Checks
-		if st.Current != nil {
-			s.Started, s.Checks = st.Current.Started, st.Current.Checks
-			for _, r := range st.Current.Repos {
+		if prev := st.Session(req.Key); prev != nil {
+			s.Started, s.Checks, s.Verdict, s.Done = prev.Started, prev.Checks, prev.Verdict, prev.Done
+			for _, r := range prev.Repos {
 				if !slices.ContainsFunc(s.Repos, func(x testrun.Repo) bool { return x.Name == r.Name }) {
 					s.Repos = append(s.Repos, r)
 				}
@@ -529,7 +595,10 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 				}
 			}
 		}
-		st.Current = s
+		st.Sessions = append(slices.DeleteFunc(st.Sessions, func(x *testrun.Session) bool { return x.Key == req.Key }), s)
+	}
+	steps = append(steps, refused...)
+	if len(s.Repos) > 0 || len(released) > 0 {
 		if err := a.testStore().Save(st); err != nil {
 			return steps, err
 		}
@@ -537,46 +606,41 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	return steps, nil
 }
 
-// TesterChecks saves the checklist of the change under test.
-func (a *App) TesterChecks(checks []testrun.Check) error {
+// TesterChecks saves the checklist of the change keyed key under test.
+func (a *App) TesterChecks(key string, checks []testrun.Check) error {
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
-	st, err := a.testStore().Load()
+	st, s, err := a.session(key)
 	if err != nil {
 		return err
 	}
-	if st.Current == nil {
-		return errors.New("nothing is being tested")
-	}
-	st.Current.Checks = checks
+	s.Checks = checks
 	return a.testStore().Save(st)
 }
 
-// TesterStatus fetches the repos under test and compares them with origin.
-func (a *App) TesterStatus() ([]testrun.RepoStatus, error) {
+// TesterStatus fetches key's repos under test and compares them with origin.
+func (a *App) TesterStatus(key string) ([]testrun.RepoStatus, error) {
 	st, err := a.testStore().Load()
-	if err != nil || st.Current == nil {
+	s := st.Session(key)
+	if err != nil || s == nil {
 		return []testrun.RepoStatus{}, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
 	defer cancel()
-	return testrun.Status(ctx, st.Current), nil
+	return testrun.Status(ctx, s), nil
 }
 
-// TesterPull brings every repo under test up to origin's latest.
-func (a *App) TesterPull() ([]testrun.Step, error) {
+// TesterPull brings key's repos under test up to origin's latest.
+func (a *App) TesterPull(key string) ([]testrun.Step, error) {
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
-	st, err := a.testStore().Load()
+	_, s, err := a.session(key)
 	if err != nil {
 		return nil, err
 	}
-	if st.Current == nil {
-		return nil, errors.New("nothing is being tested")
-	}
 	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
 	defer cancel()
-	return testrun.Pull(ctx, st.Current), nil
+	return testrun.Pull(ctx, s), nil
 }
 
 // VerdictOption is one of the ticket's transitions offered as a test result.
@@ -645,6 +709,7 @@ type Attachment struct {
 // VerdictRequest is a test result: the transition to make, a note, whether to
 // add the checklist to the comment, and files such as screenshots.
 type VerdictRequest struct {
+	Key        string       `json:"key"`
 	ID         string       `json:"id"`
 	Note       string       `json:"note"`
 	WithChecks bool         `json:"withChecks"`
@@ -686,13 +751,9 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 	id, note := req.ID, req.Note
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
-	st, err := a.testStore().Load()
+	st, s, err := a.session(req.Key)
 	if err != nil {
 		return "", err
-	}
-	s := st.Current
-	if s == nil {
-		return "", errors.New("nothing is being tested")
 	}
 	ref, err := a.ticketRef(s.Key, s.URL)
 	if err != nil {
@@ -757,27 +818,24 @@ type TestFinish struct {
 	Done  bool           `json:"done"`
 }
 
-// TesterFinish puts every repo under test back on its base. Repos that can't
-// go back stay in the session for another try.
-func (a *App) TesterFinish() (TestFinish, error) {
+// TesterFinish puts key's repos under test back on their base. Repos that
+// can't go back stay in the session for another try.
+func (a *App) TesterFinish(key string) (TestFinish, error) {
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
-	st, err := a.testStore().Load()
+	st, s, err := a.session(key)
 	if err != nil {
 		return TestFinish{}, err
 	}
-	if st.Current == nil {
-		return TestFinish{}, errors.New("nothing is being tested")
-	}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
 	defer cancel()
-	steps, left := testrun.End(ctx, st.Current)
+	steps, left := testrun.End(ctx, s)
 	out := TestFinish{Steps: steps, Done: len(left) == 0}
 	if out.Done {
-		st.History = append([]testrun.Record{st.Current.Record()}, st.History...)
-		st.Current = nil
+		st.History = append([]testrun.Record{s.Record()}, st.History...)
+		st.Sessions = slices.DeleteFunc(st.Sessions, func(x *testrun.Session) bool { return x == s })
 	} else {
-		st.Current.Repos = left
+		s.Repos = left
 	}
 	if err := a.testStore().Save(st); err != nil {
 		return out, err
@@ -854,22 +912,23 @@ func checklist(desc string) []testrun.Check {
 	return append([]testrun.Check{}, out...)
 }
 
-// TesterBuilds lists the packages with a build script in the repos under test.
-func (a *App) TesterBuilds() ([]testrun.BuildTarget, error) {
+// TesterBuilds lists the packages with a build script in key's repos under test.
+func (a *App) TesterBuilds(key string) ([]testrun.BuildTarget, error) {
 	st, err := a.testStore().Load()
 	out := []testrun.BuildTarget{}
-	if err != nil || st.Current == nil {
+	s := st.Session(key)
+	if err != nil || s == nil {
 		return out, err
 	}
-	for _, r := range st.Current.Repos {
+	for _, r := range s.Repos {
 		out = append(out, testrun.FindBuilds(r.Name, r.Dir)...)
 	}
-	for _, t := range a.alsoBuilds(st.Current.Repos) {
+	for _, t := range a.alsoBuilds(s.Repos) {
 		if slices.ContainsFunc(out, func(o testrun.BuildTarget) bool { return o.Repo == t.Repo && o.Dir == t.Dir }) {
 			continue
 		}
 		// A missing clone keeps the target listed, so building it shows why it can't.
-		if root, err := a.buildRoot(st.Current.Repos, t.Repo); err == nil {
+		if root, err := a.buildRoot(s.Repos, t.Repo); err == nil {
 			t.Name, t.Deps = testrun.Package(filepath.Join(root, filepath.FromSlash(t.Dir)))
 		}
 		out = append(out, t)
@@ -917,17 +976,15 @@ type BuildEvent struct {
 	Error string `json:"error"`
 }
 
-// TesterBuild installs and builds the package at dir in repo, a repo under
-// test, emitting "tester-build" for each line of output and when it ends.
-func (a *App) TesterBuild(repo, dir string) error {
-	st, err := a.testStore().Load()
+// TesterBuild installs and builds the package at dir in repo, one of key's
+// repos under test, emitting "tester-build" for each line of output and when
+// it ends.
+func (a *App) TesterBuild(key, repo, dir string) error {
+	_, s, err := a.session(key)
 	if err != nil {
 		return err
 	}
-	if st.Current == nil {
-		return errors.New("nothing is being tested")
-	}
-	root, err := a.buildRoot(st.Current.Repos, repo)
+	root, err := a.buildRoot(s.Repos, repo)
 	if err != nil {
 		return err
 	}

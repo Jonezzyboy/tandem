@@ -7,17 +7,16 @@
   import Icon from './Icon.svelte'
   import Avatar from './Avatar.svelte'
 
-  const current = $derived(tester.state.current)
-  const behind = $derived(tester.status.reduce((n, s) => n + s.behind, 0))
+  const sessions = $derived(tester.state.sessions)
+  // Only the open change's status is loaded, so only it shows commits to pull.
+  const behind = (key: string) => (tester.statusKey === key ? tester.status.reduce((n, s) => n + s.behind, 0) : 0)
   const readyCount = $derived(tester.queue?.items.length ?? 0)
-  const checks = $derived(current?.checks ?? [])
-  const checked = $derived(checks.filter((c) => c.done).length)
   let now = $state(Date.now())
   const clock = setInterval(() => (now = Date.now()), 30_000)
   onDestroy(() => clearInterval(clock))
 
-  async function backToMain() {
-    if (await finish()) navigate({ name: 'ready' })
+  async function backToMain(key: string) {
+    if ((await finish(key)) && app.route.name === 'test' && app.route.id === key) navigate({ name: 'ready' })
   }
 </script>
 
@@ -38,13 +37,16 @@
 
   <div class="group">
     <div class="eyebrow label">Testing now</div>
-    {#if current}
+    {#each sessions as current (current.key)}
+      {@const checks = current.checks ?? []}
+      {@const checked = checks.filter((c) => c.done).length}
+      {@const pull = behind(current.key)}
       <div class="now" class:active={app.route.name === 'test' && app.route.id === current.key}>
         <button class="now-open" onclick={() => navigate({ name: 'test', id: current.key })}>
           <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
           {#if current.title}<span class="now-title">{current.title}</span>{/if}
-          {#if behind > 0}
-            <span class="small warn">{behind} new commit{behind === 1 ? '' : 's'} to pull</span>
+          {#if pull > 0}
+            <span class="small warn">{pull} new commit{pull === 1 ? '' : 's'} to pull</span>
           {:else}
             <span class="small ok-text">{current.repos.length} repo{current.repos.length === 1 ? '' : 's'} on {current.key}</span>
           {/if}
@@ -53,7 +55,7 @@
             <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
           {/if}
         </button>
-        <button class="btn small back" disabled={tester.finishing} onclick={backToMain}>
+        <button class="btn small back" disabled={tester.finishing} onclick={() => backToMain(current.key)}>
           <Icon name="refresh" size={14} spin={tester.finishing} />Back to main
         </button>
       </div>
@@ -62,7 +64,7 @@
         <span class="dot"></span>
         <span>Nothing checked out. Your repos are on their main branches.</span>
       </div>
-    {/if}
+    {/each}
   </div>
 
   <div class="account">

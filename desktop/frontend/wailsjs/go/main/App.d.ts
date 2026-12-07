@@ -148,19 +148,19 @@ export function TestNotification():Promise<string>;
 
 export function TestTriage(arg1:triage.Config):Promise<string>;
 
-export function TesterBuild(arg1:string,arg2:string):Promise<void>;
+export function TesterBuild(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function TesterBuildStop(arg1:string,arg2:string):Promise<void>;
 
-export function TesterBuilds():Promise<Array<testrun.BuildTarget>>;
+export function TesterBuilds(arg1:string):Promise<Array<testrun.BuildTarget>>;
 
-export function TesterChecks(arg1:Array<testrun.Check>):Promise<void>;
+export function TesterChecks(arg1:string,arg2:Array<testrun.Check>):Promise<void>;
 
-export function TesterFinish():Promise<main.TestFinish>;
+export function TesterFinish(arg1:string):Promise<main.TestFinish>;
 
 export function TesterPlan(arg1:string):Promise<main.TesterPlan>;
 
-export function TesterPull():Promise<Array<testrun.Step>>;
+export function TesterPull(arg1:string):Promise<Array<testrun.Step>>;
 
 export function TesterQueue(arg1:boolean):Promise<main.TesterQueue>;
 
@@ -168,7 +168,7 @@ export function TesterStart(arg1:main.TestStartRequest):Promise<Array<testrun.St
 
 export function TesterState():Promise<testrun.State>;
 
-export function TesterStatus():Promise<Array<testrun.RepoStatus>>;
+export function TesterStatus(arg1:string):Promise<Array<testrun.RepoStatus>>;
 
 export function TesterVerdict(arg1:main.VerdictRequest):Promise<string>;
 

@@ -286,32 +286,32 @@ export function TestTriage(arg1) {
   return window['go']['main']['App']['TestTriage'](arg1);
 }
 
-export function TesterBuild(arg1, arg2) {
-  return window['go']['main']['App']['TesterBuild'](arg1, arg2);
+export function TesterBuild(arg1, arg2, arg3) {
+  return window['go']['main']['App']['TesterBuild'](arg1, arg2, arg3);
 }
 
 export function TesterBuildStop(arg1, arg2) {
   return window['go']['main']['App']['TesterBuildStop'](arg1, arg2);
 }
 
-export function TesterBuilds() {
-  return window['go']['main']['App']['TesterBuilds']();
+export function TesterBuilds(arg1) {
+  return window['go']['main']['App']['TesterBuilds'](arg1);
 }
 
-export function TesterChecks(arg1) {
-  return window['go']['main']['App']['TesterChecks'](arg1);
+export function TesterChecks(arg1, arg2) {
+  return window['go']['main']['App']['TesterChecks'](arg1, arg2);
 }
 
-export function TesterFinish() {
-  return window['go']['main']['App']['TesterFinish']();
+export function TesterFinish(arg1) {
+  return window['go']['main']['App']['TesterFinish'](arg1);
 }
 
 export function TesterPlan(arg1) {
   return window['go']['main']['App']['TesterPlan'](arg1);
 }
 
-export function TesterPull() {
-  return window['go']['main']['App']['TesterPull']();
+export function TesterPull(arg1) {
+  return window['go']['main']['App']['TesterPull'](arg1);
 }
 
 export function TesterQueue(arg1) {
@@ -326,8 +326,8 @@ export function TesterState() {
   return window['go']['main']['App']['TesterState']();
 }
 
-export function TesterStatus() {
-  return window['go']['main']['App']['TesterStatus']();
+export function TesterStatus(arg1) {
+  return window['go']['main']['App']['TesterStatus'](arg1);
 }
 
 export function TesterVerdict(arg1) {

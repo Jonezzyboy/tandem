@@ -6,8 +6,10 @@ import type { BuildEvent, BuildTarget, QueueItem, TestCheck, TestFinish, TesterQ
 export const tester = $state({
   queue: null as TesterQueue | null,
   queueLoading: false,
-  state: { current: null, history: [] } as TesterState,
+  state: { sessions: [], history: [] } as TesterState,
+  // The status of statusKey's repos under test.
   status: [] as TestRepoStatus[],
+  statusKey: '',
   statusLoading: false,
   // The change whose repos are being switched, and each repo's progress.
   starting: '',
@@ -41,22 +43,25 @@ const BUILD_LINES = 400
 
 export const buildKey = (t: { repo: string; dir: string }) => `${t.repo}\u0000${t.dir}`
 
-export async function loadBuilds() {
-  if (!tester.state.current) {
+// session is the change keyed key under test, if it is.
+export const session = (key: string) => tester.state.sessions.find((s) => s.key === key) ?? null
+
+export async function loadBuilds(key: string) {
+  if (!session(key)) {
     tester.buildTargets = []
     return
   }
   try {
-    tester.buildTargets = await api.testerBuilds()
+    tester.buildTargets = await api.testerBuilds(key)
   } catch (e) {
     fail(e)
   }
 }
 
-export async function runBuild(t: BuildTarget) {
+export async function runBuild(key: string, t: BuildTarget) {
   tester.builds[buildKey(t)] = { running: true, ok: false, error: '', lines: [], at: Date.now() }
   try {
-    await api.testerBuild(t.repo, t.dir)
+    await api.testerBuild(key, t.repo, t.dir)
   } catch (e) {
     tester.builds[buildKey(t)] = { running: false, ok: false, error: String(e), lines: [], at: Date.now() }
   }
@@ -64,17 +69,17 @@ export async function runBuild(t: BuildTarget) {
 
 // buildMoved starts the builds in repos whose checkout just changed, so the
 // packages under test match the code.
-async function buildMoved(repos: string[]) {
+async function buildMoved(key: string, repos: string[]) {
   if (!repos.length) return
-  await loadBuilds()
-  await buildEach(tester.buildTargets.filter((t) => repos.includes(t.repo)))
+  await loadBuilds(key)
+  await buildEach(key, tester.buildTargets.filter((t) => repos.includes(t.repo)))
 }
 
 // buildEach starts the builds of targets that aren't running, in the backend's
 // order: each is registered before the next starts, so a package depending on
 // an earlier one waits for its build.
-export async function buildEach(targets: BuildTarget[]) {
-  for (const t of targets) if (!tester.builds[buildKey(t)]?.running) await runBuild(t)
+export async function buildEach(key: string, targets: BuildTarget[]) {
+  for (const t of targets) if (!tester.builds[buildKey(t)]?.running) await runBuild(key, t)
 }
 
 export function stopBuild(t: BuildTarget) {
@@ -123,14 +128,17 @@ export async function loadState() {
   }
 }
 
-export async function loadStatus() {
-  if (!tester.state.current) {
+export async function loadStatus(key: string) {
+  if (tester.statusKey !== key) tester.status = []
+  tester.statusKey = key
+  if (!session(key)) {
     tester.status = []
     return
   }
   tester.statusLoading = true
   try {
-    tester.status = await api.testerStatus()
+    const status = await api.testerStatus(key)
+    if (tester.statusKey === key) tester.status = status
   } catch (e) {
     fail(e)
   } finally {
@@ -149,8 +157,8 @@ export async function startTest(key: string, title: string, url: string, repos: 
       tester.movedAt[s.repo] = Date.now()
     }
     await loadState()
-    loadStatus()
-    buildMoved(steps.filter((s) => s.ok).map((s) => s.repo))
+    loadStatus(key)
+    buildMoved(key, steps.filter((s) => s.ok).map((s) => s.repo))
     return steps
   } catch (e) {
     fail(e)
@@ -160,17 +168,17 @@ export async function startTest(key: string, title: string, url: string, repos: 
   }
 }
 
-export async function pullLatest() {
+export async function pullLatest(key: string) {
   tester.pulling = true
   try {
-    const steps = await api.testerPull()
+    const steps = await api.testerPull(key)
     const moved = steps.filter((s) => s.ok && s.message !== 'up to date')
     for (const s of moved) tester.movedAt[s.repo] = Date.now()
     tester.pullNote = moved.length ? `updated ${moved.map((s) => shortRepo(s.repo)).join(', ')}` : steps.every((s) => s.ok) ? 'already up to date' : ''
     const stuck = steps.filter((s) => !s.ok)
     if (stuck.length) fail(stuck.map((s) => `${shortRepo(s.repo)}: ${s.message}`).join('; '))
-    buildMoved(moved.map((s) => s.repo))
-    await loadStatus()
+    buildMoved(key, moved.map((s) => s.repo))
+    await loadStatus(key)
   } catch (e) {
     fail(e)
   } finally {
@@ -178,12 +186,12 @@ export async function pullLatest() {
   }
 }
 
-export async function saveChecks(checks: TestCheck[]) {
-  const current = tester.state.current
+export async function saveChecks(key: string, checks: TestCheck[]) {
+  const current = session(key)
   if (!current) return
   current.checks = checks
   try {
-    await api.testerChecks(checks)
+    await api.testerChecks(key, checks)
   } catch (e) {
     fail(e)
   }
@@ -192,7 +200,7 @@ export async function saveChecks(checks: TestCheck[]) {
 // verdict moves the ticket under test along the chosen transition, commenting
 // with the note and checklist and attaching files. It returns what happened,
 // or '' when it failed.
-export async function verdict(req: { id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }): Promise<string> {
+export async function verdict(req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }): Promise<string> {
   try {
     const msg = await api.testerVerdict(req)
     await loadState()
@@ -204,20 +212,22 @@ export async function verdict(req: { id: string; note: string; withChecks: boole
   }
 }
 
-// finish puts every repo back on main. verdictMsg is what was recorded on the
+// finish puts key's repos back on main. verdictMsg is what was recorded on the
 // ticket, for the summary. It returns whether every repo made it back.
-export async function finish(verdictMsg = ''): Promise<boolean> {
-  const current = tester.state.current
+export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
+  const current = session(key)
   if (!current) return true
   if (!verdictMsg && current.verdict) verdictMsg = `${current.key} moved to ${current.verdict.to}`
   tester.finishing = true
   try {
-    const outcome = await api.testerFinish()
+    const outcome = await api.testerFinish(key)
     tester.finished = { key: current.key, verdict: verdictMsg, outcome }
     await loadState()
     loadQueue(true)
-    if (outcome.done) Object.assign(tester, { status: [], buildTargets: [], builds: {}, pullNote: '' })
-    else loadStatus()
+    if (outcome.done) {
+      for (const k of Object.keys(tester.builds)) if (current.repos.some((r) => k.startsWith(`${r.name}\u0000`))) delete tester.builds[k]
+      Object.assign(tester, { status: [], buildTargets: [], pullNote: '' })
+    } else loadStatus(key)
     return outcome.done
   } catch (e) {
     fail(e)
@@ -228,7 +238,7 @@ export async function finish(verdictMsg = ''): Promise<boolean> {
 }
 
 export function initTester() {
-  loadState().then(loadStatus)
+  loadState()
   on<TestStep>('tester-step', (s) => {
     if (tester.starting) tester.steps[s.repo] = s
   })

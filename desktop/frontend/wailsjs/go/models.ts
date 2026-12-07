@@ -862,6 +862,7 @@ export namespace main {
 	    current: string;
 	    dirty: number;
 	    pr?: TestPR;
+	    testing: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new PlanRepo(source);
@@ -875,6 +876,7 @@ export namespace main {
 	        this.current = source["current"];
 	        this.dirty = source["dirty"];
 	        this.pr = this.convertValues(source["pr"], TestPR);
+	        this.testing = source["testing"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -1555,6 +1557,7 @@ export namespace main {
 	    }
 	}
 	export class VerdictRequest {
+	    key: string;
 	    id: string;
 	    note: string;
 	    withChecks: boolean;
@@ -1566,6 +1569,7 @@ export namespace main {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.key = source["key"];
 	        this.id = source["id"];
 	        this.note = source["note"];
 	        this.withChecks = source["withChecks"];
@@ -1846,6 +1850,7 @@ export namespace testrun {
 		}
 	}
 	export class State {
+	    sessions: Session[];
 	    current?: Session;
 	    history: Record[];
 	
@@ -1855,6 +1860,7 @@ export namespace testrun {
 	
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.sessions = this.convertValues(source["sessions"], Session);
 	        this.current = this.convertValues(source["current"], Session);
 	        this.history = this.convertValues(source["history"], Record);
 	    }

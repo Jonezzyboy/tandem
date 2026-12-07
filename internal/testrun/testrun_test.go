@@ -184,10 +184,11 @@ func TestBeginRefusesWithoutSetAsideAndEndKeepsDirtyRepos(t *testing.T) {
 
 func TestStoreKeepsRecentHistory(t *testing.T) {
 	st := Store{Path: filepath.Join(t.TempDir(), "tester.json")}
-	if got, err := st.Load(); err != nil || got.Current != nil {
+	if got, err := st.Load(); err != nil || len(got.Sessions) != 0 {
 		t.Fatalf("empty load = %+v %v", got, err)
 	}
 	var in State
+	in.Sessions = []*Session{{Key: "DEV-2"}}
 	in.Current = &Session{Key: "DEV-1"}
 	for range historyLimit + 5 {
 		in.History = append(in.History, Record{Key: "DEV-1"})
@@ -196,8 +197,37 @@ func TestStoreKeepsRecentHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := st.Load()
-	if err != nil || got.Current.Key != "DEV-1" || len(got.History) != historyLimit {
-		t.Errorf("load = %+v (%d history) %v", got.Current, len(got.History), err)
+	if err != nil || got.Current != nil || len(got.Sessions) != 2 || got.Session("DEV-1") == nil || got.Session("DEV-2") == nil || len(got.History) != historyLimit {
+		t.Errorf("load = %+v (%d history) %v", got.Sessions, len(got.History), err)
+	}
+}
+
+func TestReleaseHandsARepoToAnotherChange(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, dev, api := f.repo("api")
+	git(t, dev, "switch", "--quiet", "-c", "DEV-2", "main")
+	f.commit(dev, "other.txt", "other\n", "other")
+	git(t, dev, "push", "--quiet", "-u", "origin", "DEV-2")
+
+	write(t, filepath.Join(api, "app.txt"), "mine\n")
+	a, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
+	tip := git(t, api, "rev-parse", "HEAD")
+	r, err := Release(ctx, a, "acme/api")
+	if err != nil || len(a.Repos) != 0 || r.Stash == "" || len(a.Done) != 1 || a.Done[0].SHA != tip {
+		t.Fatalf("release = %+v %v, a = %+v", r, err, a)
+	}
+
+	b, steps := Begin(ctx, "DEV-2", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{})
+	if !steps[0].OK || git(t, api, "branch", "--show-current") != "DEV-2" {
+		t.Fatalf("steps = %+v", steps)
+	}
+	b.Repos[0].Stash = r.Stash
+	if _, left := End(ctx, b); len(left) != 0 {
+		t.Fatalf("left = %+v", left)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || git(t, api, "branch", "--show-current") != "main" {
+		t.Errorf("after DEV-2: app.txt %q on %s", got, git(t, api, "branch", "--show-current"))
 	}
 }
 
