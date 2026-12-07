@@ -18,6 +18,22 @@ body {
   -webkit-user-select: none;
 }
 
+/* Slim overlay-style scrollbars: WKWebView draws a wide classic gutter whenever a mouse is
+   connected. The transparent border insets the thumb; it fills out when grabbed. */
+::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text) 14%, transparent) content-box;
+  border: 3px solid transparent;
+  border-radius: 999px;
+  min-height: 32px;
+}
+:hover::-webkit-scrollbar-thumb { background-color: color-mix(in srgb, var(--text) 26%, transparent); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--text) 42%, transparent);
+  border-width: 2px;
+}
+
 a { color: var(--accent-text); text-decoration: none; }
 a:hover { color: var(--link-hover); }
 
