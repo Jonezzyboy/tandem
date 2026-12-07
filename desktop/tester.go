@@ -93,7 +93,8 @@ const openPRsTTL = time.Minute
 
 // openPRs lists the open PRs in every owner, one query per owner (a query
 // naming an owner GitHub doesn't know finds nothing at all), cached for a
-// minute. It fails only when no owner could be read.
+// minute. When some owners fail it returns what it found with their error,
+// uncached, so a flaky read isn't served as complete for the next minute.
 func (a *App) openPRs(ctx context.Context) ([]gh.OpenPR, error) {
 	a.mu.Lock()
 	if a.prs != nil && time.Since(a.prsAt) < openPRsTTL {
@@ -116,15 +117,11 @@ func (a *App) openPRs(ctx context.Context) ([]gh.OpenPR, error) {
 	}
 	wg.Wait()
 	var all []gh.OpenPR
-	failed := 0
 	for i := range owners {
 		all = append(all, found[i]...)
-		if errs[i] != nil {
-			failed++
-		}
 	}
-	if failed > 0 && failed == len(owners) {
-		return nil, errs[0]
+	if err := errors.Join(errs...); err != nil {
+		return all, err
 	}
 	a.mu.Lock()
 	a.prs, a.prsAt = all, time.Now()
@@ -253,8 +250,7 @@ func (a *App) fillPRs(gen int) {
 	a.updateQueue(gen, func(q *TesterQueue) {
 		q.Loading = false
 		if err != nil {
-			q.PRError = "Couldn't read PRs from GitHub: " + core.FirstLine(err.Error())
-			return
+			q.PRError = "Couldn't read all PRs from GitHub: " + core.FirstLine(err.Error())
 		}
 		for i := range q.Items {
 			q.Items[i].PRs, q.Items[i].PRsLoaded = prsFor(all, q.Items[i].Key), true
@@ -384,7 +380,7 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 		}
 	}
 	if prErr != nil {
-		p.Error = "Couldn't search GitHub: " + core.FirstLine(prErr.Error())
+		p.Error = "Couldn't search all of GitHub, so a PR may be missing: " + core.FirstLine(prErr.Error())
 	}
 	byName := map[string]*PlanRepo{}
 	add := func(name string) *PlanRepo {
