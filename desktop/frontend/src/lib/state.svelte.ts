@@ -1,5 +1,6 @@
 import { api, errorText, on } from './api'
 import { prefs, saveSettings } from './settings.svelte'
+import { group, landed } from './stacks'
 import type { Activity, ChangeSummary, ChangeView, CheckEvent, CleanItem, Inbox, Route, TrainEvent, TrainRun } from './types'
 
 export const app = $state({
@@ -19,10 +20,10 @@ export const app = $state({
   error: '',
 })
 
-// activeChanges are the changes still in flight, in the user's order: the
-// sidebar's draggable list and the ⌘1–⌘9 jumps.
-export function activeChanges() {
-  return app.changes.filter((c) => !c.merged)
+// activeEntries are the changes still in flight, a stack as one entry, in the
+// user's order: the sidebar's draggable list and the ⌘1–⌘9 jumps.
+export function activeEntries() {
+  return group(app.changes).filter((e) => !landed(e))
 }
 
 export function currentId(): string {

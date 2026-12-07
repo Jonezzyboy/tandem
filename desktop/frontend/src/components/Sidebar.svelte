@@ -1,7 +1,9 @@
 <script lang="ts">
   import { tick } from 'svelte'
   import { api } from '@lib/api'
-  import { activeChanges, app, checkOut, fail, navigate, switching } from '@lib/state.svelte'
+  import { activeEntries, app, checkOut, fail, navigate, switching } from '@lib/state.svelte'
+  import { keyInBranch } from '@lib/jira'
+  import { group, landed as isLanded, top, type Entry } from '@lib/stacks'
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
   import Avatar from './Avatar.svelte'
@@ -9,8 +11,28 @@
   import type { ChangeSummary } from '@lib/types'
 
   const reviewCount = $derived(app.inbox?.review?.length ?? 0)
-  const active = $derived(activeChanges())
-  const landed = $derived(app.changes.filter((c) => c.merged))
+  const active = $derived(activeEntries())
+  const landed = $derived(group(app.changes).filter(isLanded))
+  const currentChange = $derived(app.route.name === 'change' ? app.route.id : '')
+
+  const COLLAPSED = 'tandem.collapsedStacks'
+  let collapsed = $state<Record<string, boolean>>(loadCollapsed())
+  let showMerged = $state<Record<string, boolean>>({})
+
+  function loadCollapsed(): Record<string, boolean> {
+    try {
+      return JSON.parse(localStorage.getItem(COLLAPSED) ?? '{}')
+    } catch {
+      return {}
+    }
+  }
+
+  function toggleStack(key: string) {
+    collapsed[key] = !collapsed[key]
+    try { localStorage.setItem(COLLAPSED, JSON.stringify(collapsed)) } catch {}
+  }
+
+  const flat = (entries: Entry[]) => entries.flatMap((e) => e.parts.map((p) => p.id))
 
   let query = $state('')
   const matches = $derived.by(() => {
@@ -44,13 +66,13 @@
   let listEl = $state<HTMLElement>()
   let justDragged = false
 
-  async function move(id: string, to: number) {
-    const ids = active.map((c) => c.id)
-    const from = ids.indexOf(id)
-    if (from < 0 || to < 0 || to > ids.length || to === from || to === from + 1) return
-    ids.splice(from, 1)
-    ids.splice(to > from ? to - 1 : to, 0, id)
-    ids.push(...landed.map((c) => c.id))
+  async function move(key: string, to: number) {
+    const entries = [...active]
+    const from = entries.findIndex((e) => e.key === key)
+    if (from < 0 || to < 0 || to > entries.length || to === from || to === from + 1) return
+    const [e] = entries.splice(from, 1)
+    entries.splice(to > from ? to - 1 : to, 0, e)
+    const ids = [...flat(entries), ...flat(landed)]
     const prev = app.changes
     app.changes = ids.map((i) => prev.find((c) => c.id === i)!)
     try {
@@ -87,7 +109,7 @@
   }
 
   function onPointerDown(e: PointerEvent, id: string, i: number) {
-    if (e.button !== 0 || landing || (e.target as HTMLElement).closest('.quick-switch') || !listEl) return
+    if (e.button !== 0 || landing || (e.target as HTMLElement).closest('.quick-switch, .fold') || !listEl) return
     const el = e.currentTarget as HTMLElement
     const r = el.getBoundingClientRect()
     const rects = [...listEl.querySelectorAll<HTMLElement>(':scope > .change-wrap')].map((w) => w.getBoundingClientRect())
@@ -194,6 +216,65 @@
   </span>
 {/snippet}
 
+{#snippet quickSwitch(c: ChangeSummary)}
+  {#if !c.worktrees && !c.checkedOut && c.legs > 0 && !c.merged}
+    <button class="icon-btn quick-switch" class:busy={switching[c.id]} onclick={() => checkOut(c.id)}
+      aria-label="Check out {c.id} in every repo" title="Check out {c.id} in every repo" disabled={switching[c.id]}>
+      <Icon name="branch" size={14} spin={switching[c.id]} />
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet stackBody(entry: Entry, n: number, live: boolean, i = -1)}
+  {@const root = entry.parts[0]}
+  {@const open = !collapsed[entry.key]}
+  {@const merged = entry.parts.filter((p) => p.merged && !isLanded(entry))}
+  {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
+  {@const within = entry.parts.some((p) => p.id === currentChange)}
+  <div class="stack">
+    <div class="stack-head">
+      <button class="icon-btn fold" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
+        onclick={() => toggleStack(entry.key)}>
+        <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
+      </button>
+      <button class="change stack-name" class:active={!open && within} data-change={live ? entry.key : undefined}
+        onclick={() => { if (!justDragged) navigate({ name: 'change', id: top(entry).id }) }}
+        onkeydown={(e) => i >= 0 && onKey(e, entry.key, i)}
+        title="Opens part {top(entry).part}. Drag, or ⌥↑ ⌥↓, to reorder the stack">
+        <span class="row">
+          <span class="id-line"><span class="mono id">{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
+          {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
+        </span>
+        <span class="title strong">{root.title || 'Untitled change'}</span>
+      </button>
+    </div>
+    {#if open}
+      <div class="parts" role="list" aria-label="Parts of {root.title || root.id}">
+        {#if merged.length}
+          <button class="fold merged-fold" onclick={() => (showMerged[entry.key] = !showMerged[entry.key])} aria-expanded={!!showMerged[entry.key]}>
+            <Icon name="check" size={12} />{merged.length} merged{showMerged[entry.key] ? ' · hide' : ''}
+          </button>
+        {/if}
+        {#each shown as p (p.id)}
+          <div class="part-wrap" role="listitem">
+            <button class="change part-row" class:active={currentChange === p.id} class:done={p.merged}
+              onclick={() => { if (!justDragged) navigate({ name: 'change', id: p.id }) }} title={p.id}>
+              <span class="part-line">
+                <span class="num mono">{p.part}</span>
+                <span class="title">{p.title || p.id}</span>
+                {#if p.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
+              </span>
+              <span class="headline {p.tone}">{p.headline}</span>
+            </button>
+            {#if live}{@render quickSwitch(p)}{/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 <nav>
   <div class="top" style="--wails-draggable: drag"></div>
 
@@ -229,24 +310,24 @@
       </div>
     {:else}
     <div class="list" role="list" aria-labelledby="my-changes" bind:this={listEl} class:dragging={drag?.moved}>
-    {#each active as c, i (c.id)}
-      <div class="change-wrap" role="listitem" class:placeholder={(drag?.moved && drag.id === c.id) || landing?.id === c.id}
-        style:transform={shift(i)} onpointerdown={(e) => onPointerDown(e, c.id, i)}>
-        <button
-          class="change"
-          data-change={c.id}
-          class:active={app.route.name === 'change' && app.route.id === c.id}
-          onclick={() => { if (!justDragged) navigate({ name: 'change', id: c.id }) }}
-          onkeydown={(e) => onKey(e, c.id, i)}
-          title="Drag, or ⌥↑ ⌥↓, to reorder"
-        >
-          {@render rowBody(c, slot(i))}
-        </button>
-        {#if !c.worktrees && !c.checkedOut && c.legs > 0}
-          <button class="icon-btn quick-switch" class:busy={switching[c.id]} onclick={() => checkOut(c.id)}
-            aria-label="Check out {c.id} in every repo" title="Check out {c.id} in every repo" disabled={switching[c.id]}>
-            <Icon name="branch" size={14} spin={switching[c.id]} />
+    {#each active as entry, i (entry.key)}
+      <div class="change-wrap" role="listitem" class:placeholder={(drag?.moved && drag.id === entry.key) || landing?.id === entry.key}
+        style:transform={shift(i)} onpointerdown={(e) => onPointerDown(e, entry.key, i)}>
+        {#if entry.parts.length > 1}
+          {@render stackBody(entry, slot(i), true, i)}
+        {:else}
+          {@const c = entry.parts[0]}
+          <button
+            class="change"
+            data-change={c.id}
+            class:active={currentChange === c.id}
+            onclick={() => { if (!justDragged) navigate({ name: 'change', id: c.id }) }}
+            onkeydown={(e) => onKey(e, entry.key, i)}
+            title="Drag, or ⌥↑ ⌥↓, to reorder"
+          >
+            {@render rowBody(c, slot(i))}
           </button>
+          {@render quickSwitch(c)}
         {/if}
       </div>
     {:else}
@@ -256,13 +337,17 @@
     {/each}
     </div>
     {#if landed.length}
-      <details class="landed" open={landed.some((c) => app.route.name === 'change' && app.route.id === c.id)}>
+      <details class="landed" open={landed.some((e) => e.parts.some((p) => p.id === currentChange))}>
         <summary class="eyebrow label">Landed · {landed.length}</summary>
         <div class="list" role="list">
-          {#each landed as c (c.id)}
+          {#each landed as entry (entry.key)}
             <div class="change-wrap" role="listitem">
-              <button class="change" class:active={app.route.name === 'change' && app.route.id === c.id}
-                onclick={() => navigate({ name: 'change', id: c.id })}>{@render rowBody(c, 99)}</button>
+              {#if entry.parts.length > 1}
+                {@render stackBody(entry, 99, true)}
+              {:else}
+                <button class="change" class:active={currentChange === entry.parts[0].id}
+                  onclick={() => navigate({ name: 'change', id: entry.parts[0].id })}>{@render rowBody(entry.parts[0], 99)}</button>
+              {/if}
             </div>
           {/each}
         </div>
@@ -270,13 +355,17 @@
     {/if}
     {/if}
   </div>
-  {#if (drag?.moved || landing) && active.find((c) => c.id === (drag?.id ?? landing?.id))}
-    {@const c = active.find((x) => x.id === (drag?.id ?? landing?.id))!}
+  {#if (drag?.moved || landing) && active.find((e) => e.key === (drag?.id ?? landing?.id))}
+    {@const entry = active.find((e) => e.key === (drag?.id ?? landing?.id))!}
     {@const at = drag?.moved ? cardAt(drag) : landing!}
-    <div class="drag-card" class:landing={!drag?.moved} aria-hidden="true"
+    <div class="drag-card" class:landing={!drag?.moved} aria-hidden="true" inert
       style:width="{drag?.width ?? listEl?.querySelector('.change-wrap')?.getBoundingClientRect().width}px"
       style:transform="translate({at.left}px, {at.top}px)">
-      <div class="change">{@render rowBody(c, drag?.moved ? drag.to : active.indexOf(c))}</div>
+      {#if entry.parts.length > 1}
+        {@render stackBody(entry, drag?.moved ? drag.to : active.indexOf(entry), false)}
+      {:else}
+        <div class="change">{@render rowBody(entry.parts[0], drag?.moved ? drag.to : active.indexOf(entry))}</div>
+      {/if}
     </div>
   {/if}
   {#if prefs.install.phase === 'ready'}
@@ -383,8 +472,30 @@
     position: absolute; right: 6px; bottom: 7px; width: 26px; height: 26px;
     background: var(--raised); border: 1px solid var(--line-2); opacity: 0; transition: opacity 0.12s;
   }
-  .change-wrap:hover .quick-switch, .quick-switch:focus-visible, .quick-switch.busy { opacity: 1; }
+  .change-wrap:hover > .quick-switch, .part-wrap:hover > .quick-switch, .quick-switch:focus-visible, .quick-switch.busy { opacity: 1; }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .stack-head { display: flex; align-items: flex-start; }
+  .fold.icon-btn { width: 22px; height: 22px; margin: 8px -4px 0 2px; flex-shrink: 0; }
+  .chevron { transition: transform 160ms ease-out; }
+  .chevron.open { transform: rotate(90deg); }
+  .stack-name { flex: 1; min-width: 0; }
+  .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .title.strong { font-weight: 600; }
+  .parts { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 20px; padding-left: 8px; border-left: 2px solid var(--line-2); }
+  .part-wrap { position: relative; }
+  .part-row { padding: 7px 10px; }
+  .part-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .part-line .title { flex: 1; min-width: 0; }
+  .part-line .live { align-self: center; }
+  .part-row .headline { padding-left: 18px; }
+  .part-row.done .title { color: var(--muted); }
+  .num { flex-shrink: 0; width: 10px; font-size: 12px; color: var(--muted); }
+  .part-row.active .num { color: var(--accent-text); }
+  .merged-fold {
+    display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 2px 0 2px 10px; padding: 2px 6px;
+    border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--ok-text); cursor: pointer;
+  }
+  .merged-fold:hover { background: var(--panel); }
   .row > :global(kbd) { flex-shrink: 0; }
   .id { font-size: 12px; color: var(--accent-text); }
   .status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
