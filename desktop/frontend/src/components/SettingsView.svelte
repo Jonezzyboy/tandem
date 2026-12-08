@@ -13,6 +13,7 @@
   import Kbd from './Kbd.svelte'
   import StatusPicker from './StatusPicker.svelte'
   import Icon from './Icon.svelte'
+  import Picker from './Picker.svelte'
 
   let recording = $state<string | null>(null)
   let pending = $state('')
@@ -325,15 +326,16 @@
       {#if prefs.settings.mode === 'developer'}
         {#each [{ key: 'onPRs', label: 'When a change\'s PRs open, move its ticket to' }, { key: 'onMerged', label: 'When the merge train finishes, move it to' }] as f (f.key)}
           {@const current = prefs.settings.jira[f.key as 'onPRs' | 'onMerged']}
-          <label class="setting">
+          <div class="setting">
             <span>{f.label}</span>
-            <select class="input" value={current} disabled={!prefs.settings.jira.site}
-              onchange={(e) => saveSettings({ jira: { ...prefs.settings.jira, [f.key]: e.currentTarget.value } })}>
-              <option value="">Leave it where it is</option>
-              {#if current && !(jiraStatuses ?? []).includes(current)}<option value={current}>{current}</option>{/if}
-              {#each jiraStatuses ?? [] as st (st)}<option value={st}>{st}</option>{/each}
-            </select>
-          </label>
+            <Picker value={current} label={f.label} placeholder="Leave it where it is" mono={false} disabled={!prefs.settings.jira.site}
+                    options={[
+                      { value: '', label: 'Leave it where it is' },
+                      ...(current && !(jiraStatuses ?? []).includes(current) ? [{ value: current, label: current }] : []),
+                      ...(jiraStatuses ?? []).map((st) => ({ value: st, label: st })),
+                    ]}
+                    onchange={(v) => saveSettings({ jira: { ...prefs.settings.jira, [f.key]: v } })} />
+          </div>
         {/each}
       {/if}
     </div>
@@ -415,17 +417,17 @@
         {@const kind = choiceKind(lang.id)}
         {@const chosen = prefs.editorApps.find((a) => a.id === kind)}
         <div class="editor-row">
-          <label class="editor-label" for="ed-{lang.id}">{lang.id === 'other' ? 'Other' : lang.label}
+          <span class="editor-label">{lang.id === 'other' ? 'Other' : lang.label}
             {#if lang.id === 'other'}<span class="muted small">{lang.label}</span>{/if}
-          </label>
+          </span>
           <div class="editor-pick">
-            <select id="ed-{lang.id}" class="input" value={kind} onchange={(e) => onPick(lang.id, e.currentTarget.value)}>
-              {#each prefs.editorApps.filter((a) => a.installed) as app (app.id)}
-                <option value={app.id}>{app.name}</option>
-              {/each}
-              {#if chosen && !chosen.installed}<option value={chosen.id}>{chosen.name} (not installed)</option>{/if}
-              <option value="cmd">Custom command…</option>
-            </select>
+            <Picker value={kind} label="{lang.label} editor" placeholder="Choose an editor" mono={false}
+                    options={[
+                      ...prefs.editorApps.filter((a) => a.installed).map((a) => ({ value: a.id, label: a.name })),
+                      ...(chosen && !chosen.installed ? [{ value: chosen.id, label: `${chosen.name} (not installed)` }] : []),
+                      { value: 'cmd', label: 'Custom command…' },
+                    ]}
+                    onchange={(v) => onPick(lang.id, v)} />
             {#if kind === 'cmd'}
               <input class="input mono" aria-label="{lang.label} editor command" placeholder={lang.id === 'other' ? 'blank: code' : 'e.g. cursor'}
                 bind:value={commands[lang.id]} onchange={() => setEditor(lang.id, `cmd:${commands[lang.id] ?? ''}`)}
@@ -644,13 +646,14 @@
   .editor-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; align-items: center; min-height: 48px; }
   .editor-label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
   .editor-pick { display: flex; align-items: center; gap: 10px; }
-  .editor-pick select { width: 240px; }
+  .editor-pick :global(.picker-trigger) { width: 240px; min-height: 36px; }
   .editor-pick .input.mono { width: 220px; }
   fieldset.field { border: 0; margin: 0; padding: 0; }
   legend { font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
   .choices { display: flex; gap: 18px; }
   .triage-test { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
   .setting { display: grid; grid-template-columns: 240px minmax(0, 320px); align-items: center; gap: 12px; font-size: 13px; }
+  .setting :global(.picker-trigger) { width: 100%; }
   @media (max-width: 640px) { .setting { grid-template-columns: 1fr; gap: 6px; } }
   .choice { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
   .choice input { accent-color: var(--accent); width: 16px; height: 16px; }

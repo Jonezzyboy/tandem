@@ -5,6 +5,7 @@
   import { app, fail } from '@lib/state.svelte'
   import type { ChangeView, TrainPlan } from '@lib/types'
   import Icon from './Icon.svelte'
+  import Picker from './Picker.svelte'
 
   let { view, onclose }: { view: ChangeView; onclose: () => void } = $props()
 
@@ -134,12 +135,9 @@
   </div>
 
   <footer class="foot">
-    <label for="train-method" class="small">Merge with</label>
-    <select id="train-method" class="input method" disabled={running} bind:value={method}>
-      <option value="squash">Squash</option>
-      <option value="merge">Merge</option>
-      <option value="rebase">Rebase</option>
-    </select>
+    <span class="small">Merge with</span>
+    <Picker bind:value={method} label="Merge method" placeholder="Squash" mono={false} up disabled={running}
+            options={[{ value: 'squash', label: 'Squash' }, { value: 'merge', label: 'Merge' }, { value: 'rebase', label: 'Rebase' }]} />
     <span class="grow"></span>
     {#if running}
       <button class="btn" onclick={() => api.cancelTrain(view.id)}>Stop after this step</button>
@@ -190,6 +188,6 @@
   .note { max-width: 50%; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .error { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
   .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
-  .foot label { color: var(--text-2); font-size: 13px; }
-  .method { min-height: 34px; }
+  .foot > .small { color: var(--text-2); font-size: 13px; }
+  .foot :global(.picker-trigger) { width: 130px; min-height: 34px; }
 </style>

@@ -7,6 +7,7 @@
   import { ago, shortRepo } from '@lib/format'
   import type { QueueItem } from '@lib/types'
   import Icon from './Icon.svelte'
+  import Picker from './Picker.svelte'
 
   // Jira is reread every two minutes while the page is open.
   const AUTO_REFRESH = 120_000
@@ -169,33 +170,26 @@
         {/each}
       </div>
       {#if statuses.length > 1}
-        <select class="input" bind:value={f.status} aria-label="Status">
-          <option value="">Status: any</option>
-          {#each statuses as s (s)}<option value={s}>{s}</option>{/each}
-        </select>
+        <Picker bind:value={f.status} label="Status" placeholder="Status: any" mono={false}
+                options={[{ value: '', label: 'Status: any' }, ...statuses.map((s) => ({ value: s, label: s }))]} />
       {/if}
       {#if repos.length > 1}
-        <select class="input" bind:value={f.repo} aria-label="Repo">
-          <option value="">Repo: any</option>
-          {#each repos as r (r)}<option value={r}>{shortRepo(r)}</option>{/each}
-        </select>
+        <Picker bind:value={f.repo} label="Repo" placeholder="Repo: any" mono={false}
+                options={[{ value: '', label: 'Repo: any' }, ...repos.map((r) => ({ value: r, label: shortRepo(r) }))]} />
       {/if}
       {#if assignees.length > 1}
-        <select class="input" bind:value={f.assignee} aria-label="Assignee">
-          <option value="">Assignee: any</option>
-          {#each assignees as a (a)}<option value={a}>{a}</option>{/each}
-        </select>
+        <Picker bind:value={f.assignee} label="Assignee" placeholder="Assignee: any" mono={false}
+                options={[{ value: '', label: 'Assignee: any' }, ...assignees.map((a) => ({ value: a, label: a }))]} />
       {/if}
       {#if filtering}
         <span class="small muted">{shown.length} of {items.length}</span>
         <button class="btn small" onclick={clearFilters}>Clear</button>
       {/if}
       <span class="grow"></span>
-      <label class="sort small muted">Sort
-        <select class="input" bind:value={f.sort}>
-          {#each SORTS as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
-        </select>
-      </label>
+      <span class="sort small muted">Sort
+        <Picker bind:value={f.sort} label="Sort" placeholder="Sort" mono={false} align="end"
+                options={SORTS.map((s) => ({ value: s.id, label: s.label }))} />
+      </span>
     </div>
   {/if}
 
@@ -315,7 +309,7 @@
   }
   .filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .filters .input { min-height: 30px; font-size: 13px; }
-  .filters select.input { max-width: 190px; }
+  .filters :global(.picker-trigger) { width: auto; max-width: 190px; min-height: 30px; font-size: 13px; }
   .search { position: relative; flex: 1; min-width: 190px; max-width: 240px; }
   .search :global(svg) { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .search .input { width: 100%; padding-left: 30px; }
