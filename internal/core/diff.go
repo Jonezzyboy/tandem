@@ -22,7 +22,7 @@ type FileDiff struct {
 // LegDiff lists what the change's branch changes in l, as its PR will show:
 // commits only, against the point it forked from its base.
 func LegDiff(ctx context.Context, c *change.Change, l *change.Leg) ([]FileDiff, error) {
-	out, err := gitx.Run(ctx, l.Dir(), "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", l.BaseRef+"..."+c.Branch)
+	out, err := gitx.Run(ctx, l.Dir(), "-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", "-M", l.BaseRef+"..."+c.Branch)
 	if err != nil {
 		return nil, err
 	}
