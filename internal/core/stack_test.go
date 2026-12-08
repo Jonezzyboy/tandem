@@ -218,3 +218,97 @@ func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
 		t.Errorf("not retargeted: %v %q", plans[0].Err, edited)
 	}
 }
+
+func TestRebaseDirLeavesAWorktreeOnAnotherBranchAlone(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
+	wt := filepath.Join(t.TempDir(), "wt")
+	run(t, proto.Source, "git", "worktree", "add", "--quiet", "-b", "experiment", wt)
+	l := change.Leg{Repo: proto.Repo, Source: proto.Source, Worktree: wt}
+	work, done, err := rebaseDir(ctx, &l, "DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if work == wt {
+		t.Fatal("rebase would run in a worktree that has experiment checked out")
+	}
+	if cur := run(t, work, "git", "branch", "--show-current"); cur != "DEV-1" {
+		t.Errorf("rebase dir on %q", cur)
+	}
+}
+
+func TestStartIgnoresAnUnreadableChange(t *testing.T) {
+	f := newFixture(t)
+	f.change()
+	write(t, filepath.Join(f.store.Home, "BROKEN", "change.json"), "{not json", 0o644)
+	r := f.repo("web", "")
+	c, results, err := Start(context.Background(), f.store, "DEV-2", "", []workspace.Repo{r}, StartOptions{})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	if !f.store.Exists(c.ID) {
+		t.Error("DEV-2 wasn't saved")
+	}
+}
+
+func TestStartAddsAWorktreeToALegacyWorktreeChange(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c, _, err := Start(ctx, f.store, "DEV-3", "", []workspace.Repo{f.repo("proto", "")}, StartOptions{Worktrees: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Changes from before the flag have only worktree legs.
+	if err := f.store.Update(c.ID, func(n *change.Change) { n.Worktrees = false }); err != nil {
+		t.Fatal(err)
+	}
+	c, results, err := Start(ctx, f.store, "DEV-3", "", []workspace.Repo{f.repo("api", "")}, StartOptions{})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	if l, _ := c.Leg("api"); l.Worktree == "" {
+		t.Errorf("api added as a branch leg: %+v", l)
+	}
+}
+
+func TestMoveUpConflictLeavesThePartUnchanged(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "work.txt", "part")
+	run(t, pl.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1-2")
+	before := run(t, pl.Dir(), "git", "rev-parse", "DEV-1-2")
+
+	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
+	run(t, proto.Dir(), "git", "merge", "--quiet", "--squash", "DEV-1")
+	run(t, proto.Dir(), "git", "commit", "--quiet", "-m", "DEV-1 squashed")
+	write(t, filepath.Join(proto.Dir(), "work.txt"), "main", 0o644)
+	run(t, proto.Dir(), "git", "commit", "--quiet", "-am", "main edits work.txt")
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "main")
+	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+	run(t, proto.Dir(), "git", "switch", "--quiet", "DEV-1-2")
+
+	moved := MoveUp(ctx, part, []*change.Change{c}, false)
+	if len(moved) != 1 || moved[0].Moved || !strings.Contains(moved[0].Message, "conflict") {
+		t.Fatalf("move: %+v", moved)
+	}
+	if after := run(t, pl.Dir(), "git", "rev-parse", "DEV-1-2"); after != before {
+		t.Errorf("branch moved from %s to %s", before, after)
+	}
+	if st := run(t, pl.Dir(), "git", "status", "--porcelain"); st != "" {
+		t.Errorf("rebase left behind:\n%s", st)
+	}
+	if pl.Base != "DEV-1" {
+		t.Errorf("base now %s", pl.Base)
+	}
+}

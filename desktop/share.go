@@ -166,8 +166,11 @@ func (a *App) OpenShare(text string) (SharedChange, error) {
 
 func (a *App) shares() map[string]Share {
 	all := map[string]Share{}
-	if data, err := os.ReadFile(filepath.Join(a.store.Home, sharesFile)); err == nil {
-		json.Unmarshal(data, &all)
+	path := filepath.Join(a.store.Home, sharesFile)
+	if data, err := os.ReadFile(path); err == nil && json.Unmarshal(data, &all) != nil {
+		// Set aside so the next share can't replace the others.
+		os.Rename(path, path+".bad")
+		return map[string]Share{}
 	}
 	return all
 }

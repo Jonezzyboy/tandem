@@ -103,6 +103,12 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 			uncommitted[e.To] = append(uncommitted[e.To], e.Via)
 		}
 	}
+	dirty := map[string]bool{}
+	for _, e := range goEdges(g) {
+		if down, err := c.Leg(e.To); err == nil && repinned[e.To] && len(uncommitted[e.To]) == 0 && !ManifestsClean(ctx, down, e.Dir) {
+			dirty[e.To] = true
+		}
+	}
 	out := make([]TrainCheck, 0, len(states))
 	for _, s := range states {
 		tc := TrainCheck{Leg: s.Leg, Level: g.Levels[s.Leg.Repo], PR: s.PR, Merged: merged[s.Leg.Repo]}
@@ -121,6 +127,9 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 			tc.Problems = append(tc.Problems, readiness(s.PR, !repinned[s.Leg.Repo])...)
 			if mods := uncommitted[s.Leg.Repo]; len(mods) > 0 {
 				tc.Problems = append(tc.Problems, "go.mod updated to the merged "+strings.Join(mods, ", ")+" but not committed: commit and push it")
+			}
+			if dirty[s.Leg.Repo] {
+				tc.Problems = append(tc.Problems, "uncommitted go.mod/go.sum changes: commit or discard them so it can be re-pinned")
 			}
 			if repinned[s.Leg.Repo] && !s.OnBranch() {
 				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+c.Branch+": switch so it can be re-pinned")
@@ -239,6 +248,11 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 		down, err := c.Leg(e.To)
 		if err != nil {
 			return err
+		}
+		// Preflight skipped this leg, so it may be off the branch or have go.mod edits PinTo refuses.
+		if pinnedTo(ctx, down, e.Dir, e.Via, sha, branchTip(ctx, down, c.Branch)) {
+			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
+			continue
 		}
 		changed, committed, err := PinTo(ctx, c, down, e.Dir, e.Via, sha, true, fmt.Sprintf("Pin %s to merged %s", e.Via, ShortSHA(sha)))
 		if err != nil {

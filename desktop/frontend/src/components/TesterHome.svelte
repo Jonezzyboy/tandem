@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { api } from '@lib/api'
-  import { parseTicket } from '@lib/jira'
+  import { isKey, parseTicket } from '@lib/jira'
   import { looksShared, navigate, openShared } from '@lib/state.svelte'
   import { isRetest, lastTest, loadQueue, loadState, queueCI, tester, type QueueSort, type QueueView } from '@lib/tester.svelte'
   import { ago, shortRepo } from '@lib/format'
@@ -36,7 +36,7 @@
       return
     }
     const key = parseTicket(text)?.key ?? text.toUpperCase()
-    if (!/^[A-Z][A-Z0-9_]+-[0-9]+$/.test(key)) {
+    if (!isKey(key)) {
       findError = 'Paste a Jira link or a tester link, or type a key like DEV-123'
       return
     }

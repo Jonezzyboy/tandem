@@ -97,7 +97,7 @@ func TestDetectBadConfig(t *testing.T) {
 func TestRunStopsAtDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	r := Run(ctx, Check{Name: "hang", Dir: t.TempDir(), Args: []string{"sleep", "10"}})
+	r := Run(ctx, Check{Name: "hang", Dir: t.TempDir(), Args: []string{"sh", "-c", "sleep 10; true"}})
 	if r.Err == nil || !strings.Contains(r.Output, "stopped: context deadline exceeded") || r.Duration > 5*time.Second {
 		t.Fatalf("hung check wasn't stopped: err=%v output=%q after %s", r.Err, r.Output, r.Duration)
 	}

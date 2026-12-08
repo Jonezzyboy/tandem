@@ -78,3 +78,12 @@ func TestApplyKeepsTextAfterAnOrphanedStartMarker(t *testing.T) {
 		t.Errorf("user text lost: %q", twice)
 	}
 }
+
+func TestApplyDoesNotStackBlocksAfterAnOrphanedEndMarker(t *testing.T) {
+	block := Block([]Entry{pr(1, "a/b", 1)}, "", Ticket{})
+	broken := "Intro\n\n" + strings.Replace(block, startMarker, "", 1)
+	once := Apply(broken, block)
+	if twice := Apply(once, block); twice != once {
+		t.Errorf("second apply changed the body:\n%q\n%q", once, twice)
+	}
+}

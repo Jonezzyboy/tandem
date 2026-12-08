@@ -106,13 +106,14 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		names[short] = r.Name
 	}
 
+	worktrees := c.UsesWorktrees()
 	var wg sync.WaitGroup
 	for i := range results {
 		if results[i].Existing {
 			continue
 		}
 		wg.Go(func() {
-			if c.Worktrees {
+			if worktrees {
 				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, ancestors, &results[i])
 			} else {
 				addLeg(ctx, c.Branch, ancestors, &results[i])
@@ -120,20 +121,43 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		})
 	}
 	wg.Wait()
+	var added []change.Leg
 	for _, r := range results {
 		if !r.Existing && r.Err == nil {
-			c.Legs = append(c.Legs, r.Leg)
+			added = append(added, r.Leg)
 		}
 	}
-	if len(c.Legs) > 0 {
-		if err := linkStack(store, c, created, results); err != nil {
-			return c, results, err
-		}
-		if err := store.Save(c); err != nil {
-			return c, results, err
-		}
+	c.Legs = append(c.Legs, added...)
+	if len(c.Legs) == 0 {
+		return c, results, nil
 	}
-	return c, results, nil
+	if err := linkStack(store, c, created, results); err != nil {
+		return c, results, err
+	}
+	if created {
+		return c, results, store.Save(c)
+	}
+	// The fetches above take seconds: write only what Start set over the
+	// change as saved now, so the app's edits meanwhile survive.
+	parent := c.Parent
+	err = store.Update(id, func(n *change.Change) {
+		for _, l := range added {
+			if _, err := n.Leg(l.Repo); err != nil {
+				n.Legs = append(n.Legs, l)
+			}
+		}
+		if title != "" {
+			n.Title = title
+		}
+		if o.Ticket != "" {
+			n.Ticket = o.Ticket
+		}
+		if n.Parent == "" {
+			n.Parent = parent
+		}
+		c = n
+	})
+	return c, results, err
 }
 
 func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res *AddResult) {

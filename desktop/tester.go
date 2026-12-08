@@ -377,8 +377,10 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 				c := RepoChanges{Repo: t.Name, Commits: []testrun.Commit{}}
 				if repo, err := workspace.Resolve(a.codeRoots(), t.Name); err != nil {
 					c.Error = "not cloned on this machine"
-				} else if c.Commits, err = testrun.Since(ctx, repo.Path, t.Branch, t.SHA); err != nil {
+				} else if commits, err := testrun.Since(ctx, repo.Path, t.Branch, t.SHA); err != nil {
 					c.Error = core.FirstLine(err.Error())
+				} else {
+					c.Commits = commits
 				}
 				p.Changes[i] = c
 			})
@@ -447,9 +449,7 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 		if repo, err := workspace.Resolve(a.codeRoots(), r.Name); err == nil {
 			r.Cloned = true
 			r.Current = gitx.CurrentBranch(ctx, repo.Path)
-			if st, err := gitx.Run(ctx, repo.Path, "status", "--porcelain", "--untracked-files=no"); err == nil && st != "" {
-				r.Dirty = strings.Count(st, "\n") + 1
-			}
+			r.Dirty, _ = gitx.Dirty(ctx, repo.Path)
 		}
 		p.Repos = append(p.Repos, *r)
 	}

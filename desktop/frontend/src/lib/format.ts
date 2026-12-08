@@ -27,9 +27,12 @@ export function shortRepo(repo: string): string {
   return repo.slice(repo.lastIndexOf('/') + 1)
 }
 
-// bareTitle drops a leading "<prefix>:" from title, as PR titles add it back.
+// bareTitle drops a leading "<prefix>:" from title, as PR titles add it back,
+// only when prefix stands as a whole word. Keep in sync with core.TrimTitlePrefix.
 export function bareTitle(title: string, prefix: string): string {
-  return title.startsWith(prefix) ? title.slice(prefix.length).replace(/^[\s:]+/, '').trim() : title.trim()
+  const rest = title.slice(prefix.length)
+  if (!title.startsWith(prefix) || (rest && !/^[ :]/.test(rest))) return title.trim()
+  return rest.replace(/^[ :]+/, '').trim()
 }
 
 // slackMessage is the note posted in Slack once a change's PRs are open: the

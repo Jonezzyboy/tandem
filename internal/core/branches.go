@@ -132,9 +132,9 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 			return fmt.Errorf("%s has neither %s nor %s", l.Name(), branch, c.Branch)
 		}
 		if l.Worktree != "" && (s.local || s.remote) {
-			if out, err := gitx.Run(ctx, l.Dir(), "status", "--porcelain", "--untracked-files=no"); err != nil {
+			if n, err := gitx.Dirty(ctx, l.Dir()); err != nil {
 				return err
-			} else if out != "" {
+			} else if n > 0 {
 				return fmt.Errorf("%s has uncommitted work: commit or stash it first", l.Name())
 			}
 		}

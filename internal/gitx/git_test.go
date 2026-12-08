@@ -1,0 +1,72 @@
+package gitx
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+)
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+}
+
+func repo(t *testing.T, branch string) string {
+	t.Helper()
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "Test")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+	dir := t.TempDir()
+	git(t, dir, "init", "--quiet", "-b", branch)
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("a"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "--quiet", "-m", "init")
+	return dir
+}
+
+func TestDefaultBase(t *testing.T) {
+	ctx := context.Background()
+	if b, err := DefaultBase(ctx, repo(t, "master")); err != nil || b != (Base{Branch: "master", Ref: "master"}) {
+		t.Errorf("local master: %+v, %v", b, err)
+	}
+	if _, err := DefaultBase(ctx, repo(t, "trunk")); err == nil {
+		t.Error("trunk with no origin/HEAD was taken as the default")
+	}
+
+	bare := filepath.Join(t.TempDir(), "origin.git")
+	git(t, t.TempDir(), "init", "--quiet", "--bare", "-b", "trunk", bare)
+	dir := repo(t, "trunk")
+	git(t, dir, "remote", "add", "origin", bare)
+	git(t, dir, "push", "--quiet", "origin", "trunk")
+	git(t, dir, "remote", "set-head", "origin", "trunk")
+	if b, err := DefaultBase(ctx, dir); err != nil || b != (Base{Branch: "trunk", Ref: "origin/trunk"}) {
+		t.Errorf("origin/HEAD trunk: %+v, %v", b, err)
+	}
+}
+
+func TestStatusOfCountsTrackedChangesOnly(t *testing.T) {
+	ctx := context.Background()
+	dir := repo(t, "main")
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("edited"), 0o644)
+	os.WriteFile(filepath.Join(dir, "scratch.txt"), []byte("new"), 0o644)
+	git(t, dir, "switch", "--quiet", "-c", "DEV-1")
+	git(t, dir, "commit", "--quiet", "--allow-empty", "-m", "one")
+	s, err := StatusOf(ctx, dir, "DEV-1", "main")
+	if err != nil || s.Dirty != 1 || s.Ahead != 1 || s.Behind != 0 || s.Current != "DEV-1" {
+		t.Errorf("status = %+v, %v", s, err)
+	}
+	if err := Switch(ctx, dir, "main"); err == nil {
+		t.Error("switched away with an uncommitted edit")
+	}
+}

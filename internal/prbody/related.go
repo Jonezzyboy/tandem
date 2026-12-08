@@ -73,12 +73,19 @@ func related(b *strings.Builder, sorted []Entry, self string) {
 
 // Apply replaces the block in body, or appends it when absent.
 func Apply(body, block string) string {
-	// Pair the first end marker with the start nearest before it: an orphaned
-	// start left by a deleted end marker must not swallow the text after it.
-	if j := strings.Index(body, endMarker); j >= 0 {
-		if i := strings.LastIndex(body[:j], startMarker); i >= 0 {
-			return body[:i] + block + body[j+len(endMarker):]
+	// Pair each end marker with the nearest start since the previous end: a
+	// start or end left orphaned by a deleted marker must not pair across it.
+	from := 0
+	for {
+		j := strings.Index(body[from:], endMarker)
+		if j < 0 {
+			break
 		}
+		j += from
+		if i := strings.LastIndex(body[from:j], startMarker); i >= 0 {
+			return body[:from+i] + block + body[j+len(endMarker):]
+		}
+		from = j + len(endMarker)
 	}
 	body = strings.TrimRight(body, "\n")
 	if body == "" {

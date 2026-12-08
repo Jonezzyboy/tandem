@@ -193,6 +193,10 @@ func caskInstalled(ctx context.Context, brew string) bool {
 // streamCommand runs name, passing each line of its combined output to line.
 func streamCommand(ctx context.Context, line func(string), name string, args ...string) error {
 	cmd := exec.CommandContext(ctx, name, args...)
+	// brew's children (curl, git) hold the output open, so stopping must kill the whole group.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	r, w := io.Pipe()
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
