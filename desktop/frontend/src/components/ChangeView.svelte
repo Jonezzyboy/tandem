@@ -1,21 +1,23 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, tick as flush } from 'svelte'
+  import { ClipboardSetText } from '@wailsjs/runtime/runtime'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
   import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds } from '@lib/state.svelte'
   import { editorLabel, keycaps, shortcutFor } from '@lib/settings.svelte'
-  import type { CleanItem, JiraTicket, LegView } from '@lib/types'
+  import type { CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
   import Description from './Description.svelte'
   import ShareDialog from './ShareDialog.svelte'
   import SyncDialog from './SyncDialog.svelte'
   import Composer from './Composer.svelte'
-  import CopySlack from './CopySlack.svelte'
   import TrainDialog from './TrainDialog.svelte'
   import AddReposDialog from './AddReposDialog.svelte'
   import StackDialog from './StackDialog.svelte'
   import EdgesDialog from './EdgesDialog.svelte'
   import CleanDialog from './CleanDialog.svelte'
   import Icon from './Icon.svelte'
+  import Menu from './Menu.svelte'
+  import StackBar from './StackBar.svelte'
 
   let { id }: { id: string } = $props()
 
@@ -364,6 +366,7 @@
   // Run all, always run everything.
   async function runChecks(leg = '', all = false) {
     checking = leg || '*'
+    tab = 'checks'
     app.checks[id] = leg ? checks.filter((c) => c.leg !== leg) : []
     try {
       const results = await api.check(id, leg, !leg && !all)
@@ -378,15 +381,17 @@
     }
   }
 
-  function prState(l: LegView) {
-    const pr = l.pr
-    if (!pr) return null
-    if (pr.state !== 'OPEN') return { icon: 'check' as const, color: 'var(--muted)', text: pr.state.toLowerCase() }
+  // The PR's most pressing state leads; the other of CI and review follows as detail.
+  function status(pr: PRView): { tone: 'ok' | 'warn' | 'muted'; text: string; detail: string } {
+    if (pr.state !== 'OPEN') return { tone: pr.state === 'MERGED' ? 'ok' : 'muted', text: pr.state === 'MERGED' ? 'Merged' : 'Closed', detail: '' }
+    const review = reviewLabel(pr.review)
     const total = pr.pass + pr.fail + pr.pending
-    if (total === 0) return { icon: 'clock' as const, color: 'var(--muted)', text: 'No checks' }
-    if (pr.fail > 0) return { icon: 'x' as const, color: 'var(--warn)', text: (pr.failing ?? []).join(', ') || `${pr.fail} failing` }
-    if (pr.pending > 0) return { icon: 'running' as const, color: 'var(--muted)', text: `${pr.pending} of ${total} running` }
-    return { icon: 'check' as const, color: 'var(--ok)', text: `${pr.pass}/${total} passing` }
+    const ci = total === 0 ? 'No checks' : pr.fail > 0 ? (pr.failing ?? []).join(', ') || `${pr.fail} failing`
+      : pr.pending > 0 ? `${pr.pending} of ${total} running` : `${pr.pass}/${total} passing`
+    if (pr.fail > 0) return { tone: 'warn', text: ci, detail: review }
+    if (pr.review === 'CHANGES_REQUESTED') return { tone: 'warn', text: review, detail: ci }
+    if (pr.pending > 0) return { tone: 'muted', text: ci, detail: review }
+    return { tone: pr.review === 'APPROVED' ? 'ok' : 'muted', text: review, detail: ci }
   }
 
   let rerunning = $state<Record<string, boolean>>({})
@@ -401,10 +406,33 @@
     }
   }
 
-  function reviewIcon(review: string) {
-    if (review === 'APPROVED') return { icon: 'check' as const, color: 'var(--ok)' }
-    if (review === 'CHANGES_REQUESTED') return { icon: 'alert' as const, color: 'var(--warn)' }
-    return { icon: 'clock' as const, color: 'var(--muted)' }
+  const keys = (action: string) => keycaps(shortcutFor(action)).join('')
+  const legsBehind = $derived((view?.legs ?? []).filter((l) => l.behind).length)
+  const busy = $derived(syncing || refreshing || planningDiscard || checking === '*' || trainRunning)
+  const attention = $derived((view ? [landed, offBranch.length > 0, pinLegs.length > 0, !!view.graphError] : []).filter(Boolean).length)
+
+  let copied = $state(false)
+  let copiedTimer: ReturnType<typeof setTimeout>
+  async function copySlack() {
+    try {
+      await ClipboardSetText(slackText)
+      copied = true
+      clearTimeout(copiedTimer)
+      copiedTimer = setTimeout(() => (copied = false), 2000)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  onDestroy(() => clearTimeout(copiedTimer))
+
+  let tab = $state<'checks' | 'activity'>('checks')
+  const tabs: Record<string, HTMLButtonElement> = $state({})
+  async function tabKey(e: KeyboardEvent) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
+    e.preventDefault()
+    tab = e.key === 'Home' ? 'checks' : e.key === 'End' ? 'activity' : tab === 'checks' ? 'activity' : 'checks'
+    await flush()
+    tabs[tab]?.focus()
   }
 </script>
 
@@ -460,191 +488,198 @@
         {/if}
       </div>
       <div class="actions" style="--wails-draggable: no-drag">
-        <button class="icon-btn" aria-label="Delete this change" title="Delete change" disabled={planningDiscard} onclick={planDiscard}>
-          <Icon name="trash" spin={planningDiscard} />
-        </button>
-        {#if onTop && view.legs.length}
-          <button class="icon-btn" aria-label="Stack a part on this change" title="Stack a part: the next PRs for this ticket, on top of {view.branch}" onclick={() => (stackOpen = true)}>
-            <Icon name="stack" />
-          </button>
-        {/if}
-        <button class="icon-btn" aria-label="Share with a tester" title="Share with a tester ({keycaps(shortcutFor('shareTester')).join('')})" onclick={() => (shareOpen = true)}>
-          <Icon name="link" />
-        </button>
-        <button class="icon-btn" aria-label="Refresh from GitHub" title="Refresh (⌘R)" disabled={refreshing} onclick={refresh}>
-          <Icon name={refreshing ? 'running' : 'refresh'} spin={refreshing} />
-        </button>
-        {#if undoLegs.length && !syncing}
-          <button class="link small undo" disabled={undoing} onclick={undoSync}
-            title="Put {undoLegs.join(', ')} back on the commits they had before the last sync">{undoing ? 'Undoing…' : 'Undo sync'}</button>
-        {/if}
-        <button class="btn" onclick={() => (syncOpen = true)} disabled={syncing} title="Preview, then rebase each clean leg onto its base">
-          <Icon name="sync" spin={syncing} />Sync all
-        </button>
-        <button class="btn" onclick={() => runChecks()} disabled={checking !== null} title="Runs checks in legs changed since their checks last passed">
-          <Icon name="play" spin={checking === '*'} />Run checks
-        </button>
-        <span class="tip" title={trainState.full}>
-          <button class="btn" onclick={() => (app.trainOpen = true)} disabled={!view.legs.some((l) => l.pr)}>
-            <Icon name="branch" spin={trainRunning} />{trainRunning ? 'Train running' : 'Merge train'}
-          </button>
-        </span>
+        <Menu label="More actions" buttonLabel="More actions">
+          {#snippet trigger()}{#if busy}<Icon name="running" size={14} spin />{/if}More<span class="caret"><Icon name="chevron-down" size={14} /></span>{/snippet}
+          {#snippet children(close)}
+            <div role="group" aria-label="Branches">
+              <div class="menu-heading eyebrow" aria-hidden="true">Branches</div>
+              <button role="menuitem" disabled={syncing} onclick={() => { close(); syncOpen = true }} title="Preview, then rebase each clean leg onto its base">
+                <span class="label">{syncing ? 'Syncing…' : 'Sync all…'}</span>
+                {#if legsBehind}<span class="hint">{legsBehind} {legsBehind === 1 ? 'leg' : 'legs'} behind</span>{/if}
+                <span class="keys">{keys('syncAll')}</span>
+              </button>
+              {#if undoLegs.length && !syncing}
+                <button role="menuitem" disabled={undoing} onclick={() => { close(); undoSync() }}
+                  title="Put {undoLegs.join(', ')} back on the commits they had before the last sync"><span class="label">{undoing ? 'Undoing…' : 'Undo sync'}</span></button>
+              {/if}
+              <button role="menuitem" disabled={checking !== null} onclick={() => { close(); runChecks() }} title="Runs checks in legs changed since their checks last passed">
+                <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
+                {#if failingChecks.length}<span class="hint warn">{failingChecks.length} failing</span>{/if}
+                <span class="keys">{keys('runChecks')}</span>
+              </button>
+              <button role="menuitem" disabled={!view.legs.some((l) => l.pr)} onclick={() => { close(); app.trainOpen = true }} title={trainState.full}>
+                <span class="label">{trainRunning ? 'Train running…' : 'Merge train…'}</span>
+                <span class="keys">{keys('mergeTrain')}</span>
+              </button>
+            </div>
+            <div role="separator"></div>
+            <div role="group" aria-label="Share">
+              <div class="menu-heading eyebrow" aria-hidden="true">Share</div>
+              <button role="menuitem" onclick={() => { close(); shareOpen = true }}>
+                <span class="label">Share with a tester…</span>
+                <span class="keys">{keys('shareTester')}</span>
+              </button>
+              {#if slackText}
+                <button role="menuitem" onclick={copySlack} title={slackText}>
+                  <span class="label">Copy for Slack</span>
+                  {#if copied}<span class="hint ok">Copied</span>{/if}
+                </button>
+              {/if}
+              {#if onTop && view.legs.length}
+                <button role="menuitem" onclick={() => { close(); stackOpen = true }} title="Stack a part: the next PRs for this ticket, on top of {view.branch}">
+                  <span class="label">Stack a part on this…</span>
+                </button>
+              {/if}
+            </div>
+            <div role="separator"></div>
+            <button role="menuitem" disabled={refreshing} onclick={() => { close(); refresh() }}>
+              <span class="label">{refreshing ? 'Refreshing…' : 'Refresh from GitHub'}</span>
+              <span class="keys">{keys('refresh')}</span>
+            </button>
+            <button role="menuitem" class="danger-item" disabled={planningDiscard} onclick={() => { close(); planDiscard() }}>
+              <span class="label">Delete change…</span>
+            </button>
+          {/snippet}
+        </Menu>
         {#if unpublished}
-          <button class="btn primary" onclick={() => (app.composer = true)}>
+          <button class="btn primary" onclick={() => (app.composer = true)} title="Open or publish PRs ({keys('publishPRs')})">
             <Icon name="send" />{view.legs.some((l) => !l.pr) ? 'Open PRs' : 'Publish PRs'}
           </button>
         {:else}
-          <button class="btn" onclick={() => (app.composer = true)} title="Push branches and update PR descriptions">
+          <button class="btn" onclick={() => (app.composer = true)} title="Push branches and update PR descriptions ({keys('publishPRs')})">
             <Icon name="send" />Update PRs
           </button>
         {/if}
-        {#if slackText}<CopySlack text={slackText} />{/if}
       </div>
     </header>
 
-    {#if stack.length}
-      <nav class="stack-strip" aria-label="Stack">
-        <span class="eyebrow">Stack</span>
-        <ol class="parts">
-          {#each stack as p, i (p.id)}
-            <li>
-              <button class="part" class:current={p.id === id} aria-current={p.id === id ? 'page' : undefined}
-                onclick={() => p.id !== id && navigate({ name: 'change', id: p.id })} title="{p.branch}{p.title ? ` · ${p.title}` : ''}">
-                <span class="num mono">{i + 1}</span><span class="name">{p.title || p.branch}</span>
-              </button>
-            </li>
-          {/each}
-        </ol>
-        {#if onTop}
-          <button class="btn small next-part" onclick={() => (stackOpen = true)}><Icon name="plus" size={13} />Next part</button>
-        {/if}
-      </nav>
-    {/if}
-
-    {#if view.ticket || ticketDraft !== null}
-      <div class="ticket-strip">
-        <span class="eyebrow">Ticket</span>
-        {#if ticketDraft !== null}
-          <input class="input mono ticket-input" bind:value={ticketDraft} use:selectAll onkeydown={ticketKeydown}
-            placeholder="Jira key or link; leave empty to unlink" aria-label="Jira ticket" />
-          <button class="btn small" onclick={() => (ticketDraft = null)}>Cancel</button>
-          <button class="btn small primary" onclick={saveTicket}>Save</button>
-        {:else}
-          <button class="link mono" onclick={() => api.openURL(view.ticket)}>{view.ticket.replace('https://', '')}</button>
-          <span class="muted grow-text">{jira?.error ? jira.error : jira?.summary || 'Shown in every PR’s description.'}</span>
-          {#if jira && !jira.error}
-            <button class="btn small" aria-expanded={ticketOpen} onclick={() => (ticketOpen = !ticketOpen)}>{ticketOpen ? 'Hide details' : 'Details'}</button>
-          {/if}
-          <button class="btn small" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
-        {/if}
-        {#if ticketOpen && jira && !jira.error && ticketDraft === null}
-          <div class="ticket-details">
-            <dl>
-              {#each jiraFacts as [label, value] (label)}<div><dt class="eyebrow">{label}</dt><dd>{value}</dd></div>{/each}
-            </dl>
-            {#if jira.description}
-              <div class="ticket-desc selectable"><Description text={jira.description} /></div>
+    <section class="context" aria-label="Context">
+      {#if view.ticket || ticketDraft !== null}
+        <div class="seg ticket-seg" class:editing={ticketDraft !== null}>
+          <span class="eyebrow">Ticket</span>
+          {#if ticketDraft !== null}
+            <input class="input mono ticket-input" bind:value={ticketDraft} use:selectAll onkeydown={ticketKeydown}
+              placeholder="Jira key or link; leave empty to unlink" aria-label="Jira ticket" />
+            <button class="btn small" onclick={() => (ticketDraft = null)}>Cancel</button>
+            <button class="btn small primary" onclick={saveTicket}>Save</button>
+          {:else}
+            <button class="link ticket-title" onclick={() => api.openURL(view.ticket)}
+              title="{view.ticket} · shown in every PR’s description">{jira?.summary || view.ticket.replace('https://', '')}</button>
+            {#if jira?.error}<span class="muted small clip" title={jira.error}>{jira.error}</span>{/if}
+            {#if jira && !jira.error}
+              <button class="link small" aria-expanded={ticketOpen} aria-controls="cv-ticket-details" onclick={() => (ticketOpen = !ticketOpen)}>{ticketOpen ? 'Hide details' : 'Details'}</button>
             {:else}
-              <p class="muted small">No description.</p>
+              <button class="link small" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+      {#if stack.length}
+        <div class="seg">
+          <span class="eyebrow">Stack</span>
+          <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
+        </div>
+      {/if}
+      <div class="seg order-seg mono" title={view.edges.length === 0 ? 'No dependencies found: legs can merge in any order'
+        : `${view.edges.filter((e) => e.via).length} inferred from manifests${view.edges.some((e) => !e.via) ? `, ${view.edges.filter((e) => !e.via).length} declared` : ''}`}>
+        <span class="eyebrow" title="Repos merge left to right: each one waits for those it depends on. Repos grouped together can merge in any order.">Merge order</span>
+        {#each levels as legs, i}
+          {#if i > 0}<span class="muted" aria-label="then">→</span>{/if}
+          <span>{#each legs as l, j (l.repo)}{#if j}, {/if}<span class={tone(l)} title={chipTitle(l)}>{l.name}</span>{/each}</span>
+        {:else}
+          <span class="muted">no repos yet</span>
+        {/each}
+      </div>
+      <div class="context-tools">
+        {#if goEdges > 0}
+          <button class="link small" onclick={pin} disabled={pinning} title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : 'Re-pin'}</button>
+        {/if}
+        <button class="link small" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">Edit order</button>
+      </div>
+      {#if ticketOpen && jira && !jira.error && ticketDraft === null}
+        <div class="ticket-details" id="cv-ticket-details">
+          <dl>
+            {#each jiraFacts as [label, value] (label)}<div><dt class="eyebrow">{label}</dt><dd>{value}</dd></div>{/each}
+          </dl>
+          {#if jira.description}
+            <div class="ticket-desc selectable"><Description text={jira.description} /></div>
+          {:else}
+            <p class="muted small">No description.</p>
+          {/if}
+          <div><button class="btn small" onclick={() => (ticketDraft = view.ticket)}>Change link</button></div>
+        </div>
+      {/if}
+    </section>
+
+    {#if attention > 0}
+      <section class="tray" aria-label="Needs attention">
+        <div class="tray-head"><span class="tray-dot" aria-hidden="true"></span>{attention} {attention === 1 ? 'thing needs' : 'things need'} you</div>
+        {#if landed}
+          <div class="item">
+            <Icon name="check" color="var(--ok)" />
+            <span class="grow-text">
+              {#if cleanItem?.ready}
+                Every PR has landed. Clean up deletes this change's branches{cleanItem.switches.length ? ', switches repos back to their base' : ''} and removes it from My changes.
+              {:else if cleanItem}
+                Every PR has landed, but it can't be cleaned up yet: <span class="warn">{cleanItem.reason}</span>
+              {:else}
+                Every PR has landed. Checking what cleaning up would remove…
+              {/if}
+            </span>
+            {#if cleanItem?.ready}
+              <button class="btn small" onclick={() => (cleaning = cleanItem ?? null)}><Icon name="close" size={14} />Clean up</button>
+            {:else}
+              <button class="btn small" disabled={app.cleanLoading} onclick={loadCleanPlan}><Icon name="refresh" size={14} spin={app.cleanLoading} />Recheck</button>
             {/if}
           </div>
         {/if}
-      </div>
-    {/if}
-
-    {#if landed}
-      <div class="landed-banner">
-        <Icon name="check" color="var(--ok)" />
-        <span class="grow-text">
-          {#if cleanItem?.ready}
-            Every PR has landed. Clean up deletes this change's branches{cleanItem.switches.length ? ', switches repos back to their base' : ''} and removes it from My changes.
-          {:else if cleanItem}
-            Every PR has landed, but it can't be cleaned up yet: <span class="warn">{cleanItem.reason}</span>
-          {:else}
-            Every PR has landed. Checking what cleaning up would remove…
-          {/if}
-        </span>
-        {#if cleanItem?.ready}
-          <button class="btn small" onclick={() => (cleaning = cleanItem ?? null)}><Icon name="close" size={14} />Clean up</button>
-        {:else}
-          <button class="btn small" disabled={app.cleanLoading} onclick={loadCleanPlan}><Icon name="refresh" size={14} spin={app.cleanLoading} />Recheck</button>
+        {#if offBranch.length > 0}
+          <div class="item">
+            <Icon name="branch" color="var(--warn)" />
+            <span class="grow-text">
+              {offBranch.length} of {view.legs.length} repos aren't on <span class="mono">{view.branch}</span>, so local services there run other code:
+              <span class="mono">{offBranch.map((l) => `${l.name} (${l.current || 'detached'})`).join(', ')}</span>
+            </span>
+            <button class="btn small" disabled={switching} onclick={() => switchTo(false)}>
+              <Icon name="sync" size={14} spin={switching} />Switch to {view.branch}
+            </button>
+          </div>
         {/if}
-      </div>
-    {/if}
-
-    {#if offBranch.length > 0}
-      <div class="switch-banner">
-        <Icon name="branch" />
-        <span class="grow-text">
-          {offBranch.length} of {view.legs.length} repos aren't on <span class="mono">{view.branch}</span>, so local services there run other code:
-          <span class="mono">{offBranch.map((l) => `${l.name} (${l.current || 'detached'})`).join(', ')}</span>
-        </span>
-        <button class="btn small" disabled={switching} onclick={() => switchTo(false)}>
-          <Icon name="sync" size={14} spin={switching} />Switch to {view.branch}
-        </button>
-      </div>
-    {/if}
-
-    {#if pinLegs.length > 0}
-      <div class="pin-banner">
-        <Icon name="sync" />
-        <div class="grow-text pin-text">
-          {#each pinsByUpstream as u (u.upstream)}
-            <div><span class="mono">{u.upstream}</span> merged: pin it at <span class="mono">{u.rev.slice(0, 7)}</span> in <span class="mono">{u.legs.join(', ')}</span></div>
-          {/each}
-          {#each pinProblems as text, i (i)}
-            <div class="small warn selectable">{text}</div>
-          {/each}
-        </div>
-        <button class="btn small primary" disabled={committingPins} onclick={commitPins}>
-          <Icon name="send" size={14} spin={committingPins} />Commit & push
-        </button>
-      </div>
-    {/if}
-
-    {#if view.graphError}
-      <div class="banner warn">{view.graphError}</div>
-    {/if}
-
-    <section class="order" aria-label="Merge order">
-      <div class="eyebrow order-label" title="Repos merge left to right: each one waits for those it depends on. Repos stacked together can merge in any order.">Merge order</div>
-      {#each levels as legs, i}
-        {#if i > 0}<div class="arrow muted">→</div>{/if}
-        <div class="level">
-          {#each legs as l (l.repo)}
-            <div class="chip mono {tone(l)}" title={chipTitle(l)}>{l.name}</div>
-          {/each}
-        </div>
-      {/each}
-      <button class="btn small repin" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">
-        <Icon name="branch" size={14} />Edit order
-      </button>
-      {#if goEdges > 0}
-        <button class="btn small" onclick={pin} disabled={pinning} title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">
-          <Icon name="sync" size={14} spin={pinning} />Re-pin
-        </button>
-      {/if}
-      <div class="order-note muted">
-        {#if view.edges.length === 0}
-          No dependencies found: legs can merge in any order
-        {:else}
-          {view.edges.filter((e) => e.via).length} inferred from manifests{#if view.edges.some((e) => !e.via)}, {view.edges.filter((e) => !e.via).length} declared{/if}
+        {#if pinLegs.length > 0}
+          <div class="item">
+            <Icon name="sync" color="var(--warn)" />
+            <div class="grow-text">
+              {#each pinsByUpstream as u (u.upstream)}
+                <div><span class="mono">{u.upstream}</span> merged: pin it at <span class="mono">{u.rev.slice(0, 7)}</span> in <span class="mono">{u.legs.join(', ')}</span></div>
+              {/each}
+              {#each pinProblems as text, i (i)}
+                <div class="small warn selectable">{text}</div>
+              {/each}
+            </div>
+            <button class="btn small primary" disabled={committingPins} onclick={commitPins}>
+              <Icon name="send" size={14} spin={committingPins} />Commit & push
+            </button>
+          </div>
         {/if}
-      </div>
-    </section>
+        {#if view.graphError}
+          <div class="item">
+            <Icon name="alert" color="var(--warn)" />
+            <span class="grow-text selectable">{view.graphError}</span>
+          </div>
+        {/if}
+      </section>
+    {/if}
 
     <section class="legs" aria-label="Legs">
       <div class="row head eyebrow">
         <div title="Each repo in the change is a leg">Leg</div>
         <div title="The change's branch into the repo's base, and what's local: ↑ commits to push, ↓ commits to sync, uncommitted files">Branch · local</div>
         <div title="The repo's pull request on GitHub">PR</div>
-        <div title="CI on the PR, from GitHub">Checks</div>
-        <div title="The PR's review decision on GitHub">Review</div>
+        <div title="CI and the review decision on the PR, from GitHub: the more pressing one first">Status</div>
         <div class="head-tools"><button class="btn small add" onclick={() => (addOpen = true)}><Icon name="plus" size={14} />Add repos</button></div>
       </div>
       {#each view.legs as l (l.repo)}
         {@const local = localText(l)}
-        {@const ci = prState(l)}
         {@const editor = editorLabel(l.lang)}
         <div class="row" class:warnrow={tone(l) === 'warn'}>
           <div class="stack">
@@ -666,29 +701,31 @@
             {/if}
           </div>
           <div class="cell">
-            {#if ci && l.pr?.failedChecks?.length && l.pr.state === 'OPEN'}
-              <Icon name="x" color="var(--warn)" />
-              <span class="failed">
-                {#each l.pr.failedChecks as fc, i (i)}
-                  {#if i}<span class="warn">{', '}</span>{/if}{#if fc.url.startsWith('https://')}<a href={fc.url} class="warn" title="Open the failing job"
-                    onclick={(e) => { e.preventDefault(); api.openURL(fc.url) }}>{fc.name}</a>{:else}<span class="warn">{fc.name}</span>{/if}
-                {/each}
-              </span>
-              {#if l.pr.failedChecks.some((f) => f.rerunnable)}
+            {#if l.pr}
+              {@const s = status(l.pr)}
+              <span class="dot {s.tone}" aria-hidden="true"></span>
+              <div class="stack">
+                {#if l.pr.state === 'OPEN' && l.pr.failedChecks?.length}
+                  <span class="failed">
+                    {#each l.pr.failedChecks as fc, i (i)}
+                      {#if i}<span class="warn">{', '}</span>{/if}{#if fc.url.startsWith('https://')}<a href={fc.url} class="warn" title="Open the failing job"
+                        onclick={(e) => { e.preventDefault(); api.openURL(fc.url) }}>{fc.name}</a>{:else}<span class="warn">{fc.name}</span>{/if}
+                    {/each}
+                  </span>
+                {:else}
+                  <span class:warn={s.tone === 'warn'}>{s.text}</span>
+                {/if}
+                {#if s.detail}<span class="small muted">{s.detail}</span>{/if}
+              </div>
+              {#if l.pr.state === 'OPEN' && l.pr.failedChecks?.some((f) => f.rerunnable)}
                 <button class="icon-btn rerun" aria-label="Rerun failed jobs on {l.name}" title="Rerun failed jobs"
                   disabled={rerunning[l.name]} onclick={() => rerun(l.name)}><Icon name="refresh" size={14} spin={rerunning[l.name]} /></button>
               {/if}
-            {:else if ci}<Icon name={ci.icon} color={ci.color} /><span class:warn={ci.icon === 'x'}>{ci.text}</span>{:else}<span class="muted">—</span>{/if}
-          </div>
-          <div class="cell">
-            {#if l.pr && l.pr.state === 'OPEN'}
-              {@const r = reviewIcon(l.pr.review)}
-              <Icon name={r.icon} color={r.color} /><span class:warn={l.pr.review === 'CHANGES_REQUESTED'}>{reviewLabel(l.pr.review)}</span>
             {:else}
               <span class="muted">—</span>
             {/if}
           </div>
-          <div class="tools">
+          <div class="tools" class:shown={checking === l.name || confirmRemove === l.name}>
             <button class="icon-btn" aria-label="Run checks on {l.name}" title="Run checks" disabled={checking !== null} onclick={() => runChecks(l.name)}>
               <Icon name="play" spin={checking === l.name} />
             </button>
@@ -710,51 +747,57 @@
       {/each}
     </section>
 
-    <div class="panels">
-      <section class="panel output" aria-label="Local checks">
-        <div class="panel-head">
-          <div class="panel-title">Local checks</div>
-          {#if failingChecks.length}<span class="small warn">{failingChecks.length} failing</span>{/if}
-          {#if checks.some((c) => c.name === 'unchanged') && checking === null}
-            <button class="link small" onclick={() => runChecks('', true)} title="Run every leg's checks, unchanged ones too">Run all</button>
+    <section class="panel">
+      <div class="tabs">
+        <div role="tablist" aria-label="Local checks and activity">
+          <button role="tab" id="cv-tab-checks" aria-controls="cv-panel-checks" aria-selected={tab === 'checks'} tabindex={tab === 'checks' ? 0 : -1}
+            bind:this={tabs.checks} onclick={() => (tab = 'checks')} onkeydown={tabKey}>Local checks{#if failingChecks.length}<span class="warn"> · {failingChecks.length} failing</span>{/if}</button>
+          <button role="tab" id="cv-tab-activity" aria-controls="cv-panel-activity" aria-selected={tab === 'activity'} tabindex={tab === 'activity' ? 0 : -1}
+            bind:this={tabs.activity} onclick={() => (tab = 'activity')} onkeydown={tabKey}>Activity</button>
+        </div>
+        {#if checks.some((c) => c.name === 'unchanged') && checking === null}
+          <button class="link small" onclick={() => runChecks('', true)} title="Run every leg's checks, unchanged ones too">Run all</button>
+        {/if}
+      </div>
+      {#if tab === 'checks'}
+        <div class="tabpanel" role="tabpanel" id="cv-panel-checks" aria-labelledby="cv-tab-checks" tabindex="0">
+          {#if checks.length === 0}
+            <p class="muted small">Run checks to see go, php, js and buf results for every leg here.</p>
+          {:else}
+            <div class="check-list">
+              {#each checkLegs as leg (leg)}
+                <div class="check-leg mono">{leg}</div>
+                {#each checks.filter((c) => c.leg === leg) as c (c.name)}
+                  <div class="check">
+                    {#if c.state === 'running'}<Icon name="running" spin />
+                    {:else if c.state === 'pass'}<Icon name="check" color="var(--ok)" />
+                    {:else if c.state === 'fail'}<Icon name="x" color="var(--warn)" />
+                    {:else}<Icon name="clock" color="var(--muted)" />{/if}
+                    <span class="mono grow">{c.name}</span>
+                    <span class="small muted">{c.state === 'skip' ? c.output : c.state === 'running' ? 'running' : `${(c.ms / 1000).toFixed(1)}s`}</span>
+                  </div>
+                  {#if c.state === 'fail' && c.output}<pre class="log selectable">{c.output}</pre>{/if}
+                {/each}
+              {/each}
+            </div>
           {/if}
         </div>
-        {#if checks.length === 0}
-          <p class="muted small">Run checks to see go, php, js and buf results for every leg here.</p>
-        {:else}
-          <div class="check-list">
-            {#each checkLegs as leg (leg)}
-              <div class="check-leg mono">{leg}</div>
-              {#each checks.filter((c) => c.leg === leg) as c (c.name)}
-                <div class="check">
-                  {#if c.state === 'running'}<Icon name="running" spin />
-                  {:else if c.state === 'pass'}<Icon name="check" color="var(--ok)" />
-                  {:else if c.state === 'fail'}<Icon name="x" color="var(--warn)" />
-                  {:else}<Icon name="clock" color="var(--muted)" />{/if}
-                  <span class="mono grow">{c.name}</span>
-                  <span class="small muted">{c.state === 'skip' ? c.output : c.state === 'running' ? 'running' : `${(c.ms / 1000).toFixed(1)}s`}</span>
-                </div>
-                {#if c.state === 'fail' && c.output}<pre class="log selectable">{c.output}</pre>{/if}
-              {/each}
+      {:else}
+        <div class="tabpanel" role="tabpanel" id="cv-panel-activity" aria-labelledby="cv-tab-activity" tabindex="0">
+          {#each activityDays as day (day.label)}
+            <div class="day eyebrow">{day.label}</div>
+            {#each day.items as a (a.at + a.text)}
+              <div class="act">
+                <span class="muted mono" title={new Date(a.at).toLocaleString()}>{day.label === 'Today' ? ago(a.at, now) : new Date(a.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                <span class={a.tone}>{a.text}</span>
+              </div>
             {/each}
-          </div>
-        {/if}
-      </section>
-      <section class="panel activity" aria-label="Activity">
-        <div class="panel-head"><div class="panel-title">Activity</div></div>
-        {#each activityDays as day (day.label)}
-          <div class="day eyebrow">{day.label}</div>
-          {#each day.items as a (a.at + a.text)}
-            <div class="act">
-              <span class="muted mono" title={new Date(a.at).toLocaleString()}>{day.label === 'Today' ? ago(a.at, now) : new Date(a.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
-              <span class={a.tone}>{a.text}</span>
-            </div>
+          {:else}
+            <p class="muted small">Syncs, checks, PRs, CI and reviews for this change are kept here.</p>
           {/each}
-        {:else}
-          <p class="muted small">Syncs, checks, PRs, CI and reviews for this change are kept here.</p>
-        {/each}
-      </section>
-    </div>
+        </div>
+      {/if}
+    </section>
   </div>
 
   {#if syncOpen}
@@ -803,87 +846,55 @@
     color: inherit; background: var(--nav); outline: none; box-shadow: 0 0 0 4px var(--nav), 0 0 0 5px var(--accent-text);
   }
   .actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; margin-left: auto; }
-  .tip { display: inline-flex; }
-  .undo { margin-right: 4px; }
+  .caret { display: inline-flex; color: var(--muted); margin-right: -4px; }
   .day { margin: 10px 0 4px; }
   .day:first-of-type { margin-top: 0; }
-  .failed { min-width: 0; overflow-wrap: anywhere; }
+  .failed { overflow-wrap: anywhere; }
   .failed a { text-decoration: underline; text-decoration-color: var(--warn-border); text-underline-offset: 2px; }
   .rerun { width: 24px; height: 24px; flex-shrink: 0; }
   .ticket-id, .branch-btn { display: inline-flex; align-items: center; gap: 4px; }
-  .stack-strip {
-    display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px; border-radius: 12px;
+  .link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
+  .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }
+  .link:disabled { color: var(--muted); cursor: default; }
+  .grow-text { flex: 1; min-width: 0; line-height: 1.45; }
+  .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .context {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
-  .stack-strip .parts { flex: 1; min-width: 0; display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; }
-  .stack-strip li { flex: 0 1 auto; min-width: 0; display: flex; }
-  .stack-strip .part {
-    display: flex; align-items: center; gap: 8px; max-width: 260px; min-width: 0; padding: 4px 10px 4px 4px;
-    border: 1px solid transparent; border-radius: 999px; background: none; color: var(--text-2); cursor: pointer;
-    transition: transform 160ms var(--ease-out);
-  }
-  .stack-strip .part:active:not(.current) { transform: scale(0.97); }
-  @media (hover: hover) and (pointer: fine) {
-    .stack-strip .part:not(.current):hover { background: var(--hover); color: var(--text); }
-  }
-  .stack-strip .part.current { background: var(--accent-bg); border-color: var(--accent); color: var(--text); cursor: default; }
-  .stack-strip .num {
-    flex-shrink: 0; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%;
-    font-size: 11px; background: var(--raised); border: 1px solid var(--line-2);
-  }
-  .stack-strip .current .num { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .stack-strip .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .stack-strip .next-part { flex-shrink: 0; min-height: 26px; }
-  .ticket-strip {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 10px 12px 10px 16px; border-radius: 12px;
-    background: var(--panel); border: 1px solid var(--line); font-size: 13px;
-  }
-  .ticket-strip > .grow-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Lets a wide description table scroll instead of stretching the strip. */
+  .seg { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .seg + .seg { padding-left: 20px; border-left: 1px solid var(--line-2); }
+  .seg > .eyebrow { margin-right: 2px; flex-shrink: 0; }
+  .ticket-seg { flex: 0 1 auto; }
+  .ticket-seg.editing { flex: 1 1 420px; }
+  .ticket-title { min-width: 0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .ticket-input { flex: 1; min-height: 30px; }
+  .order-seg { flex-wrap: wrap; font-size: 12px; }
+  .context-tools { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+  /* Lets a wide description table scroll instead of stretching the row. */
   .ticket-details { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
   .ticket-details dt { margin-bottom: 3px; }
   .ticket-details dd { margin: 0; color: var(--text); }
   .ticket-desc { line-height: 1.55; color: var(--text-2); max-height: 320px; overflow: auto; }
-  .ticket-input { flex: 1; min-height: 30px; }
-  .switch-banner {
-    display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px;
-    background: var(--warn-row); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 13px;
-  }
-  .grow-text { flex: 1; line-height: 1.45; }
-  .landed-banner {
-    display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px;
-    background: var(--ok-bg); border: 1px solid var(--ok-border); font-size: 13px;
-  }
-  .pin-banner {
-    display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 10px;
-    background: var(--ok-bg); border: 1px solid var(--ok-border); font-size: 13px;
-  }
-  .pin-text { min-width: 0; }
-  .banner { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-border); font-size: 13px; }
+  .ticket-details p { margin: 0; }
 
-  .order {
-    display: flex; align-items: center; gap: 12px; padding: 14px 18px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 12px; flex-wrap: wrap;
-  }
-  .order-label { width: 92px; }
-  .level { display: flex; flex-direction: column; gap: 6px; }
-  .chip { padding: 6px 11px; border: 1px solid var(--line-2); border-radius: 8px; font-size: 13px; }
-  .chip.ok { border-color: var(--ok-border); background: var(--ok-bg); }
-  .chip.warn { border-color: var(--warn-border); background: var(--warn-bg); }
-  .order-note { margin-left: auto; font-size: 12px; text-align: right; }
-  .repin { margin-left: 8px; }
+  .tray { border: 1px solid var(--warn-border); background: var(--warn-row); border-radius: 12px; overflow: hidden; font-size: 13px; }
+  .tray-head { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-weight: 500; border-bottom: 1px solid var(--warn-border); }
+  .tray-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+  .item { display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 16px; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .item > :global(svg) { flex-shrink: 0; }
+
   .head-tools { display: flex; justify-content: flex-end; }
-  .link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
-  .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }
-  .link:disabled { color: var(--muted); cursor: default; }
   .head-tools .add { text-transform: none; letter-spacing: normal; font-family: var(--sans); }
   .danger-text { color: var(--warn-text); border-color: var(--warn-border); }
 
   .legs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 2.4fr) minmax(0, 0.7fr) minmax(0, 1.2fr) minmax(0, 1.1fr) 136px;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 2.4fr) minmax(0, 0.7fr) minmax(0, 2.2fr) 136px;
     gap: 14px; padding: 13px 16px; align-items: center; border-top: 1px solid var(--line);
   }
   .row.head { border-top: 0; background: var(--panel); padding: 10px 16px; }
@@ -892,21 +903,27 @@
   .stack > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .strong { font-size: 13.5px; }
   .small { font-size: 12px; }
-  .cell { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .cell span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tools { display: flex; justify-content: flex-end; gap: 2px; }
+  .cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .tools { display: flex; justify-content: flex-end; gap: 2px; opacity: 0; transition: opacity 120ms ease-out; }
+  .row:hover .tools, .row:focus-within .tools, .tools.shown { opacity: 1; }
+  @media (hover: none) { .tools { opacity: 1; } }
   .tools :global(.icon-btn:disabled) { opacity: 0.4; }
 
-  /* The panels take the window's leftover height and scroll inside it. */
-  .panels { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: minmax(0, 1fr); gap: 16px; flex: 1 1 0; min-height: 320px; }
-  .panel { padding: 16px 18px; border-radius: 12px; border: 1px solid var(--line); display: flex; flex-direction: column; gap: 10px; overflow: auto; }
-  .panel > * { flex-shrink: 0; }
-  .output { background: var(--nav); }
-  .activity { background: var(--panel); }
-  .panel-head { display: flex; align-items: center; gap: 12px; }
-  .panel-head > :first-child { margin-right: auto; }
-  .panel-title { font-weight: 600; }
-  .panel p { margin: 0; }
+  /* The panel takes the window's leftover height and scrolls inside it. */
+  .panel { flex: 1 1 0; min-height: 320px; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+  .tabs { display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 10px; border-bottom: 1px solid var(--line); }
+  .tabs [role='tablist'] { display: flex; gap: 4px; margin-right: auto; }
+  [role='tab'] { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
+  [role='tab'][aria-selected='true'] { background: var(--hover); color: var(--text); }
+  @media (hover: hover) and (pointer: fine) {
+    [role='tab'][aria-selected='false']:hover { color: var(--text); }
+  }
+  .tabpanel { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .tabpanel > * { flex-shrink: 0; }
+  .tabpanel p { margin: 0; }
   .check-list { display: flex; flex-direction: column; gap: 6px; }
   .check-leg { font-size: 12px; color: var(--muted); margin-top: 6px; }
   .check-leg:first-child { margin-top: 0; }

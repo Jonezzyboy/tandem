@@ -1,7 +1,7 @@
 <script lang="ts">
   type Name =
     | 'check' | 'x' | 'clock' | 'running' | 'alert' | 'refresh' | 'sync' | 'play'
-    | 'folder' | 'code' | 'external' | 'plus' | 'inbox' | 'branch' | 'send' | 'close' | 'settings' | 'trash' | 'link' | 'search' | 'stack'
+    | 'folder' | 'code' | 'external' | 'plus' | 'inbox' | 'branch' | 'send' | 'close' | 'settings' | 'trash' | 'link' | 'search' | 'stack' | 'chevron-down'
 
   let { name, size = 16, color = 'currentColor', spin = false }: { name: Name; size?: number; color?: string; spin?: boolean } = $props()
 
@@ -37,6 +37,8 @@
     <path d="M8 3v10M3 8h10" />
   {:else if shown === 'inbox'}
     <path d="M2 9l1.8-5.2A1.2 1.2 0 0 1 4.9 3h6.2a1.2 1.2 0 0 1 1.1.8L14 9v3.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /><path d="M2 9h3.5l1 1.8h3l1-1.8H14" />
+  {:else if shown === 'chevron-down'}
+    <path d="M4.5 6.5L8 10l3.5-3.5" />
   {:else if shown === 'stack'}
     <path d="M8 2l6 3-6 3-6-3z" /><path d="M2 8l6 3 6-3" /><path d="M2 11l6 3 6-3" />
   {:else if shown === 'branch'}
