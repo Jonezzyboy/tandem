@@ -1118,7 +1118,7 @@ func (a *App) SetBranch(id, branch string) error {
 	if err := core.SetBranch(a.ctx, c, strings.TrimSpace(branch)); err != nil {
 		return err
 	}
-	if err := a.store.Save(c); err != nil {
+	if err := a.store.SaveBranch(c); err != nil {
 		return err
 	}
 	go a.refresh(id, true)

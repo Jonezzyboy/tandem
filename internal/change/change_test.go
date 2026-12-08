@@ -170,6 +170,27 @@ func TestSavePRsKeepsEditsMadeMeanwhile(t *testing.T) {
 	}
 }
 
+func TestSavePRsSkipsPRsOfARenamedBranch(t *testing.T) {
+	s := Store{Home: t.TempDir()}
+	if err := s.Save(&Change{ID: "X-1", Branch: "X-1", Legs: []Leg{{Repo: "acme/api"}}}); err != nil {
+		t.Fatal(err)
+	}
+	stale, _ := s.Load("X-1")
+	stale.Legs[0].PR = 7
+	renamed, _ := s.Load("X-1")
+	renamed.Branch = "X-1-retry"
+	renamed.Title = "edited"
+	if err := s.SaveBranch(renamed); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SavePRs(stale); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := s.Load("X-1"); got.Branch != "X-1-retry" || got.Legs[0].PR != 0 || got.Title != "" {
+		t.Errorf("after rename and SavePRs: %+v", got)
+	}
+}
+
 func TestWriteFileConcurrentWritersNeverMix(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "view.json")
 	big, small := strings.Repeat("a", 1<<20), "b"

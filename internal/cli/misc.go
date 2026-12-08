@@ -140,7 +140,7 @@ func runBranch(ctx context.Context, e *env, args []string) error {
 	if err := core.SetBranch(ctx, c, rest[0]); err != nil {
 		return err
 	}
-	if err := e.store.Save(c); err != nil {
+	if err := e.store.SaveBranch(c); err != nil {
 		return err
 	}
 	fmt.Fprintf(e.out, "  %s %s is on branch %s\n", e.ui.Green("✓"), c.ID, c.Branch)

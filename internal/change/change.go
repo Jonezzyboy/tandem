@@ -201,6 +201,10 @@ func (s Store) SavePRs(found *Change) error {
 	if err != nil {
 		return err
 	}
+	// PRs found for a branch renamed meanwhile belong to the old branch.
+	if c.Branch != found.Branch {
+		return nil
+	}
 	changed := false
 	for i := range c.Legs {
 		l := &c.Legs[i]
@@ -213,6 +217,19 @@ func (s Store) SavePRs(found *Change) error {
 		return nil
 	}
 	return s.Save(c)
+}
+
+// SaveBranch writes c's branch and PRs, as SetBranch left them, over the
+// change as saved now, keeping edits made while SetBranch ran.
+func (s Store) SaveBranch(c *Change) error {
+	return s.Update(c.ID, func(n *Change) {
+		n.Branch = c.Branch
+		for i := range n.Legs {
+			if l, err := c.Leg(n.Legs[i].Repo); err == nil {
+				n.Legs[i].PR, n.Legs[i].PRURL = l.PR, l.PRURL
+			}
+		}
+	})
 }
 
 // Update reloads id, applies fn and saves it, so a long operation writes only
