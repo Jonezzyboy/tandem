@@ -74,6 +74,33 @@ func TestSavePRsKeepsEditsMadeDuringRefresh(t *testing.T) {
 	}
 }
 
+func TestSaveMovesKeepsEditsMadeMeanwhile(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	c := &change.Change{ID: "DEV-2", Legs: []change.Leg{{Repo: "acme/api", Base: "dev-1"}, {Repo: "acme/web", Base: "dev-1"}}}
+	if err := a.store.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	moved, _ := a.store.Load("DEV-2")
+	moved.Legs[0].Base, moved.Legs[0].BaseRef = "main", "origin/main"
+	moved.Legs[1].Base = "stale"
+	moves := []core.MoveResult{{Leg: &moved.Legs[0], Moved: true}, {Leg: &moved.Legs[1]}}
+
+	c.Title = "Edited"
+	if err := a.store.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.saveMoves("DEV-2", moves); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := a.store.Load("DEV-2")
+	if got.Title != "Edited" || got.Legs[0].Base != "main" || got.Legs[0].BaseRef != "origin/main" || got.Legs[1].Base != "dev-1" {
+		t.Errorf("after saveMoves: %+v", got)
+	}
+	if err := a.saveMoves("gone", moves[1:]); err != nil {
+		t.Errorf("no moves on a removed change: %v", err)
+	}
+}
+
 func TestSameViewIgnoresCheckedAt(t *testing.T) {
 	a := core.ChangeView{ID: "X", CheckedAt: time.Now()}
 	b := a

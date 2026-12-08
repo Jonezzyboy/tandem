@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -11,6 +12,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/jonezzyboy/tandem/internal/core"
 	"github.com/jonezzyboy/tandem/internal/gh"
@@ -152,7 +155,8 @@ func isWordByte(b byte) bool {
 	return b >= 'A' && b <= 'Z' || b >= 'a' && b <= 'z' || b >= '0' && b <= '9'
 }
 
-// prsFor picks key's PRs out of all: those whose branch or title names it.
+// prsFor picks key's PRs out of all: those whose branch or title names it,
+// each repo's best match first.
 func prsFor(all []gh.OpenPR, key string) []TestPR {
 	out := []TestPR{}
 	for _, p := range all {
@@ -170,7 +174,18 @@ func prsFor(all []gh.OpenPR, key string) []TestPR {
 		}
 		out = append(out, t)
 	}
-	slices.SortFunc(out, func(x, y TestPR) int { return strings.Compare(x.Repo, y.Repo) })
+	rank := func(p TestPR) int {
+		switch {
+		case strings.EqualFold(p.Branch, key):
+			return 0
+		case mentions(p.Branch, key):
+			return 1
+		}
+		return 2
+	}
+	slices.SortStableFunc(out, func(x, y TestPR) int {
+		return cmp.Or(strings.Compare(x.Repo, y.Repo), cmp.Compare(rank(x), rank(y)))
+	})
 	return out
 }
 
@@ -320,10 +335,11 @@ type RepoChanges struct {
 // TesterPlan gathers what testing key would touch: its ticket, and every repo
 // with its branch, from open PRs and from clones that have it on origin.
 func (a *App) TesterPlan(key string) (TesterPlan, error) {
-	key = strings.ToUpper(strings.TrimSpace(key))
+	key = strings.TrimSpace(key)
 	if r, ok := jira.Parse(key); ok {
 		key = r.Key
 	}
+	key = strings.ToUpper(key)
 	share, shared := a.shares()[key]
 	if !jira.IsKey(key) && !shared {
 		return TesterPlan{}, fmt.Errorf("%q isn't a Jira ticket key or link", key)
@@ -392,8 +408,9 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 		return r
 	}
 	for _, pr := range prs {
-		r := add(pr.Repo)
-		r.PR, r.Branch = &pr, pr.Branch
+		if r := add(pr.Repo); r.PR == nil {
+			r.PR, r.Branch = &pr, pr.Branch
+		}
 	}
 	live := make([]bool, len(local))
 	for i, b := range local {
@@ -777,14 +794,15 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 		return "", err
 	}
 	s.Verdict = &testrun.Verdict{Name: t.Name, To: t.To, Outcome: outcomeOf(t), Note: strings.TrimSpace(note)}
+	var attached, problems []string
 	if err := a.testStore().Save(st); err != nil {
-		return "", err
+		problems = append(problems, "the verdict wasn't saved: "+err.Error())
 	}
 	a.mu.Lock()
 	a.queue = nil
+	a.queueGen++
 	a.mu.Unlock()
 	msg := s.Key + " moved to " + t.To
-	var attached, problems []string
 	for i, f := range req.Files {
 		if err := c.Attach(ctx, ref, f.Name, files[i]); err != nil {
 			problems = append(problems, f.Name+" wasn't attached: "+err.Error())
@@ -838,6 +856,7 @@ func (a *App) TesterFinish(key string) (TestFinish, error) {
 	}
 	a.mu.Lock()
 	a.queue = nil
+	a.queueGen++
 	a.mu.Unlock()
 	return out, nil
 }
@@ -862,7 +881,8 @@ func section(line string) string {
 		line = strings.TrimSpace(string(r[:sectionMax-1])) + "…"
 	}
 	if line != "" {
-		line = strings.ToUpper(line[:1]) + line[1:]
+		r, n := utf8.DecodeRuneInString(line)
+		line = string(unicode.ToUpper(r)) + line[n:]
 	}
 	return line
 }

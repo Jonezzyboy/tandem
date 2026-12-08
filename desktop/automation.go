@@ -303,19 +303,16 @@ type CleanResult struct {
 // Clean removes the changes named in ids, re-checking each one first so that
 // only a change still ready right now is touched.
 func (a *App) Clean(ids []string) ([]CleanResult, error) {
-	cands, err := core.CleanCandidates(a.ctx, a.store)
+	out := []CleanResult{}
+	// No ids would mean every change to CleanCandidates.
+	if len(ids) == 0 {
+		return out, nil
+	}
+	cands, err := core.CleanCandidates(a.ctx, a.store, ids...)
 	if err != nil {
 		return nil, err
 	}
-	want := map[string]bool{}
-	for _, id := range ids {
-		want[id] = true
-	}
-	out := []CleanResult{}
 	for _, cc := range cands {
-		if !want[cc.Change.ID] {
-			continue
-		}
 		out = append(out, a.clean(cc, "cleaned"))
 	}
 	a.emit("changes", a.Changes())

@@ -67,6 +67,23 @@ func TestPRsForMatchesBranchOrTitle(t *testing.T) {
 	}
 }
 
+func TestPRsForPrefersExactBranchPerRepo(t *testing.T) {
+	all := []gh.OpenPR{
+		{Repo: "a/x", Number: 1, Branch: "prices", Title: "DEV-12 Fix prices"},
+		{Repo: "a/x", Number: 2, Branch: "feature/DEV-12"},
+		{Repo: "a/x", Number: 3, Branch: "dev-12"},
+		{Repo: "a/y", Number: 4, Branch: "other", Title: "DEV-12 other"},
+		{Repo: "a/y", Number: 5, Branch: "DEV-12-fix"},
+	}
+	var nums []int
+	for _, p := range prsFor(all, "DEV-12") {
+		nums = append(nums, p.Number)
+	}
+	if !slices.Equal(nums, []int{3, 2, 1, 5, 4}) {
+		t.Errorf("order %v", nums)
+	}
+}
+
 func TestChecklist(t *testing.T) {
 	texts := func(cs []testrun.Check) (out []string) {
 		for _, c := range cs {
@@ -87,6 +104,9 @@ func TestChecklist(t *testing.T) {
 	}
 	if got := texts(checklist("1. First\n2. Second\n- [ ] Third\n")); !slices.Equal(got, []string{"|First", "|Second", "|Third"}) {
 		t.Errorf("no lead-in = %q", got)
+	}
+	if got := texts(checklist("For éclair page\n\n• Item\n")); !slices.Equal(got, []string{"Éclair page|Item"}) {
+		t.Errorf("multi-byte section = %q", got)
 	}
 	if got := checklist("Just prose."); got == nil || len(got) != 0 {
 		t.Errorf("prose = %#v", got)
