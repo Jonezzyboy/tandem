@@ -214,15 +214,23 @@ export function applyTheme() {
   document.documentElement.dataset.theme = resolvedTheme()
 }
 
+let saveSeq = 0
+
 export async function saveSettings(next: Partial<Settings>) {
   const merged = { ...prefs.settings, ...next }
   prefs.settings = merged
   applyTheme()
+  const seq = ++saveSeq
   try {
-    prefs.settings = (await App.SaveSettings(merged as never)) as unknown as Settings
+    const saved = (await App.SaveSettings(merged as never)) as unknown as Settings
+    if (seq !== saveSeq) return
+    prefs.settings = saved
     prefs.error = ''
   } catch (e) {
     prefs.error = errorText(e)
+    if (seq !== saveSeq) return
+    prefs.settings = (await App.Settings()) as unknown as Settings
+    applyTheme()
   }
 }
 
@@ -295,6 +303,7 @@ export async function addRoot(replace = false): Promise<boolean> {
   const path = await App.ChooseFolder('Choose the folder that holds your clones')
   if (!path) return false
   const base = prefs.settings.roots.length || replace ? prefs.settings.roots : await App.DefaultRoots()
+  if (base.includes(path)) return true
   await saveSettings({ roots: [...base, path] })
   return !prefs.error
 }

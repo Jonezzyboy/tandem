@@ -39,14 +39,17 @@
     }
   }
 
+  let planSeq = 0
   async function plan() {
+    const seq = ++planSeq
     planning = true
     try {
-      preview = await api.planPRs(view.id, request())
+      const p = await api.planPRs(view.id, request())
+      if (seq === planSeq) preview = p
     } catch (e) {
-      fail(e)
+      if (seq === planSeq) fail(e)
     } finally {
-      planning = false
+      if (seq === planSeq) planning = false
     }
   }
 

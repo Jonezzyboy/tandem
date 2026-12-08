@@ -132,8 +132,9 @@
 
   let jiraStatuses = $state<string[] | null>(null)
   let jiraStatusesError = $state('')
+  const jiraSite = $derived(prefs.settings.jira.site)
   $effect(() => {
-    if (!prefs.settings.jira.site) return
+    if (!jiraSite) return
     jiraStatusesError = ''
     api.jiraStatuses().then((s) => (jiraStatuses = s)).catch((e) => { jiraStatuses = []; jiraStatusesError = errorText(e) })
   })

@@ -1,7 +1,8 @@
 import { Marked, type Tokens } from 'marked'
 
 const escapeHTML = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-const safeHref = (href: string) => /^(https?:|mailto:)/i.test(href)
+// The app's OpenURL only opens https links.
+const safeHref = (href: string) => /^https:/i.test(href)
 
 // Mirrors GitHub's PR body rendering; raw HTML is shown as text because the preview runs inside the app's webview.
 const md = new Marked({

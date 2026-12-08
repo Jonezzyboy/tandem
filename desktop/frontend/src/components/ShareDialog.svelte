@@ -11,20 +11,31 @@
 
   let note = $state('')
   let links = $state<ShareLinks | null>(null)
+  // The note links was made with; copying waits while it lags the textarea.
+  let linksNote = $state('')
   let copied = $state('')
 
+  let linkSeq = 0
   $effect(() => {
     const n = note
-    const t = setTimeout(() => api.shareLink(view.id, n).then((l) => (links = l)).catch(fail), untrack(() => links) ? 300 : 0)
+    const t = setTimeout(() => {
+      const seq = ++linkSeq
+      api.shareLink(view.id, n).then((l) => {
+        if (seq !== linkSeq) return
+        links = l
+        linksNote = n
+      }).catch(fail)
+    }, untrack(() => links) ? 300 : 0)
     return () => clearTimeout(t)
   })
+  const stale = $derived(!links || linksNote !== note)
 
   const unopened = $derived(view.legs.filter((l) => !l.pr).map((l) => l.name))
   const bare = $derived(bareTitle(view.title, view.titlePrefix))
   const slack = $derived(links ? `Ready to test: ${view.titlePrefix}${bare ? ` · ${bare}` : ''}\n${links.web}` : '')
 
   async function copy(what: 'link' | 'slack') {
-    if (!links) return
+    if (!links || stale) return
     await ClipboardSetText(what === 'link' ? links.web : slack)
     copied = what
     setTimeout(() => (copied = ''), 1600)
@@ -62,8 +73,8 @@
   </div>
   <div class="link mono small selectable">{links?.web ?? 'Making the link…'}</div>
   <div class="foot">
-    <button class="btn" disabled={!links} onclick={() => copy('slack')}>{copied === 'slack' ? 'Copied' : 'Copy for Slack'}</button>
-    <button class="btn primary" disabled={!links} onclick={() => copy('link')}><Icon name="link" />{copied === 'link' ? 'Copied' : 'Copy link'}</button>
+    <button class="btn" disabled={stale} onclick={() => copy('slack')}>{copied === 'slack' ? 'Copied' : 'Copy for Slack'}</button>
+    <button class="btn primary" disabled={stale} onclick={() => copy('link')}><Icon name="link" />{copied === 'link' ? 'Copied' : 'Copy link'}</button>
   </div>
 </div>
 

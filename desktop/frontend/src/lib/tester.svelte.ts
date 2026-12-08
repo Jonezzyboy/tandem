@@ -46,16 +46,19 @@ export const buildKey = (t: { repo: string; dir: string }) => `${t.repo}\u0000${
 // session is the change keyed key under test, if it is.
 export const session = (key: string) => tester.state.sessions.find((s) => s.key === key) ?? null
 
-export async function loadBuilds(key: string) {
-  if (!session(key)) {
-    tester.buildTargets = []
-    return
+// loadBuilds returns key's build targets, and shows them if key is still open.
+export async function loadBuilds(key: string): Promise<BuildTarget[]> {
+  let targets: BuildTarget[] = []
+  if (session(key)) {
+    try {
+      targets = await api.testerBuilds(key)
+    } catch (e) {
+      fail(e)
+      return []
+    }
   }
-  try {
-    tester.buildTargets = await api.testerBuilds(key)
-  } catch (e) {
-    fail(e)
-  }
+  if (tester.statusKey === key) tester.buildTargets = targets
+  return targets
 }
 
 export async function runBuild(key: string, t: BuildTarget) {
@@ -71,8 +74,8 @@ export async function runBuild(key: string, t: BuildTarget) {
 // packages under test match the code.
 async function buildMoved(key: string, repos: string[]) {
   if (!repos.length) return
-  await loadBuilds(key)
-  await buildEach(key, tester.buildTargets.filter((t) => repos.includes(t.repo)))
+  const targets = await loadBuilds(key)
+  await buildEach(key, targets.filter((t) => repos.includes(t.repo)))
 }
 
 // buildEach starts the builds of targets that aren't running, in the backend's
@@ -142,7 +145,7 @@ export async function loadStatus(key: string) {
   } catch (e) {
     fail(e)
   } finally {
-    tester.statusLoading = false
+    if (tester.statusKey === key) tester.statusLoading = false
   }
 }
 
@@ -157,7 +160,7 @@ export async function startTest(key: string, title: string, url: string, repos: 
       tester.movedAt[s.repo] = Date.now()
     }
     await loadState()
-    loadStatus(key)
+    if (tester.statusKey === key) loadStatus(key)
     buildMoved(key, steps.filter((s) => s.ok).map((s) => s.repo))
     return steps
   } catch (e) {
@@ -178,7 +181,7 @@ export async function pullLatest(key: string) {
     const stuck = steps.filter((s) => !s.ok)
     if (stuck.length) fail(stuck.map((s) => `${shortRepo(s.repo)}: ${s.message}`).join('; '))
     buildMoved(key, moved.map((s) => s.repo))
-    await loadStatus(key)
+    if (tester.statusKey === key) await loadStatus(key)
   } catch (e) {
     fail(e)
   } finally {
@@ -226,8 +229,9 @@ export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
     loadQueue(true)
     if (outcome.done) {
       for (const k of Object.keys(tester.builds)) if (current.repos.some((r) => k.startsWith(`${r.name}\u0000`))) delete tester.builds[k]
-      Object.assign(tester, { status: [], buildTargets: [], pullNote: '' })
-    } else loadStatus(key)
+      tester.pullNote = ''
+      if (tester.statusKey === key) Object.assign(tester, { status: [], buildTargets: [] })
+    } else if (tester.statusKey === key) loadStatus(key)
     return outcome.done
   } catch (e) {
     fail(e)

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api } from '@lib/api'
+  import { fail } from '@lib/state.svelte'
   import { continueList, htmlToMarkdown, isListLine, renderMarkdown } from '@lib/markdown'
 
   let { value = $bindable(), id, placeholder = '' }: { value: string; id: string; placeholder?: string } = $props()
@@ -65,7 +66,7 @@
     const link = (e.target as HTMLElement).closest('a')
     if (!link) return
     e.preventDefault()
-    api.openURL(link.href)
+    api.openURL(link.href).catch(fail)
   }
 </script>
 
