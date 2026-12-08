@@ -1161,7 +1161,7 @@ func (a *App) OpenFolder(path string) error {
 	if err != nil {
 		return err
 	}
-	return exec.Command("open", p).Start()
+	return exec.Command("open", p).Run()
 }
 
 // OpenEditor opens path with the editor Settings picks for its language.
@@ -1174,5 +1174,11 @@ func (a *App) OpenEditor(path string) error {
 	if err != nil {
 		return err
 	}
-	return exec.Command(cmd[0], cmd[1:]...).Start()
+	ed := exec.Command(cmd[0], cmd[1:]...)
+	if err := ed.Start(); err != nil {
+		return err
+	}
+	// Reaps the editor's process when it exits.
+	go ed.Wait()
+	return nil
 }
