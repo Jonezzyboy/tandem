@@ -232,7 +232,7 @@
             {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
           </button>
         {:else if !session && !switching}
-          <button class="btn primary big" disabled={!plan || usable.length === 0} onclick={() => test()}>
+          <button class="btn primary big" disabled={!plan || usable.length === 0 || !!tester.starting} onclick={() => test()}>
             <Icon name="branch" />{usable.length > 1 ? `Switch ${usable.length} repos and test` : 'Switch and test'}
           </button>
         {/if}
