@@ -16,9 +16,15 @@ import (
 const syncUndoFile = "sync-undo.json"
 
 type SyncPreview struct {
-	Leg      string   `json:"leg"`
-	Commands []string `json:"commands"`
-	Skip     string   `json:"skip"`
+	Leg       string         `json:"leg"`
+	Commands  []string       `json:"commands"`
+	Skip      string         `json:"skip"`
+	Conflicts []SyncConflict `json:"conflicts"`
+}
+
+type SyncConflict struct {
+	Path   string `json:"path"`
+	Commit string `json:"commit"`
 }
 
 // SyncPlan fetches every leg and lists the git commands Sync would then run.
@@ -31,7 +37,11 @@ func (a *App) SyncPlan(id string) ([]SyncPreview, error) {
 	steps := core.PlanSync(a.ctx, c, core.OrderedLegs(c, g.Levels))
 	out := make([]SyncPreview, len(steps))
 	for i, s := range steps {
-		out[i] = SyncPreview{Leg: s.Leg.Name(), Commands: s.Commands, Skip: s.Skip}
+		conflicts := make([]SyncConflict, len(s.Conflicts))
+		for j, c := range s.Conflicts {
+			conflicts[j] = SyncConflict{Path: c.Path, Commit: c.Commit}
+		}
+		out[i] = SyncPreview{Leg: s.Leg.Name(), Commands: s.Commands, Skip: s.Skip, Conflicts: conflicts}
 	}
 	return out, nil
 }

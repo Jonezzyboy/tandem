@@ -1,12 +1,13 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '@lib/api'
+  import type { SyncStep } from '@lib/types'
   import { fail } from '@lib/state.svelte'
   import Icon from './Icon.svelte'
 
   let { id, onclose, onsync }: { id: string; onclose: () => void; onsync: () => void } = $props()
 
-  let plan = $state<{ leg: string; commands: string[]; skip: string }[] | null>(null)
+  let plan = $state<SyncStep[] | null>(null)
   const rebasing = $derived((plan ?? []).filter((p) => !p.skip).length)
 
   onMount(() => {
@@ -38,8 +39,15 @@
         <li>
           <div class="leg-head">
             <span class="mono strong">{p.leg}</span>
-            {#if p.skip}<span class="small muted">{p.skip}</span>{:else}<span class="small ok">will rebase</span>{/if}
+            {#if p.skip}<span class="small" class:muted={!p.conflicts?.length} class:warn={p.conflicts?.length}>{p.skip}</span>{:else}<span class="small ok">will rebase</span>{/if}
           </div>
+          {#if p.conflicts?.length}
+            <ul class="conflicts">
+              {#each p.conflicts as c (c.path)}
+                <li><span class="mono selectable">{c.path}</span>{#if c.commit}<span class="muted">changed by {c.commit}</span>{/if}</li>
+              {/each}
+            </ul>
+          {/if}
           {#if !p.skip}
             <pre class="mono cmds selectable">{p.commands.map((c) => `$ ${c}`).join('\n')}</pre>
           {/if}
@@ -72,5 +80,8 @@
   .leg-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .strong { font-weight: 500; }
   .cmds { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--nav); font-size: 12px; color: var(--text-2); white-space: pre-wrap; }
+  .conflicts { list-style: none; margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--nav); display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+  .conflicts li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+  .conflicts .mono { color: var(--text); }
   .foot { display: flex; justify-content: flex-end; gap: 10px; }
 </style>

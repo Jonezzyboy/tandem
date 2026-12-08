@@ -103,7 +103,8 @@ until you publish.
 ### Sync with a preview, and undo
 
 **Sync all** fetches every repo and shows the exact git commands it will run,
-or why a repo will be left alone. **Undo sync** puts each rebased repo back on
+or why a repo will be left alone, including the files that would conflict with
+its base and the commit that changed each one. **Undo sync** puts each rebased repo back on
 its old commit until you next publish.
 
 ![Sync preview: the git commands per repo, and the ones skipped](docs/images/sync.png)

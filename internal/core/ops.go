@@ -34,9 +34,16 @@ func Sync(ctx context.Context, c *change.Change, legs []*change.Leg) []SyncResul
 // SyncStep is what Sync would do to one leg: the git commands it would run,
 // or why it would leave the leg alone.
 type SyncStep struct {
-	Leg      *change.Leg
-	Commands []string
-	Skip     string
+	Leg       *change.Leg
+	Commands  []string
+	Skip      string
+	Conflicts []Conflict
+}
+
+// Conflict is a file the base's new commits clash with, and the newest of
+// those commits to touch it.
+type Conflict struct {
+	Path, Commit string
 }
 
 // PlanSync fetches every leg and reports what Sync would then do, changing
@@ -54,12 +61,33 @@ func PlanSync(ctx context.Context, c *change.Change, legs []*change.Leg) []SyncS
 			case strings.HasPrefix(r.Message, "up to date"):
 				step.Skip = r.Message
 			default:
-				step.Commands = append(step.Commands, "git rebase "+l.BaseRef)
+				step.Conflicts = forecastConflicts(ctx, l)
+				if len(step.Conflicts) > 0 {
+					step.Skip = "conflicts with " + l.BaseRef + ": sync will leave it as it is"
+				} else {
+					step.Commands = append(step.Commands, "git rebase "+l.BaseRef)
+				}
 			}
 			out[i] = step
 		})
 	}
 	wg.Wait()
+	return out
+}
+
+// forecastConflicts dry-runs a merge of the leg's base into its branch. It
+// approximates the rebase: one that replays commits can still stop part-way.
+func forecastConflicts(ctx context.Context, l *change.Leg) []Conflict {
+	dir := l.Dir()
+	paths, err := gitx.Conflicts(ctx, dir, "HEAD", l.BaseRef)
+	if err != nil {
+		return nil
+	}
+	var out []Conflict
+	for _, p := range paths {
+		subject, _ := gitx.Run(ctx, dir, "log", "-1", "--format=%s", "HEAD.."+l.BaseRef, "--", p)
+		out = append(out, Conflict{Path: p, Commit: subject})
+	}
 	return out
 }
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -167,4 +168,23 @@ func Switch(ctx context.Context, dir, branch string) error {
 	}
 	_, err := Run(ctx, dir, "switch", "--quiet", branch)
 	return err
+}
+
+// Conflicts lists the files a merge of theirs into ours would conflict on,
+// leaving the worktree and index alone. Needs git 2.38 for merge-tree --write-tree.
+func Conflicts(ctx context.Context, dir, ours, theirs string) ([]string, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	err := cmd.Run()
+	if err == nil {
+		return nil, nil
+	}
+	// Exit 1 means conflicts: the tree id, then one line per conflicted file.
+	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 1 {
+		return nil, fmt.Errorf("git merge-tree: %s", strings.TrimSpace(stderr.String()))
+	}
+	lines := strings.Split(strings.TrimSpace(stdout.String()), "\n")
+	return slices.Compact(lines[1:]), nil
 }

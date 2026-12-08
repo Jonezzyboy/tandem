@@ -105,6 +105,13 @@ export interface LegResult {
   message: string
 }
 
+export interface SyncStep {
+  leg: string
+  commands: string[]
+  skip: string
+  conflicts: { path: string; commit: string }[]
+}
+
 export interface PRRequest {
   title: string
   body: string
