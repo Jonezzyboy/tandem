@@ -229,7 +229,7 @@
       <div class="actions" style="--wails-draggable: no-drag">
         {#if session && !switching}
           <button class="btn" disabled={tester.finishing} onclick={() => backToMain(recorded)}>
-            <Icon name="refresh" spin={tester.finishing} />Back to main
+            {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
           </button>
         {:else if !session && !switching}
           <button class="btn primary big" disabled={!plan || usable.length === 0} onclick={() => test()}>
@@ -328,47 +328,49 @@
         </div>
       {/if}
 
-      <section class="repo-card" aria-label="Repos">
-        <div class="summary">
-          <span class="dot" class:bad={trouble.length > 0}></span>
-          <span>{session.repos.length} repo{session.repos.length === 1 ? '' : 's'} on <span class="mono">{id}</span></span>
-          <span class="mono small muted prs">{session.repos.map((r) => { const pr = plan?.repos.find((p) => p.name === r.name)?.pr; return `${shortRepo(r.name)}${pr ? ` #${pr.number}` : ''}` }).join(' · ')}</span>
-          {#if trouble.length}<span class="small warn-text">{trouble.join(' · ')}{checked && behind.length ? ' · ticked checks may need redoing' : ''}</span>{:else if tester.statusLoading}<span class="small muted">checking…</span>{/if}
-          <span class="grow"></span>
-          <button class="btn small" class:primary={behind.length > 0} disabled={tester.pulling} onclick={() => pullLatest(id)} title="Bring every repo under test up to origin's latest">
-            <Icon name="sync" size={14} spin={tester.pulling} />Pull latest
-          </button>
-          <button class="btn small" aria-expanded={showRepos} onclick={() => (showRepos = !showRepos)}>{showRepos ? 'Hide details' : 'Details'}</button>
-        </div>
-        {#if showRepos}
-          <div class="repos inset">
-            <div class="row head eyebrow"><div>Repo</div><div>PR</div><div>On your machine</div></div>
-            {#each session.repos as r (r.name)}
-              {@const st = status[r.name]}
-              {@const pr = plan?.repos.find((p) => p.name === r.name)?.pr ?? null}
-              {@const ci = prText(pr)}
-              <div class="row" class:warnrow={st && (!st.onBranch || st.behind > 0 || st.error)}>
-                <span class="mono">{r.name}</span>
-                <div>{#if pr}<button class="link mono" onclick={() => api.openURL(pr.url)}>#{pr.number}</button> {/if}<span class={ci.tone}>{pr ? '· ' : ''}{ci.text}</span></div>
-                {#if !st}
-                  <span class="muted">{tester.statusLoading ? 'checking…' : '—'}</span>
-                {:else if st.error}
-                  <span class="warn">{st.error}</span>
-                {:else if !st.onBranch}
-                  <span class="warn">on {st.current || 'a detached HEAD'}, not {st.branch}</span>
-                {:else if st.behind}
-                  <span class="warn">on {st.branch} · {st.behind} commit{st.behind === 1 ? '' : 's'} behind</span>
-                {:else}
-                  <span class="ok-text">on {st.branch} · up to date{st.dirty ? ` · ${st.dirty} edited` : ''}</span>
-                {/if}
-              </div>
-            {/each}
-            {#each behind.filter((b) => b.new.length) as b (b.name)}
-              <div class="aside small"><span class="sub">New in <span class="mono">{shortRepo(b.name)}</span>: {b.new.map((m) => `"${m}"`).join(', ')}</span></div>
-            {/each}
+      {#if session.repos.length}
+        <section class="repo-card" aria-label="Repos">
+          <div class="summary">
+            <span class="dot" class:bad={trouble.length > 0}></span>
+            <span>{session.repos.length} repo{session.repos.length === 1 ? '' : 's'} on <span class="mono">{id}</span></span>
+            <span class="mono small muted prs">{session.repos.map((r) => { const pr = plan?.repos.find((p) => p.name === r.name)?.pr; return `${shortRepo(r.name)}${pr ? ` #${pr.number}` : ''}` }).join(' · ')}</span>
+            {#if trouble.length}<span class="small warn-text">{trouble.join(' · ')}{checked && behind.length ? ' · ticked checks may need redoing' : ''}</span>{:else if tester.statusLoading}<span class="small muted">checking…</span>{/if}
+            <span class="grow"></span>
+            <button class="btn small" class:primary={behind.length > 0} disabled={tester.pulling} onclick={() => pullLatest(id)} title="Bring every repo under test up to origin's latest">
+              <Icon name="sync" size={14} spin={tester.pulling} />Pull latest
+            </button>
+            <button class="btn small" aria-expanded={showRepos} onclick={() => (showRepos = !showRepos)}>{showRepos ? 'Hide details' : 'Details'}</button>
           </div>
-        {/if}
-      </section>
+          {#if showRepos}
+            <div class="repos inset">
+              <div class="row head eyebrow"><div>Repo</div><div>PR</div><div>On your machine</div></div>
+              {#each session.repos as r (r.name)}
+                {@const st = status[r.name]}
+                {@const pr = plan?.repos.find((p) => p.name === r.name)?.pr ?? null}
+                {@const ci = prText(pr)}
+                <div class="row" class:warnrow={st && (!st.onBranch || st.behind > 0 || st.error)}>
+                  <span class="mono">{r.name}</span>
+                  <div>{#if pr}<button class="link mono" onclick={() => api.openURL(pr.url)}>#{pr.number}</button> {/if}<span class={ci.tone}>{pr ? '· ' : ''}{ci.text}</span></div>
+                  {#if !st}
+                    <span class="muted">{tester.statusLoading ? 'checking…' : '—'}</span>
+                  {:else if st.error}
+                    <span class="warn">{st.error}</span>
+                  {:else if !st.onBranch}
+                    <span class="warn">on {st.current || 'a detached HEAD'}, not {st.branch}</span>
+                  {:else if st.behind}
+                    <span class="warn">on {st.branch} · {st.behind} commit{st.behind === 1 ? '' : 's'} behind</span>
+                  {:else}
+                    <span class="ok-text">on {st.branch} · up to date{st.dirty ? ` · ${st.dirty} edited` : ''}</span>
+                  {/if}
+                </div>
+              {/each}
+              {#each behind.filter((b) => b.new.length) as b (b.name)}
+                <div class="aside small"><span class="sub">New in <span class="mono">{shortRepo(b.name)}</span>: {b.new.map((m) => `"${m}"`).join(', ')}</span></div>
+              {/each}
+            </div>
+          {/if}
+        </section>
+      {/if}
 
       <div class="cols">
         <section class="panel checklist" aria-label="Checklist">
@@ -501,7 +503,7 @@
           <Icon name="check" color="var(--ok)" />
           <span class="grow">{recorded}.</span>
           <button class="btn primary" disabled={tester.finishing} onclick={() => backToMain(recorded)}>
-            <Icon name="refresh" spin={tester.finishing} />Back to main
+            {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
           </button>
         </div>
       {:else if verdictsError}
