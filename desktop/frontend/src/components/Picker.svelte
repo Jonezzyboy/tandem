@@ -1,0 +1,45 @@
+<script lang="ts">
+  import Icon from './Icon.svelte'
+  import Menu from './Menu.svelte'
+
+  type Option = { value: string; label: string }
+  let { value = $bindable(''), options, placeholder, label, empty = 'Nothing to pick' }: {
+    value?: string
+    options: Option[]
+    placeholder: string
+    label: string
+    empty?: string
+  } = $props()
+
+  const current = $derived(options.find((o) => o.value === value))
+</script>
+
+<Menu {label} buttonLabel="{label}: {current?.label ?? 'none'}" triggerClass="input picker" align="start">
+  {#snippet trigger()}
+    <span class="picker-value mono" class:placeholder={!current}>{current?.label ?? placeholder}</span>
+    <span class="picker-caret"><Icon name="chevron-down" size={14} /></span>
+  {/snippet}
+  {#snippet children(close)}
+    {#each options as o (o.value)}
+      <button role="menuitem" aria-current={o.value === value ? 'true' : undefined} onclick={() => { value = o.value; close() }}>
+        <span class="label mono">{o.label}</span>
+        {#if o.value === value}<Icon name="tick" size={14} />{/if}
+      </button>
+    {:else}
+      <div class="picker-empty muted">{empty}</div>
+    {/each}
+  {/snippet}
+</Menu>
+
+<style>
+  :global(.picker) {
+    display: flex; align-items: center; gap: 8px; width: 200px; cursor: pointer; text-align: left;
+    transition: border-color 120ms ease;
+  }
+  :global(.picker:hover) { border-color: var(--muted); }
+  :global(.picker[aria-expanded='true']) { border-color: var(--accent); }
+  .picker-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .placeholder { color: var(--muted); font-family: var(--sans); }
+  .picker-caret { display: inline-flex; color: var(--muted); }
+  .picker-empty { padding: 8px 10px; font-size: 13px; }
+</style>

@@ -3,6 +3,7 @@
   import { log } from '@lib/state.svelte'
   import type { ChangeView } from '@lib/types'
   import Icon from './Icon.svelte'
+  import Picker from './Picker.svelte'
 
   let { view, onclose }: { view: ChangeView; onclose: () => void } = $props()
 
@@ -99,15 +100,12 @@
         <p class="muted small">None yet. Declare one when a dependency isn’t in a manifest yet, or isn’t a package at all.</p>
       {/each}
       <div class="add">
-        <select class="input" bind:value={up} aria-label="Upstream repo">
-          <option value="" disabled>Upstream…</option>
-          {#each view.legs as l (l.repo)}<option value={l.repo}>{l.name}</option>{/each}
-        </select>
+        <Picker bind:value={up} label="Upstream repo" placeholder="Upstream…"
+          options={view.legs.filter((l) => l.repo !== down).map((l) => ({ value: l.repo, label: l.name }))} />
         <span class="muted small">merges before</span>
-        <select class="input" bind:value={down} aria-label="Downstream repo">
-          <option value="" disabled>Downstream…</option>
-          {#each view.legs.filter((l) => l.repo !== up) as l (l.repo)}<option value={l.repo}>{l.name}</option>{/each}
-        </select>
+        <Picker bind:value={down} label="Downstream repo" placeholder="Downstream…"
+          options={view.legs.filter((l) => l.repo !== up).map((l) => ({ value: l.repo, label: l.name }))} />
+        <span class="grow"></span>
         <button class="btn primary small" disabled={!up || !down || up === down || busy} onclick={link}><Icon name="plus" size={14} />Declare</button>
       </div>
       {#if error}<div class="error selectable">{error}</div>{/if}
@@ -138,8 +136,8 @@
   .chip { padding: 4px 9px; border: 1px solid var(--line-2); border-radius: 7px; font-size: 12.5px; }
   .edge { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
   .grow { flex: 1; }
-  .add { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-  .add select { width: 190px; }
+  .add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 9px; }
+  .add :global(.picker) { min-height: 34px; }
   .error { padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 12.5px; }
   .foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
 </style>
