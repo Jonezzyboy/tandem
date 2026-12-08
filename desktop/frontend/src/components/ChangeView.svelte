@@ -883,7 +883,7 @@
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
   .ticket-details dt { margin-bottom: 3px; }
   .ticket-details dd { margin: 0; color: var(--text); }
-  .ticket-desc { line-height: 1.55; color: var(--text-2); max-height: 320px; overflow: auto; }
+  .ticket-desc { line-height: 1.55; color: var(--text-2); }
   .ticket-details p { margin: 0; }
 
   .tray { border: 1px solid var(--warn-border); background: var(--warn-row); border-radius: 12px; overflow: hidden; font-size: 13px; }
