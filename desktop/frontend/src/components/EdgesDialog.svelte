@@ -137,7 +137,7 @@
   .edge { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
   .grow { flex: 1; }
   .add { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: 9px; }
-  .add :global(.picker) { min-height: 34px; }
+  .add :global(.picker-trigger) { min-height: 34px; }
   .error { padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 12.5px; }
   .foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
 </style>

@@ -751,7 +751,7 @@
       <div class="tabs">
         <div role="tablist" aria-label="Local checks and activity">
           <button role="tab" id="cv-tab-checks" aria-controls="cv-panel-checks" aria-selected={tab === 'checks'} tabindex={tab === 'checks' ? 0 : -1}
-            bind:this={tabs.checks} onclick={() => (tab = 'checks')} onkeydown={tabKey}>Local checks{#if failingChecks.length}<span class="warn"> · {failingChecks.length} failing</span>{/if}</button>
+            bind:this={tabs.checks} onclick={() => (tab = 'checks')} onkeydown={tabKey}>Local checks{#if failingChecks.length}<span class="warn">{` · ${failingChecks.length} failing`}</span>{/if}</button>
           <button role="tab" id="cv-tab-activity" aria-controls="cv-panel-activity" aria-selected={tab === 'activity'} tabindex={tab === 'activity' ? 0 : -1}
             bind:this={tabs.activity} onclick={() => (tab = 'activity')} onkeydown={tabKey}>Activity</button>
         </div>

@@ -14,7 +14,7 @@
   const current = $derived(options.find((o) => o.value === value))
 </script>
 
-<Menu {label} buttonLabel="{label}: {current?.label ?? 'none'}" triggerClass="input picker" align="start">
+<Menu {label} buttonLabel="{label}: {current?.label ?? 'none'}" triggerClass="input picker-trigger" align="start">
   {#snippet trigger()}
     <span class="picker-value mono" class:placeholder={!current}>{current?.label ?? placeholder}</span>
     <span class="picker-caret"><Icon name="chevron-down" size={14} /></span>
@@ -32,12 +32,12 @@
 </Menu>
 
 <style>
-  :global(.picker) {
+  :global(.picker-trigger) {
     display: flex; align-items: center; gap: 8px; width: 200px; cursor: pointer; text-align: left;
     transition: border-color 120ms ease;
   }
-  :global(.picker:hover) { border-color: var(--muted); }
-  :global(.picker[aria-expanded='true']) { border-color: var(--accent); }
+  :global(.picker-trigger:hover) { border-color: var(--muted); }
+  :global(.picker-trigger[aria-expanded='true']) { border-color: var(--accent); }
   .picker-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .placeholder { color: var(--muted); font-family: var(--sans); }
   .picker-caret { display: inline-flex; color: var(--muted); }
