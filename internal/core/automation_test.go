@@ -859,3 +859,28 @@ func TestCleanKeepsABranchThatMovedAfterTheCheck(t *testing.T) {
 		t.Errorf("the change was dropped while one of its branches was kept: %v", err)
 	}
 }
+
+func TestTrainSkipsALegPinnedAndPushedEarlier(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	protoSHA := run(t, filepath.Join(f.root, "..", "origins", "proto.git"), "git", "rev-parse", "DEV-1")
+	f.mergedPR("proto", 1, protoSHA)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	g, _ := BuildGraph(c)
+	for _, r := range Pin(context.Background(), c, g, true, true) {
+		if r.Err != nil || !r.Pushed {
+			t.Fatalf("pin: %+v", r)
+		}
+	}
+	api, _ := c.Leg("api")
+	run(t, api.Dir(), "git", "switch", "--quiet", "main")
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		if len(tc.Problems) > 0 {
+			t.Fatalf("preflight: %+v", tc)
+		}
+	}
+	var events []TrainEvent
+	if err := RunTrain(context.Background(), c, g, fastTrain(&events)); err != nil {
+		t.Fatalf("train stopped re-pinning a leg already pinned: %v", err)
+	}
+}
