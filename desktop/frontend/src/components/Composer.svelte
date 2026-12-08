@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { api } from '@lib/api'
   import { fail, log } from '@lib/state.svelte'
   import { prefs } from '@lib/settings.svelte'
@@ -81,13 +81,29 @@
     plan()
   })
 
+  let saveTimer: ReturnType<typeof setTimeout> | undefined
+  let pendingSave: (() => Promise<void>) | null = null
+  function flushSave() {
+    clearTimeout(saveTimer)
+    const save = pendingSave
+    pendingSave = null
+    save?.().catch(fail)
+  }
   $effect(() => {
-    if (!draftLoaded || done) return
+    if (!draftLoaded) return
+    if (done) {
+      clearTimeout(saveTimer)
+      pendingSave = null
+      return
+    }
     const d = { title, body, reviewers }
     const changed = edited
-    const t = setTimeout(() => (changed ? api.saveDraft(view.id, d) : api.discardDraft(view.id)).catch(fail), 400)
-    return () => clearTimeout(t)
+    pendingSave = () => (changed ? api.saveDraft(view.id, d) : api.discardDraft(view.id))
+    clearTimeout(saveTimer)
+    saveTimer = setTimeout(flushSave, 400)
   })
+  // Closing straight after typing still saves what was typed.
+  onDestroy(flushSave)
 
   let drafting = $state(false)
   // A second click replaces text already written.
