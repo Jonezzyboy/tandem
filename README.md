@@ -63,8 +63,8 @@ screenshot at the top.
 When one change is too big for one review, **Stack a part** starts the next part
 on top of it: a new branch in each repo, based on the part below. Each part opens
 its own PRs, and Tandem links them as a stack on GitHub. The sidebar shows a stack
-as one group with a bar for each part's state, and long stacks fold to the parts
-around the one you're on.
+as one group with a bar for each part's state, with merged parts folded away,
+and the stack row shortens a long stack to the parts around the one you're on.
 
 ![An eight-part stack: the sidebar group, the stack row, and every part with its state](docs/images/stack.png)
 
@@ -199,7 +199,7 @@ gh auth login   # once, if gh isn't signed in yet
 
 - **Contents:** the cask installs **Tandem.app** and the **`td` CLI**, at the same
   version. It's universal (Apple Silicon and Intel), and it pulls in `gh`.
-- **Updates:** **Update now** in the sidebar or Settings → About installs a new
+- **Updates:** **Update now** in the sidebar or Settings → Updates installs a new
   release and **Restart to update** switches to it. It runs
   `brew upgrade --cask tandem-repos` for the cask's copy, so `td` updates too,
   and otherwise downloads the release's app and checks it against
@@ -224,8 +224,8 @@ clones, and offers notifications and Jira. Settings → About opens it again.
 and a title, pick the repos, and create it. Commit in your repos as usual. Then:
 
 - **Publish PRs** opens every PR, cross-linked.
-- **Run checks** runs local checks everywhere.
-- **Merge train** merges in dependency order when they're approved.
+- **Run checks** (under **More**) runs local checks everywhere.
+- **Merge train** (under **More**) merges in dependency order when they're approved.
 - **check out**, next to the change's ID above its title, puts every repo back on
   its branch after you've been elsewhere. It reads **checked out · → main** once
   they're all there.
@@ -304,7 +304,7 @@ changes picks the one it has checked out.
 | `td status [ID] [--offline]` | Local state, PR, CI and review for every repo, in merge order. |
 | `td check [ID] [repo...]` | Run local checks, all repos at once. |
 | `td sync [ID]` | Fetch every repo, move a part off its merged parent, and rebase the clean ones onto their base. |
-| `td pr [ID] [--title] [--body \| --body-file] [--draft] [--ready] [--reviewer a,b] [--dry-run]` | Push, open or update PRs, refresh the Related PRs section in all of them, and with `--ready` take drafts out of draft. |
+| `td pr [ID] [--title] [--body \| --body-file] [--draft] [--ready] [--reviewer a,b] [--force-with-lease] [--dry-run]` | Push, open or update PRs, refresh the Related PRs section in all of them, and with `--ready` take drafts out of draft. `--force-with-lease` pushes branches `td sync` rebased. |
 | `td link` / `td unlink [ID] <upstream> <downstream>` | Declare or remove a merge-order edge. |
 | `td pin [ID] [--no-commit] [--no-push]` | Point downstream Go repos at their upstream's merge commit, or its pushed commit before it merges, and push. |
 | `td merge [ID] [--method squash\|merge\|rebase] [--triage MODEL] [--dry-run] [--yes]` | Run the merge train. |
@@ -403,8 +403,9 @@ checks:
 
 Open Settings with ⌘, or the gear next to your account in the sidebar. It
 covers:
-- **Themes:** Graphite, Paper, Midnight, Forest, High contrast, or System to
-  follow macOS.
+- **Mode:** developer or tester.
+- **Themes:** Graphite, Paper, Midnight, Forest, High contrast, Blueprint, Riso,
+  Abyss and Lacquer, or System to follow macOS.
 - **Keyboard shortcuts:** click **Change** and press the new keys.
 - **Editors:** which app opens each language.
 - **Repositories:** the folders searched for `<owner>/<repo>` clones. With none
@@ -415,9 +416,10 @@ covers:
   its change.
 - **Jira:** your site and token, and optionally the statuses a change's ticket
   moves to when its PRs open and when its merge train finishes.
-- **Defaults:** the merge method, and whether new PRs open as drafts.
-- **About:** the version, and whether a newer release is out (the sidebar says so
-  too).
+- **General:** the merge method, and whether new PRs open as drafts.
+- **Updates:** whether a newer release is out (the sidebar says so too), and
+  whether to install updates automatically.
+- **About:** the version, and the setup checklist.
 - **Merge train triage:** the local model that decides whether a red check is
   flaky and worth rerunning, with **Test connection** to check it's pulled and
   answering.
@@ -436,6 +438,7 @@ is the fallback when a chosen app is missing.
 | ⌘⇧O | Check out the change in every repo |
 | ⌘⇧S / ⌘⇧K | Sync all / run checks |
 | ⌘⇧P / ⌘⇧M | Publish PRs / merge train |
+| ⌘⇧T | Share with a tester |
 
 Settings are saved to
 `~/Library/Application Support/com.alanjones.tandem/settings.json`, and

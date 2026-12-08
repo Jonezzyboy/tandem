@@ -94,7 +94,7 @@
   .menu :global([role='menuitem']:disabled) { opacity: 0.45; cursor: default; }
   .menu :global([role='menuitem'] > .label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .menu :global(.hint) { font-size: 12px; color: var(--muted); }
-  .menu :global(.keys) { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .menu :global(.keys) { margin-left: auto; padding-left: 16px; font: 400 13px/1 -apple-system, system-ui, sans-serif; letter-spacing: 0.08em; color: var(--muted); }
   .menu :global(.menu-heading) { padding: 6px 10px 4px; }
   .menu :global([role='separator']) { height: 1px; margin: 6px 4px; background: var(--line-2); flex-shrink: 0; }
   .menu :global(.danger-item) { color: var(--warn-text); }
