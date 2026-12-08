@@ -121,14 +121,16 @@
   }
 
   const sharedStep = $derived(new Set((preview?.items ?? []).map((i) => i.level)).size < (preview?.items.length ?? 0))
-  const updating = $derived(acting.length - creating)
+  const readying = $derived(acting.filter((i) => i.action === 'update' && i.ready).length)
+  const updating = $derived(acting.length - creating - readying)
   const plural = (n: number) => (n === 1 ? '' : 's')
-  const publishLabel = $derived(
-    acting.length === 0 ? 'Nothing to publish'
-      : creating && updating ? `Open ${creating} PR${plural(creating)}, update ${updating}`
-      : creating ? `Open ${creating} PR${plural(creating)}`
-      : `Update ${updating} PR${plural(updating)}`,
-  )
+  // Only the first phrase names the PRs: "Mark 2 PRs ready, update 1".
+  const publishLabel = $derived.by(() => {
+    const phrases = ([[creating, 'open', ''], [readying, 'mark', ' ready'], [updating, 'update', '']] as const).filter(([n]) => n)
+    if (!phrases.length) return 'Nothing to publish'
+    const text = phrases.map(([n, verb, tail], i) => `${verb} ${n}${i ? '' : ` PR${plural(n)}`}${tail}`).join(', ')
+    return text[0].toUpperCase() + text.slice(1)
+  })
   const prNumber = (url: string) => url.split('/').pop()
 </script>
 
@@ -137,7 +139,7 @@
 <div class="scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="composer-title">
   <header class="top">
-    <h2 id="composer-title">{done ? 'Published' : 'Publish PRs'}</h2>
+    <h2 id="composer-title">{done ? 'Published' : readying && !creating ? 'Mark PRs ready' : 'Publish PRs'}</h2>
     <span class="muted">{ticketKey || view.titlePrefix} · {view.legs.length} repo{plural(view.legs.length)}</span>
     <button class="icon-btn close" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
   </header>
@@ -215,8 +217,10 @@
                   <span class="pill blocked">Blocked</span>
                 {:else if it.action === 'create'}
                   <span class="pill open">Open PR</span>
+                {:else if it.action === 'update' && it.ready}
+                  <span class="pill open">Draft #{prNumber(it.url)} → ready for review</span>
                 {:else if it.action === 'update'}
-                  <span class="pill">Update #{prNumber(it.url)}{it.ready ? ' · ready' : ''}</span>
+                  <span class="pill">Update #{prNumber(it.url)}</span>
                 {:else}
                   <span class="pill skip">Skip</span>
                 {/if}
@@ -234,7 +238,9 @@
       </div>
     </div>
     <footer class="foot">
-      <label class="toggle"><input type="checkbox" bind:checked={draft} onchange={plan} />Open new PRs as drafts</label>
+      {#if !preview || creating}
+        <label class="toggle"><input type="checkbox" bind:checked={draft} onchange={plan} />Open new PRs as drafts</label>
+      {/if}
       {#if hasDrafts}
         <label class="toggle"><input type="checkbox" bind:checked={ready} onchange={plan} />Mark drafts ready</label>
       {/if}

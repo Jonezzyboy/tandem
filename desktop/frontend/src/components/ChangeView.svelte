@@ -543,7 +543,7 @@
         </Menu>
         {#if unpublished}
           <button class="btn primary" onclick={() => (app.composer = true)} title="Open or publish PRs ({keys('publishPRs')})">
-            <Icon name="send" />{view.legs.some((l) => !l.pr) ? 'Open PRs' : 'Publish PRs'}
+            <Icon name="send" />{view.legs.some((l) => !l.pr) ? 'Open PRs' : 'Mark PRs ready'}
           </button>
         {:else}
           <button class="btn" onclick={() => (app.composer = true)} title="Push branches and update PR descriptions ({keys('publishPRs')})">
