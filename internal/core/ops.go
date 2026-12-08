@@ -63,7 +63,7 @@ func PlanSync(ctx context.Context, c *change.Change, legs []*change.Leg) []SyncS
 			default:
 				step.Conflicts = forecastConflicts(ctx, l)
 				if len(step.Conflicts) > 0 {
-					step.Skip = "conflicts with " + l.BaseRef + ": sync will leave it as it is"
+					step.Skip = "likely conflicts with " + l.BaseRef + ": sync will try, and leave it as it was if it stops"
 				} else {
 					step.Commands = append(step.Commands, "git rebase "+l.BaseRef)
 				}
