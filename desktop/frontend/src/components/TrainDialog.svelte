@@ -17,6 +17,32 @@
   const levels = $derived([...new Set((plan?.legs ?? []).map((l) => l.level))].sort((a, b) => a - b))
   const repins = $derived(view.edges.some((e) => e.kind === 'go'))
 
+  // plan only reloads once a run ends, so live progress comes from the run's events.
+  const merged = $derived(new Set([
+    ...(plan?.legs ?? []).filter((l) => l.merged).map((l) => l.name),
+    ...(run?.events ?? []).filter((e) => e.phase === 'merged' || e.phase === 'skipped').map((e) => e.leg),
+  ]))
+  const lastByLeg = $derived(new Map((run?.events ?? []).filter((e) => e.leg).map((e) => [e.leg, e])))
+  const currentLevel = $derived(running ? [...(run?.events ?? [])].reverse().find((e) => e.leg)?.level : undefined)
+  const steps = $derived.by(() => {
+    const raw = levels.map((lvl) => {
+      const legs = (plan?.legs ?? []).filter((l) => l.level === lvl)
+      return { lvl, legs, done: legs.every((l) => merged.has(l.name)), blocked: legs.filter((l) => l.problems.length).length }
+    })
+    const next = raw.findIndex((s) => !s.done)
+    return raw.map((s, i) => {
+      const current = !s.done && (running && currentLevel !== undefined ? s.lvl === currentLevel : i === next)
+      const state = s.done ? 'done' : s.blocked ? 'blocked' : current ? 'current' : 'waiting'
+      const label = s.done ? 'Merged'
+        : s.blocked ? `${s.blocked} blocked`
+        : current ? (running ? (currentLevel === undefined ? 'Starting…' : 'Merging') : 'Next')
+        : `Waiting on step ${i}`
+      return { ...s, n: i + 1, current, state, label }
+    })
+  })
+  const currentStep = $derived(steps.find((s) => s.current)?.n)
+
+
   async function load() {
     loading = true
     try {
@@ -53,114 +79,117 @@
 
 <div class="scrim" role="presentation" onclick={() => !running && onclose()}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="train-title">
-  <div class="top">
-    <div>
-      <div class="mono muted small">{view.id} / merge train</div>
-      <h2 id="train-title">Merge in dependency order</h2>
-    </div>
-    <button class="icon-btn" aria-label="Close" disabled={running} onclick={onclose}><Icon name="close" /></button>
-  </div>
+  <header class="top">
+    <h2 id="train-title">Merge train</h2>
+    {#if plan}<span class="muted">{steps.length} step{steps.length === 1 ? '' : 's'} · stops if a step fails</span>{/if}
+    <button class="icon-btn close" aria-label="Close" disabled={running} onclick={onclose}><Icon name="close" /></button>
+  </header>
 
   <div class="body">
-    <div class="plan">
-      <div class="eyebrow">Plan</div>
-      {#if !plan}
-        <p class="muted small">Reading each PR…</p>
-      {:else}
-        {#each levels as lvl}
-          <div class="level">
-            <div class="badge mono">{lvl}</div>
-            <div class="legs">
-              {#each plan.legs.filter((l) => l.level === lvl) as l (l.repo)}
+    {#if !plan}
+      <p class="muted small">Reading each PR…</p>
+    {:else}
+      <ol class="steps">
+        {#each steps as s (s.lvl)}
+          <li class="step {s.state}">
+            <div class="rail">
+              <span class="mark mono">{#if s.done}<Icon name="check" size={14} />{:else}{s.n}{/if}</span>
+              <span class="line"></span>
+            </div>
+            <div class="content">
+              <div class="step-head">
+                <span class="step-n">Step {s.n}</span>
+                <span class="state small">{s.label}</span>
+              </div>
+              {#each s.legs as l (l.repo)}
+                {@const ev = lastByLeg.get(l.name)}
                 <div class="leg">
-                  <span class="mono">{l.name}</span>
+                  <span class="mono name">{l.name}</span>
                   {#if l.pr}
-                    <a href={l.url} class="mono small" onclick={(e) => { e.preventDefault(); api.openURL(l.url) }}>#{l.pr}</a>
+                    <a href={l.url} class="mono pr" onclick={(e) => { e.preventDefault(); api.openURL(l.url) }}>#{l.pr}</a>
                   {/if}
-                  <span class="grow"></span>
-                  {#if l.problems.length}
-                    <span class="small warn">{l.problems.join(' · ')}</span>
-                  {:else if l.merged}
-                    <span class="small muted">already merged</span>
+                  {#if ev}
+                    <span class="small muted note">{ev.phase} {ev.detail}</span>
+                  {:else if l.problems.length}
+                    <span class="small warn note">{l.problems.join(' · ')}</span>
+                  {:else if merged.has(l.name)}
+                    <span class="small muted note">already merged</span>
                   {:else}
-                    <span class="small ok">ready</span>
+                    <span class="small ok note">ready</span>
                   {/if}
                 </div>
               {/each}
             </div>
-          </div>
+          </li>
         {/each}
-        {#if repins}
-          <p class="muted small note">After each level merges, the Go legs that depend on it are re-pinned to its merge commit and pushed, and they merge only once CI passes on that push.</p>
-        {/if}
+      </ol>
+      {#if repins}
+        <p class="muted small">After each step merges, the Go legs that depend on it are re-pinned to its merge commit and pushed, and they merge only once CI passes on that push.</p>
       {/if}
-    </div>
-
-    <div class="log">
-      <div class="eyebrow">Progress</div>
-      {#if !run || run.events.length === 0}
-        <p class="muted small">{running ? 'Starting…' : 'Nothing has run yet. Stopping part-way is safe: merged legs stay merged, and the next run carries on.'}</p>
-      {:else}
-        {#each run.events as ev, i (i)}
-          {@const current = running && i === run.events.length - 1}
-          <div class="event" class:past={!current && (ev.phase === 'waiting' || ev.phase === 'merging' || ev.phase === 'retrying')}>
-            {#if ev.phase === 'done' || ev.phase === 'merged' || ev.phase === 'pinned'}<Icon name="check" color="var(--ok)" />
-            {:else if current}<Icon name="running" spin />
-            {:else}<Icon name="clock" color="var(--muted)" />{/if}
-            <span class="mono name">{ev.leg || 'train'}</span>
-            <span class="small">{ev.phase === 'done' ? ev.detail : `${ev.phase} ${ev.detail}`}</span>
-          </div>
-        {/each}
+      {#if !running && !run?.events.length}
+        <p class="muted small">Stopping part-way is safe: merged legs stay merged, and the next run carries on.</p>
       {/if}
-      {#if run?.error}<pre class="error selectable">{run.error}</pre>{/if}
-    </div>
+    {/if}
+    {#if run?.error}<pre class="error selectable">{run.error}</pre>{/if}
   </div>
 
-  <div class="foot">
-    <fieldset class="methods" disabled={running}>
-      <legend class="small muted">Merge with</legend>
-      {#each ['squash', 'merge', 'rebase'] as m}
-        <label class="method"><input type="radio" name="method" value={m} bind:group={method} />{m}</label>
-      {/each}
-    </fieldset>
+  <footer class="foot">
+    <label for="train-method" class="small">Merge with</label>
+    <select id="train-method" class="input method" disabled={running} bind:value={method}>
+      <option value="squash">Squash</option>
+      <option value="merge">Merge</option>
+      <option value="rebase">Rebase</option>
+    </select>
+    <span class="grow"></span>
     {#if running}
-      <button class="btn" onclick={() => api.cancelTrain(view.id)}><Icon name="close" />Stop after the current step</button>
+      <button class="btn" onclick={() => api.cancelTrain(view.id)}>Stop after this step</button>
+      <button class="btn primary" disabled><Icon name="send" spin />{currentStep ? `Merging step ${currentStep}…` : 'Starting…'}</button>
     {:else}
       <button class="btn primary" disabled={loading || !plan || plan.blocked > 0 || plan.toMerge === 0} onclick={start}>
         <Icon name="send" />
         {#if !plan}Checking…{:else if plan.blocked > 0}{plan.blocked} blocked{:else if plan.toMerge === 0}All merged{:else}Merge {plan.toMerge} PR{plan.toMerge === 1 ? '' : 's'}{/if}
       </button>
     {/if}
-  </div>
+  </footer>
 </div>
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); }
   .sheet {
-    position: fixed; top: 64px; bottom: 48px; left: 50%; transform: translateX(-50%);
-    width: min(1000px, calc(100vw - 80px)); background: var(--bg); border: 1px solid var(--line-2);
-    border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
+    position: fixed; top: 64px; left: 50%; transform: translateX(-50%); max-height: calc(100vh - 112px);
+    width: min(760px, calc(100vw - 80px)); background: var(--panel); border: 1px solid var(--line-2);
+    border-radius: 14px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
   }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 22px 24px 0; }
-  h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 26px; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 22px; }
+  .close { margin-left: auto; }
   .small { font-size: 12px; }
-  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; padding: 20px 24px; }
-  .plan, .log { display: flex; flex-direction: column; gap: 12px; overflow: auto; min-height: 0; }
-  .plan p, .log p { margin: 0; }
-  .level { display: flex; gap: 14px; align-items: flex-start; }
-  .badge { width: 22px; height: 22px; border-radius: 6px; background: var(--text); color: var(--bg); display: grid; place-items: center; font-size: 12px; flex-shrink: 0; margin-top: 10px; }
-  .legs { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-  .leg { display: flex; align-items: center; gap: 10px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .grow { flex: 1; }
-  .note { line-height: 1.5; }
-  .log { padding: 16px; background: var(--nav); border: 1px solid var(--line); border-radius: 12px; }
-  .event { display: grid; grid-template-columns: 16px 112px minmax(0, 1fr); gap: 10px; align-items: center; }
-  .event.past { color: var(--muted); }
-  .name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .error { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
-  .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
-  .methods { display: flex; gap: 14px; align-items: center; border: 0; margin: 0; padding: 0; }
-  .methods legend { float: left; margin-right: 4px; }
-  .method { display: flex; gap: 6px; align-items: center; font-size: 13px; cursor: pointer; }
-  .method input { accent-color: var(--accent); }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 22px; }
+  .body p { margin: 0; line-height: 1.5; }
+  .steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .step { display: flex; gap: 16px; }
+  .rail { display: flex; flex-direction: column; align-items: center; width: 28px; flex-shrink: 0; }
+  .mark { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--raised); color: var(--text-2); }
+  .line { flex: 1; width: 2px; min-height: 16px; background: var(--line); }
+  .step:last-child .line { visibility: hidden; }
+  .done .mark { background: var(--ok-bg); color: var(--ok-text); }
+  .current .mark { background: var(--accent); color: var(--on-accent); }
+  .blocked .mark { background: var(--warn-bg); color: var(--warn-text); }
+  .content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-bottom: 18px; }
+  .step-head { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+  .step-n { font-weight: 500; }
+  .state { color: var(--muted); }
+  .done .state { color: var(--ok-text); }
+  .current .state { color: var(--accent-text); }
+  .blocked .state { color: var(--warn-text); }
+  .leg { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .waiting .leg { color: var(--text-2); }
+  .name { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pr { font-size: 13px; color: var(--accent-text); }
+  .note { max-width: 50%; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font: 12px/1.6 var(--mono); white-space: pre-wrap; }
+  .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
+  .foot label { color: var(--text-2); font-size: 13px; }
+  .method { min-height: 34px; }
 </style>

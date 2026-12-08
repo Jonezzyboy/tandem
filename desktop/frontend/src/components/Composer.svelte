@@ -120,26 +120,27 @@
     if (e.key === 'Escape') onclose()
   }
 
-  // Mirrors prbody.Block: one row per PR, numbered by merge step.
-  const relatedPreview = $derived.by(() => {
-    const items = [...(preview?.items ?? [])].sort((a, b) => a.level - b.level || a.repo.localeCompare(b.repo))
-    const steps = [...new Set(items.map((i) => i.level))]
-    return items.map((it) => ({ step: steps.indexOf(it.level) + 1, repo: it.repo, pr: it.url ? `#${it.url.split('/').pop()}` : '#…' }))
-  })
-  const sharedStep = $derived(new Set(relatedPreview.map((r) => r.step)).size < relatedPreview.length)
+  const sharedStep = $derived(new Set((preview?.items ?? []).map((i) => i.level)).size < (preview?.items.length ?? 0))
+  const updating = $derived(acting.length - creating)
+  const plural = (n: number) => (n === 1 ? '' : 's')
+  const publishLabel = $derived(
+    acting.length === 0 ? 'Nothing to publish'
+      : creating && updating ? `Open ${creating} PR${plural(creating)}, update ${updating}`
+      : creating ? `Open ${creating} PR${plural(creating)}`
+      : `Update ${updating} PR${plural(updating)}`,
+  )
+  const prNumber = (url: string) => url.split('/').pop()
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 <div class="scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="composer-title">
-  <div class="top">
-    <div>
-      <div class="mono muted small">{view.id} / pull requests</div>
-      <h2 id="composer-title">{done ? 'Published' : 'Write once, open every PR'}</h2>
-    </div>
-    <button class="icon-btn" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
-  </div>
+  <header class="top">
+    <h2 id="composer-title">{done ? 'Published' : 'Publish PRs'}</h2>
+    <span class="muted">{ticketKey || view.titlePrefix} · {view.legs.length} repo{plural(view.legs.length)}</span>
+    <button class="icon-btn close" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+  </header>
 
   {#if done}
     <div class="results">
@@ -162,27 +163,30 @@
           <pre class="mono small selectable">{slackText}</pre>
         </div>
       {/if}
-      <div class="foot">
-        {#if slackText}<CopySlack text={slackText} primary />{/if}
-        <button class="btn" onclick={onclose}>Done</button>
-      </div>
     </div>
+    <footer class="foot">
+      {#if slackText}<CopySlack text={slackText} primary />{/if}
+      <button class="btn" onclick={onclose}>Done</button>
+    </footer>
   {:else}
     <div class="body">
       <div class="form">
-        <div class="eyebrow">Shared across every PR</div>
         <div class="field">
           <label for="pr-title">Title</label>
-          <input id="pr-title" class="input" bind:value={title} placeholder="What this change does" />
-          <span class="muted small">Sent as “{view.titlePrefix}: {bareTitle(title, view.titlePrefix) || '…'}”</span>
+          <div class="input prefixed">
+            <span class="mono muted">{view.titlePrefix}:</span>
+            <input id="pr-title"
+                   bind:value={() => bareTitle(title, view.titlePrefix), (v) => { if (v !== bareTitle(title, view.titlePrefix)) title = v }}
+                   placeholder="What this change does" />
+          </div>
         </div>
         <div class="field grow">
           <div class="label-row">
             <label for="pr-body">Description</label>
             <span class="muted small label-tools">
-              {#if edited}<span>Draft kept until you publish · <button class="link" onclick={revert}>Revert</button></span>{/if}
+              <span>Shared across every PR{#if edited} · draft saved · <button class="link" onclick={revert}>Revert</button>{/if}</span>
               <button class="link" disabled={drafting} onclick={draftFromCommits}
-                title="Fill in from the Jira ticket and each repo's commits">{drafting ? 'Drafting…' : confirmReplace ? 'Replace the description?' : 'Draft from commits'}</button>
+                      title="Fill in from the Jira ticket and each repo's commits">{drafting ? 'Drafting…' : confirmReplace ? 'Replace the description?' : 'Draft from commits'}</button>
             </span>
           </div>
           <MarkdownEditor id="pr-body" bind:value={body} placeholder="What was wrong, what changed, how it was verified" />
@@ -191,20 +195,11 @@
           <label for="pr-reviewers">Reviewers</label>
           <ReviewerPicker id="pr-reviewers" changeId={view.id} bind:value={reviewers} />
         </div>
-        <div class="toggles">
-          <label class="toggle"><input type="checkbox" bind:checked={draft} onchange={plan} />Open new PRs as drafts</label>
-          {#if hasDrafts}
-            <label class="toggle"><input type="checkbox" bind:checked={ready} onchange={plan} />Mark drafts ready for review</label>
-          {/if}
-          <label class="toggle" title="Needed after Sync rebased a branch that was already pushed">
-            <input type="checkbox" bind:checked={forceWithLease} />Push with --force-with-lease
-          </label>
-        </div>
       </div>
 
       <div class="plan">
         <div class="plan-head">
-          <div class="eyebrow">Per repo, in merge order</div>
+          <span class="eyebrow">What happens · in merge order</span>
           <button class="icon-btn" aria-label="Re-check plan" title="Re-check" onclick={plan}>
             <Icon name="refresh" spin={planning} />
           </button>
@@ -214,44 +209,45 @@
         {:else}
           {#each preview.items as it (it.repo)}
             <div class="item" class:skip={it.action === 'skip'}>
-              <div class="level mono">{it.level}</div>
-              <div class="stack">
-                <div class="mono">{it.repo}</div>
+              <div class="row">
+                <span class="mono repo">{it.repo}</span>
                 {#if it.error}
-                  <div class="small warn selectable">{it.error}</div>
+                  <span class="pill blocked">Blocked</span>
+                {:else if it.action === 'create'}
+                  <span class="pill open">Open PR</span>
+                {:else if it.action === 'update'}
+                  <span class="pill">Update #{prNumber(it.url)}{it.ready ? ' · ready' : ''}</span>
                 {:else}
-                  <div class="small" class:muted={it.action === 'skip'}>{it.note}</div>
-                  {#if it.dirty && it.action !== 'skip'}<div class="small warn">{it.dirty} uncommitted files will be left out</div>{/if}
+                  <span class="pill skip">Skip</span>
                 {/if}
               </div>
-            </div>
-          {/each}
-          {#if relatedPreview.length > 1 || view.ticket}
-            <div class="related mono">
-              <div class="muted">Kept in every PR{relatedPreview.length > 1 ? ' · numbers fill in as they open' : ''}</div>
-              {#if view.ticket}<div>Jira: {view.ticket.split('/').pop()}{view.title ? ` · ${view.title}` : ''}</div>{/if}
-              {#if relatedPreview.length > 1}
-                <div>### Related PRs — merge in this order</div>
-                <table>
-                  <thead><tr><th>Step</th><th>Repo</th><th>PR</th></tr></thead>
-                  <tbody>
-                    {#each relatedPreview as r (r.repo)}<tr><td class="step">{r.step}</td><td>{r.repo}</td><td>{r.pr}</td></tr>{/each}
-                  </tbody>
-                </table>
-                {#if sharedStep}<div class="muted">PRs sharing a step can merge in either order.</div>{/if}
+              {#if it.error}
+                <div class="small warn selectable">{it.error}</div>
+              {:else}
+                <div class="small muted">{it.note}</div>
+                {#if it.dirty && it.action !== 'skip'}<div class="small warn">{it.dirty} uncommitted files will be left out</div>{/if}
               {/if}
             </div>
-          {/if}
+          {/each}
+          {#if sharedStep}<p class="muted small">Repos sharing a step can merge in either order.</p>{/if}
         {/if}
       </div>
     </div>
-    <div class="foot">
-      <span class="muted small">Pushes each leg with commits, opens missing PRs, then refreshes the Related PRs block.</span>
-      <button class="btn primary" disabled={publishing || planning || acting.length === 0} onclick={publish}>
-        <Icon name="send" spin={publishing} />
-        {#if acting.length === 0}Nothing to publish{:else if creating === acting.length}Open {creating} PR{creating === 1 ? '' : 's'}{:else if creating === 0}Update {acting.length} PR{acting.length === 1 ? '' : 's'}{:else}Publish {acting.length} PR{acting.length === 1 ? '' : 's'}{/if}
-      </button>
-    </div>
+    <footer class="foot">
+      <label class="toggle"><input type="checkbox" bind:checked={draft} onchange={plan} />Open new PRs as drafts</label>
+      {#if hasDrafts}
+        <label class="toggle"><input type="checkbox" bind:checked={ready} onchange={plan} />Mark drafts ready</label>
+      {/if}
+      <label class="toggle" title="Needed after Sync rebased a branch that was already pushed">
+        <input type="checkbox" bind:checked={forceWithLease} />Push with --force-with-lease
+      </label>
+      <span class="grow"></span>
+      <button class="btn" onclick={onclose}>Cancel</button>
+      <button class="btn primary"
+              title="Pushes each leg with commits, opens missing PRs, then refreshes the Related PRs block"
+              disabled={publishing || planning || acting.length === 0}
+              onclick={publish}><Icon name="send" spin={publishing} />{publishLabel}</button>
+    </footer>
   {/if}
 </div>
 
@@ -259,41 +255,42 @@
   .scrim { position: fixed; inset: 0; background: var(--scrim); }
   .sheet {
     position: fixed; top: 48px; bottom: 32px; left: 50%; transform: translateX(-50%);
-    width: min(1120px, calc(100vw - 80px)); background: var(--bg); border: 1px solid var(--line-2);
-    border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
+    width: min(1000px, calc(100vw - 80px)); background: var(--panel); border: 1px solid var(--line-2);
+    border-radius: 14px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
   }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; padding: 22px 24px 0; }
-  h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 26px; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 22px; }
+  .close { margin-left: auto; }
   .small { font-size: 12px; }
-  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: 20px; padding: 20px 24px; }
-  .form, .plan { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
-  .form { padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
-  .grow { flex: 1; min-height: 0; }
+  .grow { flex: 1; }
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 380px; }
+  .form, .plan { display: flex; flex-direction: column; min-height: 0; padding: 20px 22px; }
+  .form { gap: 16px; border-right: 1px solid var(--line); }
+  .field.grow { min-height: 0; }
+  .prefixed { display: flex; align-items: center; gap: 8px; }
+  .prefixed:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+  .prefixed .mono { font-size: 13px; flex-shrink: 0; }
+  .prefixed input { flex: 1; min-width: 0; align-self: stretch; border: 0; background: transparent; outline: none; }
   .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   .label-tools { display: flex; gap: 14px; align-items: baseline; }
   .link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
-  .toggles { display: flex; flex-direction: column; gap: 8px; }
-  .toggle { display: flex; gap: 10px; align-items: center; font-size: 13px; cursor: pointer; }
-  .toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
-  .plan { overflow: auto; }
+  .plan { gap: 10px; overflow: auto; }
+  .plan p { margin: 0; }
   .plan-head { display: flex; justify-content: space-between; align-items: center; }
-  .item { display: flex; gap: 14px; padding: 13px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .item.skip { background: transparent; }
-  .level { width: 22px; height: 22px; border-radius: 6px; background: var(--text); color: var(--bg); display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
-  .stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-  .related {
-    display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px dashed var(--line-2);
-    border-radius: 10px; background: var(--nav); font-size: 12.5px; color: var(--text-2);
-  }
-  .related table { border-collapse: collapse; width: 100%; }
-  .related th, .related td { padding: 4px 10px; border: 1px solid var(--line); text-align: left; font-weight: normal; }
-  .related th { color: var(--muted); }
-  .related .step { text-align: center; width: 48px; }
-  .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
-  .results { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px 0; flex: 1; }
-  .results .foot { margin-top: auto; padding-left: 0; padding-right: 0; justify-content: flex-end; }
+  .item { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .item.skip { opacity: 0.7; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .repo { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pill { flex-shrink: 0; padding: 2px 8px; border-radius: 6px; font-size: 12px; background: var(--raised); color: var(--text-2); }
+  .pill.open { background: var(--accent-bg); color: var(--accent-text); }
+  .pill.blocked { background: var(--warn-bg); color: var(--warn-text); }
+  .pill.skip { background: transparent; color: var(--muted); }
+  .foot { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-top: 1px solid var(--line); }
+  .toggle { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); cursor: pointer; }
+  .results { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; }
+  .results + .foot { justify-content: flex-end; }
   .slack { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-  .slack pre { margin: 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
-  .result { display: flex; gap: 12px; align-items: center; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .slack pre { margin: 0; padding: 12px 14px; background: var(--nav); border: 1px solid var(--line); border-radius: 10px; white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
+  .result { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
   .name { width: 280px; flex-shrink: 0; }
 </style>

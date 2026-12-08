@@ -69,6 +69,8 @@
     return item.updated ? `Updated ${ago(item.updated, now)} ago` : ''
   }
 
+  const waitingShort = (item: QueueItem) => (item.statusSince ? ago(item.statusSince, now) : item.updated ? `${ago(item.updated, now)} ago` : '')
+
   function retestNote(key: string): string {
     const r = lastTest(key)
     return r ? `Retest · you failed it ${ago(r.at, now)} ago` : ''
@@ -243,23 +245,25 @@
 
   {#each groups as g (g.status)}
     <section class="group" aria-label={g.status}>
-      <div class="group-head eyebrow"><span>{g.status} · {g.items.length}</span><span>PRs · CI</span></div>
+      <div class="cells head eyebrow"><span class="span2">{g.status} · {g.items.length}</span><span>PRs</span><span>Assignee</span><span class="right">Waiting</span><span></span></div>
       {#each g.items as item (item.key)}
         {@const c = ci(item)}
         {@const testing = tester.state.sessions.some((s) => s.key === item.key)}
         {@const retest = retestNote(item.key)}
-        <article class="row" class:testing>
-          <div class="stack grow">
-            <div class="meta small">
-              <button class="link mono" onclick={() => api.openURL(item.url)}>{item.key}</button>
-              {#if item.priority}<span class:urgent={URGENT.includes(item.priority.toLowerCase())} class:muted={!URGENT.includes(item.priority.toLowerCase())}>{item.priority}</span>{/if}
-              <span class="muted">{[item.type, item.assignee || UNASSIGNED].filter(Boolean).join(' · ')}</span>
-              {#if retest}<span class="tag warn-tag">{retest}</span>{/if}
-            </div>
+        <article class="cells row" class:testing>
+          <button class="link mono key" onclick={() => api.openURL(item.url)}>{item.key}</button>
+          <div class="stack">
             <div class="title">{item.summary}</div>
-            <div class="small muted">{waiting(item)}</div>
+            {#if item.priority || item.type || retest}
+              <div class="meta small">
+                {#if item.priority}<span class:urgent={URGENT.includes(item.priority.toLowerCase())} class:muted={!URGENT.includes(item.priority.toLowerCase())}>{item.priority}</span>{/if}
+                {#if item.type}<span class="muted">{item.type}</span>{/if}
+                {#if retest}<span class="tag warn-tag">{retest}</span>{/if}
+              </div>
+            {/if}
           </div>
-          <div class="prs">
+          <div class="stack">
+            <span class="ci small"><span class="dot {c.tone}"></span><span class={c.tone}>{c.text}</span></span>
             {#if item.prs.length}
               <div class="chips">
                 {#each item.prs as p (p.url)}
@@ -267,8 +271,9 @@
                 {/each}
               </div>
             {/if}
-            <span class="small {c.tone}">{c.text}</span>
           </div>
+          <span class="small sub">{item.assignee || UNASSIGNED}</span>
+          <span class="small muted right" title={waiting(item)}>{waitingShort(item)}</span>
           <div class="act">
             <button class="btn small" class:primary={testing || item.key === suggested} onclick={() => navigate({ name: 'test', id: item.key })}>
               {testing ? 'Testing now →' : isRetest(item.key) ? 'Retest' : 'Test'}
@@ -327,21 +332,28 @@
   .done ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   .done li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 10px; align-items: start; }
   p { margin: 0; }
-  .group { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex-shrink: 0; }
-  .group-head { display: flex; justify-content: space-between; padding: 9px 16px; background: var(--panel); }
-  .group-head span:last-child { width: 240px; }
-  .row { display: grid; grid-template-columns: minmax(0, 1fr) 240px 110px; gap: 20px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--line); }
-  .group-head + .row { border-top: 0; }
+  .group { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; flex-shrink: 0; background: var(--panel); }
+  .cells { display: grid; grid-template-columns: 100px minmax(0, 1fr) 220px 130px 80px 110px; gap: 16px; align-items: center; padding: 12px 16px; }
+  .cells > * { min-width: 0; }
+  .head { padding: 10px 16px; border-bottom: 1px solid var(--line); }
+  .span2 { grid-column: span 2; }
+  .right { text-align: right; }
+  .row { border-top: 1px solid var(--line); background: var(--bg); }
+  .head + .row { border-top: 0; }
   .row.testing { background: var(--ok-bg); }
-  .row.skeleton { height: 72px; padding: 0; border-top: 1px solid var(--line); animation: pulse 1.4s ease-in-out infinite; }
+  .key { justify-self: start; font-size: 13px; }
+  .ci { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .row.skeleton { height: 64px; padding: 0; border-top: 1px solid var(--line); animation: pulse 1.4s ease-in-out infinite; }
   .row.skeleton:first-child { border-top: 0; }
   @keyframes pulse { 50% { opacity: 0.5; } }
   .meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .urgent { color: var(--warn-text); }
   .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
   .warn-tag { color: var(--warn-text); background: var(--warn-bg); border: 1px solid var(--warn-border); }
-  .title { font-size: 15px; font-weight: 500; }
-  .prs { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .title { font-size: 14px; font-weight: 500; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--raised); font-size: 11.5px; color: var(--text-2); cursor: pointer; }
   .chip:hover { color: var(--text); }

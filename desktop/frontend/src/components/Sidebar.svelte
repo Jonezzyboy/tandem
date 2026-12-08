@@ -27,9 +27,37 @@
     }
   }
 
-  function toggleStack(key: string) {
-    collapsed[key] = !collapsed[key]
+  // With no choice recorded, a stack is open only while it holds the change on screen.
+  function expanded(e: Entry): boolean {
+    const c = collapsed[e.key]
+    return c === undefined ? e.parts.some((p) => p.id === currentChange) : !c
+  }
+
+  function toggleStack(e: Entry) {
+    collapsed[e.key] = expanded(e)
     try { localStorage.setItem(COLLAPSED, JSON.stringify(collapsed)) } catch {}
+  }
+
+  type PartState = 'merged' | 'open' | 'blocked' | 'failing' | 'none'
+  const STATES: Record<PartState, string> = { merged: 'merged', open: 'open', blocked: 'blocked', failing: 'failing', none: 'without a PR' }
+  const partState = (p: ChangeSummary): PartState =>
+    p.merged ? 'merged' : !p.remote ? 'none' : p.failing ? 'failing' : p.blocked ? 'blocked' : 'open'
+
+  function tally(e: Entry): Record<PartState, number> {
+    const t = { merged: 0, open: 0, blocked: 0, failing: 0, none: 0 }
+    for (const p of e.parts) t[partState(p)]++
+    return t
+  }
+
+  const barLabel = (e: Entry) =>
+    Object.entries(tally(e)).filter(([, n]) => n).map(([s, n]) => `${n} ${STATES[s as PartState]}`).join(', ')
+
+  function summary(e: Entry): { text: string; tone: string } {
+    const t = tally(e)
+    if (t.failing) return { text: `${t.failing} failing`, tone: 'warn' }
+    if (t.blocked) return { text: `${t.blocked} blocked`, tone: 'muted' }
+    if (t.none) return { text: `${t.none} without a PR`, tone: 'muted' }
+    return { text: t.merged === e.parts.length ? 'all parts merged' : 'all parts ready to merge', tone: 'ok' }
   }
 
   const flat = (entries: Entry[]) => entries.flatMap((e) => e.parts.map((p) => p.id))
@@ -151,7 +179,7 @@
       // Keeps moves and the release coming while the pointer is outside the window.
       try { drag.el.setPointerCapture(e.pointerId) } catch {}
       const entry = active[drag.from]
-      if (entry.parts.length > 1 && !collapsed[entry.key]) {
+      if (entry.parts.length > 1 && expanded(entry)) {
         folding = entry.key
         const d = drag
         tick().then(() => {
@@ -248,14 +276,15 @@
 
 {#snippet stackBody(entry: Entry, n: number, live: boolean, i = -1)}
   {@const root = entry.parts[0]}
-  {@const open = !collapsed[entry.key] && folding !== entry.key}
+  {@const open = expanded(entry) && folding !== entry.key}
   {@const merged = entry.parts.filter((p) => p.merged && !isLanded(entry))}
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
   {@const within = entry.parts.some((p) => p.id === currentChange)}
+  {@const sum = summary(entry)}
   <div class="stack">
     <div class="stack-head" class:active={!open && within}>
       <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
-        onclick={() => toggleStack(entry.key)}>
+        onclick={() => toggleStack(entry)}>
         <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
       </button>
@@ -268,25 +297,27 @@
           {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
         </span>
         <span class="title strong">{root.title || 'Untitled change'}</span>
+        <span class="segments" role="img" aria-label={barLabel(entry)}>
+          {#each entry.parts as p (p.id)}<span class="seg {partState(p)}"></span>{/each}
+        </span>
+        {#if !open}<span class="headline {sum.tone}">{sum.text}</span>{/if}
       </button>
     </div>
     {#if open}
       <div class="parts" role="list" aria-label="Parts of {root.title || root.id}">
         {#if merged.length}
           <button class="fold merged-fold" onclick={() => (showMerged[entry.key] = !showMerged[entry.key])} aria-expanded={!!showMerged[entry.key]}>
-            <Icon name="check" size={12} />{merged.length} merged{showMerged[entry.key] ? ' · hide' : ''}
+            {merged.length} merged · {showMerged[entry.key] ? 'hide' : 'show'}
           </button>
         {/if}
         {#each shown as p (p.id)}
           <div class="part-wrap" role="listitem">
             <button class="change part-row" class:active={currentChange === p.id} class:done={p.merged}
-              onclick={() => { if (!justDragged) navigate({ name: 'change', id: p.id }) }} title={p.id}>
-              <span class="part-line">
-                <span class="num mono">{p.part}</span>
-                <span class="title">{p.title || p.id}</span>
-                {#if p.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
-              </span>
-              <span class="headline {p.tone}">{p.headline}</span>
+              onclick={() => { if (!justDragged) navigate({ name: 'change', id: p.id }) }} title="{p.id} · {p.headline}">
+              <span class="num mono">{p.part}</span>
+              <span class="title">{p.title || p.id}</span>
+              {#if p.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
+              <span class="dot {partState(p)}" role="img" aria-label={STATES[partState(p)]}></span>
             </button>
             {#if live}{@render quickSwitch(p)}{/if}
           </div>
@@ -495,13 +526,15 @@
   }
   .change-wrap:hover > .quick-switch, .part-wrap:hover > .quick-switch, .quick-switch:focus-visible, .quick-switch.busy { opacity: 1; }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .stack { padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+  .drag-card > .stack { border-color: transparent; }
   /* One surface for the chevron and the name, so hover and selection cover both. */
   .stack-head { display: flex; align-items: flex-start; border-radius: 8px; }
-  .stack-head:hover { background: var(--panel); }
+  .stack-head:hover { background: var(--hover); }
   .stack-head.active { background: var(--selected); }
   .stack-head .stack-name, .stack-head .stack-name:hover { background: transparent; }
   .chevron-btn {
-    flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 6px -6px 0 4px; padding: 0;
+    flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 3px -6px 0 2px; padding: 0;
     border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
     transition: color 120ms ease, transform 160ms var(--ease-out);
   }
@@ -512,24 +545,31 @@
     .change-wrap, .drag-card, .drag-card.landing, .chevron { transition: none; }
   }
   .chevron.open { transform: rotate(90deg); }
-  .stack-name { flex: 1; min-width: 0; }
+  .stack-name { flex: 1; min-width: 0; gap: 3px; padding: 6px 8px 8px; }
   .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
   .title.strong { font-weight: 600; }
-  .parts { display: flex; flex-direction: column; gap: 2px; margin: 0 0 4px 15px; padding-left: 8px; border-left: 2px solid var(--line-2); }
+  .segments { display: flex; gap: 3px; margin-top: 3px; }
+  .seg { flex: 1; height: 4px; border-radius: 2px; }
+  .seg, .dot { background: var(--line-2); }
+  .seg.merged, .dot.merged { background: var(--ok); }
+  .seg.open, .dot.open { background: var(--accent-text); }
+  .seg.blocked, .dot.blocked { background: var(--warn); }
+  .seg.failing, .dot.failing { background: var(--danger); }
+  .parts { display: flex; flex-direction: column; gap: 2px; }
   .part-wrap { position: relative; }
-  .part-row { padding: 7px 10px; }
-  .part-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-  .part-line .title { flex: 1; min-width: 0; }
-  .part-line .live { align-self: center; }
-  .part-row .headline { padding-left: 18px; }
+  .part-row { flex-direction: row; align-items: center; gap: 10px; padding: 7px 8px 7px 10px; border-radius: 7px; }
+  .part-row:hover { background: var(--hover); }
+  .part-row.active { background: var(--selected); }
+  .part-row .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .part-row.done .title { color: var(--muted); }
-  .num { flex-shrink: 0; width: 10px; font-size: 12px; color: var(--muted); }
+  .dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
+  .num { flex-shrink: 0; width: 16px; text-align: right; font-size: 12px; color: var(--muted); }
   .part-row.active .num { color: var(--accent-text); }
   .merged-fold {
-    display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin: 2px 0 2px 10px; padding: 2px 6px;
-    border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--ok-text); cursor: pointer;
+    align-self: flex-start; margin: 0 0 2px 22px; padding: 2px 6px;
+    border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--muted); cursor: pointer;
   }
-  .merged-fold:hover { background: var(--panel); }
+  .merged-fold:hover { color: var(--text); background: var(--hover); }
   .row > :global(kbd) { flex-shrink: 0; }
   .id { font-size: 12px; color: var(--accent-text); }
   .status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
