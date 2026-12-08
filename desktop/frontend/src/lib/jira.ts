@@ -1,6 +1,8 @@
 // Keep in sync with jira.Parse in internal/jira.
 const key = /^[A-Z][A-Z0-9_]+-[0-9]+$/
 
+export const isKey = (s: string) => key.test(s)
+
 // parseTicket finds the issue in a Jira link: a /browse/KEY page, or a board
 // or search page with ?selectedIssue=KEY.
 export function parseTicket(text: string): { key: string; url: string } | null {
