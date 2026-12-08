@@ -50,48 +50,49 @@
 
 <div class="scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="share-title">
-  <div class="top">
-    <div>
-      <div class="mono muted small">{view.id} / share</div>
-      <h2 id="share-title">Share with a tester</h2>
+  <header class="top">
+    <h2 id="share-title">Share with a tester</h2>
+    <button class="icon-btn close" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+  </header>
+  <div class="body">
+    <div class="group">
+      <span class="eyebrow">The link sets up</span>
+      <div class="tags">
+        {#each view.legs as l (l.repo)}
+          <span class="tag mono" title={l.repo}>{l.name} · {view.branch}{l.pr ? ` · #${l.pr.number}` : ''}</span>
+        {/each}
+      </div>
+      {#if unopened.length}<span class="small warn">No PR yet for {unopened.join(', ')}: push the branch so the tester can get it.</span>{/if}
     </div>
-    <button class="icon-btn" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+    <div class="field">
+      <label for="share-note">Note for the tester <span class="muted">· optional</span></label>
+      <textarea id="share-note" class="input" rows="4" bind:value={note} placeholder="Setup, test data, feature flags…"></textarea>
+    </div>
+    <div class="link mono small selectable">{links?.web ?? 'Making the link…'}</div>
   </div>
-  <p class="muted lead">The link opens this change in the tester's Tandem with every repo's branch, the PRs and the Jira ticket filled in, so they don't have to find them.</p>
-  <label class="field">
-    <span>Note for the tester <span class="muted small">· optional</span></span>
-    <textarea class="input" rows="3" bind:value={note} placeholder="Setup, test data, feature flags…"></textarea>
-  </label>
-  <div class="field">
-    <span>What it sets up</span>
-    <ul class="repos mono small">
-      {#each view.legs as l (l.repo)}
-        <li><span>{l.repo}</span><span class="muted">{view.branch}{l.pr ? ` · #${l.pr.number}` : ''}</span></li>
-      {/each}
-    </ul>
-    {#if unopened.length}<span class="small warn">No PR yet for {unopened.join(', ')}: push the branch so the tester can get it.</span>{/if}
-  </div>
-  <div class="link mono small selectable">{links?.web ?? 'Making the link…'}</div>
-  <div class="foot">
+  <footer class="foot">
+    <span class="small muted">Opens in the tester's Tandem with every branch, PR and the Jira ticket filled in</span>
     <button class="btn" disabled={stale} onclick={() => copy('slack')}>{copied === 'slack' ? 'Copied' : 'Copy for Slack'}</button>
     <button class="btn primary" disabled={stale} onclick={() => copy('link')}><Icon name="link" />{copied === 'link' ? 'Copied' : 'Copy link'}</button>
-  </div>
+  </footer>
 </div>
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
   .sheet {
-    position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); z-index: 31; width: min(600px, calc(100vw - 48px));
-    max-height: 80vh; overflow: auto; display: flex; flex-direction: column; gap: 16px; padding: 22px 24px;
-    background: var(--bg); border: 1px solid var(--line-2); border-radius: 16px; box-shadow: 0 24px 60px var(--shadow);
+    position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); z-index: 31; width: min(640px, calc(100vw - 48px));
+    max-height: 80vh; display: flex; flex-direction: column;
+    background: var(--panel); border: 1px solid var(--line-2); border-radius: 14px; box-shadow: 0 24px 60px var(--shadow);
   }
-  .top { display: flex; justify-content: space-between; align-items: flex-start; }
-  h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 24px; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
+  h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 22px; }
+  .close { margin-left: auto; }
   .small { font-size: 12px; }
-  .lead { margin: 0; font-size: 13.5px; line-height: 1.55; }
-  .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-  .repos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-  .repos li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
-  .link { padding: 10px 12px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line); overflow-wrap: anywhere; color: var(--text-2); max-height: 84px; overflow-y: auto; }
-  .foot { display: flex; justify-content: flex-end; gap: 10px; }
+  .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding: 20px 22px; }
+  .group { display: flex; flex-direction: column; gap: 8px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { padding: 5px 10px; border-radius: 8px; background: var(--raised); font-size: 12px; }
+  .link { padding: 8px 12px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line); overflow-wrap: anywhere; color: var(--muted); max-height: 84px; overflow-y: auto; }
+  .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
+  .foot span { flex: 1; min-width: 0; }
 </style>
