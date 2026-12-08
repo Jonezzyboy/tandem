@@ -284,16 +284,16 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 }
 
 // rebaseDir is where branch can be rebased without disturbing the user: the
-// leg's own checkout when it has branch checked out and no uncommitted work,
-// else a temporary worktree, which done removes.
+// leg's own checkout (clone or worktree) when it has branch checked out and no
+// uncommitted work, else a temporary worktree, which done removes.
 func rebaseDir(ctx context.Context, l *change.Leg, branch string) (string, func(), error) {
 	dir := l.Dir()
-	if l.Worktree != "" || gitx.CurrentBranch(ctx, dir) == branch {
-		out, err := gitx.Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
+	if gitx.CurrentBranch(ctx, dir) == branch {
+		n, err := gitx.Dirty(ctx, dir)
 		if err != nil {
 			return "", nil, err
 		}
-		if out != "" {
+		if n > 0 {
 			return "", nil, fmt.Errorf("uncommitted files on %s: commit or stash them to move it", branch)
 		}
 		return dir, func() {}, nil
