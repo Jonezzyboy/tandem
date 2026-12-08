@@ -146,10 +146,8 @@ func branchBase(ctx context.Context, dir, branch string, preferLocal bool) gitx.
 // sitting on a new c's branch get c. A base no change tracks is reported on
 // its result.
 func linkStack(store change.Store, c *change.Change, created bool, results []AddResult) error {
-	all, err := store.List()
-	if err != nil {
-		return err
-	}
+	// List still returns the readable changes when another one is corrupt.
+	all, _ := store.List()
 	byBranch := map[string]*change.Change{}
 	for _, x := range all {
 		if x.ID != c.ID {
