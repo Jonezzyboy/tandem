@@ -69,7 +69,7 @@
     .sq:not(.current):hover { box-shadow: inset 0 0 0 1px var(--line-2); }
   }
   .of { margin-left: 4px; }
-  .next { min-height: 26px; margin-left: 4px; }
+  .next { margin-left: 4px; }
   .part { min-width: 360px; }
   .part[aria-current='page'] { background: var(--selected); }
   .n { width: 18px; font-size: 12px; }

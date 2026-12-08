@@ -863,15 +863,16 @@
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 16px; border-radius: 12px;
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
-  .seg { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .seg { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
   .seg + .seg { padding-left: 20px; border-left: 1px solid var(--line-2); }
   .seg > .eyebrow { margin-right: 2px; flex-shrink: 0; }
-  .ticket-seg { flex: 0 1 auto; }
+  /* The ticket title gives up its width first, so the row wraps only when nothing else fits. */
+  .ticket-seg { flex: 1 1 160px; }
   .ticket-seg.editing { flex: 1 1 420px; }
-  .ticket-title { min-width: 0; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .ticket-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   .ticket-input { flex: 1; min-height: 30px; }
   .order-seg { flex-wrap: wrap; font-size: 12px; }
-  .context-tools { display: flex; align-items: center; gap: 14px; margin-left: auto; }
+  .context-tools { display: flex; align-items: center; gap: 14px; margin-left: auto; flex-shrink: 0; }
   /* Lets a wide description table scroll instead of stretching the row. */
   .ticket-details { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
