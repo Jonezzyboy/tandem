@@ -359,9 +359,12 @@ func TestLinkGoUsesLocalUpstreamUntilTestingEnds(t *testing.T) {
 		t.Errorf("record after a retried end lists %+v, want every repo tested", rec.Repos)
 	}
 	for _, st := range steps {
-		if st.Repo == "acme/api" && !strings.Contains(st.Message, "put back go.mod/go.sum in the root") {
-			t.Errorf("api end step = %q, want the rewritten go.mod put back", st.Message)
+		if st.Repo == "acme/api" && !strings.Contains(st.Message, "stashed go.mod/go.sum changes in the root") {
+			t.Errorf("api end step = %q, want the rewritten go.mod stashed", st.Message)
 		}
+	}
+	if list := git(t, api, "stash", "list"); !strings.Contains(list, "tandem: go.mod/go.sum") {
+		t.Errorf("stash list = %q, want the rewritten go.mod kept", list)
 	}
 	for _, f := range []string{"go.work", "go.work.sum"} {
 		if _, err := os.Stat(filepath.Join(api, f)); err == nil {
@@ -370,5 +373,20 @@ func TestLinkGoUsesLocalUpstreamUntilTestingEnds(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(filepath.Join(web, "go.work")); string(got) != own {
 		t.Errorf("web's own go.work = %q, want it untouched", got)
+	}
+}
+
+func TestStashSavingNothingIgnoresAnOlderStash(t *testing.T) {
+	f := newFixture(t)
+	_, _, dir := f.repo("api")
+	ctx := context.Background()
+	write(t, filepath.Join(dir, "app.txt"), "old\n")
+	git(t, dir, "stash", "push", "--quiet")
+	if sha, err := stash(ctx, dir, "nothing"); err != nil || sha != "" {
+		t.Fatalf("stash of a clean tree = %q, %v; want none", sha, err)
+	}
+	write(t, filepath.Join(dir, "app.txt"), "new\n")
+	if sha, err := stash(ctx, dir, "work"); err != nil || sha != git(t, dir, "rev-parse", "refs/stash") {
+		t.Fatalf("stash = %q, %v; want the new stash", sha, err)
 	}
 }
