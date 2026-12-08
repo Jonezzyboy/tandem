@@ -37,34 +37,61 @@
 
   <div class="group">
     <div class="eyebrow label">Testing now</div>
-    {#each sessions as current (current.key)}
-      {@const checks = current.checks ?? []}
-      {@const checked = checks.filter((c) => c.done).length}
-      {@const pull = behind(current.key)}
-      <div class="now" class:active={app.route.name === 'test' && app.route.id === current.key}>
-        <button class="now-open" onclick={() => navigate({ name: 'test', id: current.key })}>
-          <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
-          {#if current.title}<span class="now-title">{current.title}</span>{/if}
-          {#if pull > 0}
-            <span class="small warn">{pull} new commit{pull === 1 ? '' : 's'} to pull</span>
-          {:else}
-            <span class="small ok-text">{current.repos.length} repo{current.repos.length === 1 ? '' : 's'} on {current.key}</span>
-          {/if}
-          {#if checks.length}
-            <span class="small muted">{checked} of {checks.length} checks</span>
-            <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
-          {/if}
-        </button>
-        <button class="btn small back" disabled={tester.finishing} onclick={() => backToMain(current.key)}>
-          <Icon name="refresh" size={14} spin={tester.finishing} />Back to main
-        </button>
+    {#if sessions.length > 1}
+      <div class="many">
+        {#each sessions as current (current.key)}
+          {@const checks = current.checks ?? []}
+          {@const checked = checks.filter((c) => c.done).length}
+          {@const pull = behind(current.key)}
+          {@const out = current.repos.length > 0}
+          <div class="row" class:active={app.route.name === 'test' && app.route.id === current.key}>
+            <button class="row-open" onclick={() => navigate({ name: 'test', id: current.key })}>
+              <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
+              {#if current.title}<span class="row-title">{current.title}</span>{/if}
+              <span class="small muted">
+                {#if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length}{` · ${checked}/${checks.length} checks`}{/if}
+              </span>
+            </button>
+            <button class="icon-btn row-back" disabled={tester.finishing} onclick={() => backToMain(current.key)}
+              aria-label="{out ? 'Back to main' : 'Stop testing'}: {current.key}" title={out ? 'Back to main' : 'Stop testing'}>
+              <Icon name={out ? 'refresh' : 'close'} size={14} spin={tester.finishing} />
+            </button>
+          </div>
+        {/each}
       </div>
     {:else}
-      <div class="idle">
-        <span class="dot"></span>
-        <span>Nothing checked out. Your repos are on their main branches.</span>
-      </div>
-    {/each}
+      {#each sessions as current (current.key)}
+        {@const checks = current.checks ?? []}
+        {@const checked = checks.filter((c) => c.done).length}
+        {@const pull = behind(current.key)}
+        {@const out = current.repos.length > 0}
+        <div class="now" class:active={app.route.name === 'test' && app.route.id === current.key}>
+          <button class="now-open" onclick={() => navigate({ name: 'test', id: current.key })}>
+            <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
+            {#if current.title}<span class="now-title">{current.title}</span>{/if}
+            {#if pull > 0}
+              <span class="small warn">{pull} new commit{pull === 1 ? '' : 's'} to pull</span>
+            {:else if out}
+              <span class="small ok-text">{current.repos.length} repo{current.repos.length === 1 ? '' : 's'} on {current.key}</span>
+            {:else}
+              <span class="small muted">Nothing checked out</span>
+            {/if}
+            {#if checks.length}
+              <span class="small muted">{checked} of {checks.length} checks</span>
+              <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
+            {/if}
+          </button>
+          <button class="btn small back" disabled={tester.finishing} onclick={() => backToMain(current.key)}>
+            {#if out}<Icon name="refresh" size={14} spin={tester.finishing} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing} />Stop testing{/if}
+          </button>
+        </div>
+      {:else}
+        <div class="idle">
+          <span class="dot"></span>
+          <span>Nothing checked out. Your repos are on their main branches.</span>
+        </div>
+      {/each}
+    {/if}
   </div>
 
   <div class="account">
@@ -117,6 +144,14 @@
   .now-id { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ok-text); }
   .now-title { font-size: 14px; line-height: 1.3; }
   .back { justify-content: center; }
+  .many { display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--ok-bg); border: 1px solid var(--ok-border); }
+  .row { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 10px; border-radius: 7px; }
+  .row + .row { border-top: 1px solid var(--ok-border); border-radius: 0 0 7px 7px; }
+  .row.active { background: var(--selected); }
+  .row-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+  .row-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-back { width: 28px; height: 28px; flex-shrink: 0; color: var(--muted); }
+  .row-back:hover:not(:disabled) { color: var(--text); }
   .elapsed { color: var(--muted); font-size: 11px; }
   .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
   .progress > span { display: block; height: 100%; background: var(--ok); }
