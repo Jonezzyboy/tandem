@@ -196,8 +196,9 @@ export function keycaps(shortcut: string): string[] {
 // problem explains why shortcut cannot be given to action id, or is "".
 export function problem(id: string, shortcut: string): string {
   const parts = shortcut.split('+')
-  if (!parts.some((p) => p === 'meta' || p === 'ctrl' || p === 'alt')) {
-    return 'Include ⌘, ⌃ or ⌥ so typing never triggers it'
+  // ⌥ alone types characters (⌥3 is # on a UK keyboard).
+  if (!parts.some((p) => p === 'meta' || p === 'ctrl')) {
+    return 'Include ⌘ or ⌃ so typing never triggers it'
   }
   if (reserved.has(shortcut)) return 'Reserved by macOS or for jumping to a change'
   const taken = actions.find((a) => a.id !== id && shortcutFor(a.id) === shortcut)
