@@ -377,8 +377,10 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 				c := RepoChanges{Repo: t.Name, Commits: []testrun.Commit{}}
 				if repo, err := workspace.Resolve(a.codeRoots(), t.Name); err != nil {
 					c.Error = "not cloned on this machine"
-				} else if c.Commits, err = testrun.Since(ctx, repo.Path, t.Branch, t.SHA); err != nil {
+				} else if commits, err := testrun.Since(ctx, repo.Path, t.Branch, t.SHA); err != nil {
 					c.Error = core.FirstLine(err.Error())
+				} else {
+					c.Commits = commits
 				}
 				p.Changes[i] = c
 			})
