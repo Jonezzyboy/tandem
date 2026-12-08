@@ -15,6 +15,7 @@
   import StackDialog from './StackDialog.svelte'
   import EdgesDialog from './EdgesDialog.svelte'
   import CleanDialog from './CleanDialog.svelte'
+  import DiffDialog from './DiffDialog.svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
   import StackBar from './StackBar.svelte'
@@ -226,7 +227,7 @@
       if (view && !refreshing) refresh()
       return
     }
-    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen) return
+    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen) return
     switch (command) {
       case 'shareTester':
         shareOpen = true
@@ -249,6 +250,7 @@
     }
   }
   let syncOpen = $state(false)
+  let diffOpen = $state(false)
   let undoLegs = $state<string[]>([])
   let undoing = $state(false)
   const loadUndo = () => api.canUndoSync(id).then((l) => (undoLegs = l))
@@ -502,6 +504,9 @@
                 <button role="menuitem" disabled={undoing} onclick={() => { close(); undoSync() }}
                   title="Put {undoLegs.join(', ')} back on the commits they had before the last sync"><span class="label">{undoing ? 'Undoing…' : 'Undo sync'}</span></button>
               {/if}
+              <button role="menuitem" onclick={() => { close(); diffOpen = true }} title="Every leg's committed changes in merge order, with a Viewed tick per file">
+                <span class="label">Review diff…</span>
+              </button>
               <button role="menuitem" disabled={checking !== null} onclick={() => { close(); runChecks() }} title="Runs checks in legs changed since their checks last passed">
                 <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
                 {#if failingChecks.length}<span class="hint warn">{failingChecks.length} failing</span>{/if}
@@ -802,6 +807,9 @@
 
   {#if syncOpen}
     <SyncDialog {id} onclose={() => (syncOpen = false)} onsync={sync} />
+  {/if}
+  {#if diffOpen}
+    <DiffDialog {view} onclose={() => (diffOpen = false)} />
   {/if}
   {#if shareOpen}
     <ShareDialog {view} onclose={() => (shareOpen = false)} />

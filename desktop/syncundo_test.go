@@ -87,6 +87,21 @@ func TestSyncPlanAndUndo(t *testing.T) {
 	}
 }
 
+func TestSyncPlanForecastsConflicts(t *testing.T) {
+	a, clone := syncFixture(t)
+	commitFile(t, clone, "c.txt", "mine")
+	plan, err := a.SyncPlan("X-1")
+	if err != nil || len(plan) != 1 || plan[0].Skip == "" {
+		t.Fatalf("plan = %+v, %v", plan, err)
+	}
+	if got := plan[0].Conflicts; len(got) != 1 || got[0].Path != "c.txt" || got[0].Commit != "c.txt" {
+		t.Errorf("conflicts = %+v", got)
+	}
+	if dirty := gitIn(t, clone, "status", "--porcelain"); dirty != "" {
+		t.Errorf("forecast touched the worktree: %s", dirty)
+	}
+}
+
 func TestUndoSyncLeavesMovedLegs(t *testing.T) {
 	a, clone := syncFixture(t)
 	if _, err := a.Sync("X-1"); err != nil {

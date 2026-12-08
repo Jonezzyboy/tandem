@@ -100,10 +100,18 @@ until you publish.
 
 ![PR composer: a shared title and description, reviewers, and what happens to each repo in merge order](docs/images/composer.png)
 
+### Review the whole change
+
+**Review diff** (under **More**) shows every repo's committed changes on one
+page, in merge order, so you can read the change the way a reviewer will before
+you publish. Tick each file as Viewed; a file that changes again comes back
+unticked.
+
 ### Sync with a preview, and undo
 
 **Sync all** fetches every repo and shows the exact git commands it will run,
-or why a repo will be left alone. **Undo sync** puts each rebased repo back on
+or why a repo will be left alone, including the files that would conflict with
+its base and the commit that changed each one. **Undo sync** puts each rebased repo back on
 its old commit until you next publish.
 
 ![Sync preview: the git commands per repo, and the ones skipped](docs/images/sync.png)
