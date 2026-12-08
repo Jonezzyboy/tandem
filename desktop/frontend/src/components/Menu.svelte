@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
-  let { label, buttonLabel, triggerClass = 'btn', align = 'end', trigger, children }: {
+  let { label, buttonLabel, triggerClass = 'btn', align = 'end', up = false, disabled = false, trigger, children }: {
     label: string
     buttonLabel?: string
     triggerClass?: string
     align?: 'start' | 'end'
+    up?: boolean
+    disabled?: boolean
     trigger: Snippet
     children: Snippet<[close: () => void]>
   } = $props()
@@ -60,11 +62,11 @@
 <svelte:window onpointerdown={outside} />
 
 <div class="menu-root" bind:this={root}>
-  <button bind:this={button} class={triggerClass} aria-haspopup="menu" aria-expanded={open} aria-label={buttonLabel}
+  <button bind:this={button} class={triggerClass} {disabled} aria-haspopup="menu" aria-expanded={open} aria-label={buttonLabel}
     onclick={() => (open = !open)} onkeydown={triggerKey}>{@render trigger()}</button>
   {#if open}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
-    <div class="menu {align}" role="menu" aria-label={label} bind:this={menu} {onkeydown}>
+    <div class="menu {align}" class:up role="menu" aria-label={label} bind:this={menu} {onkeydown}>
       {@render children(close)}
     </div>
   {/if}
@@ -82,6 +84,8 @@
   }
   .menu.end { right: 0; }
   .menu.start { left: 0; transform-origin: top left; }
+  .menu.up { top: auto; bottom: calc(100% + 6px); transform-origin: bottom right; }
+  .menu.up.start { transform-origin: bottom left; }
   @media (prefers-reduced-motion: reduce) {
     .menu { transition: opacity 150ms var(--ease-out); }
   }
