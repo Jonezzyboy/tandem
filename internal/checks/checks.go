@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"gopkg.in/yaml.v3"
@@ -179,6 +180,10 @@ func Run(ctx context.Context, c Check) Result {
 	start := time.Now()
 	cmd := exec.CommandContext(ctx, c.Args[0], c.Args[1:]...)
 	cmd.Dir = c.Dir
+	// Test binaries and sh -c children hold the output open, so stopping must kill the whole group.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
 	// CI=true stops watch-by-default runners such as vitest from waiting forever.
 	cmd.Env = append(os.Environ(), "CI=true")
 	var buf bytes.Buffer
