@@ -3,6 +3,7 @@
   --mono: 'Geist Mono Variable', ui-monospace, monospace;
   --display: 'Bricolage Grotesque Variable', var(--sans);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --scrollbar: 10px;
 }
 
 * { box-sizing: border-box; }
@@ -21,7 +22,7 @@ body {
 
 /* Slim overlay-style scrollbars: WKWebView draws a wide classic gutter whenever a mouse is
    connected. The transparent border insets the thumb; it fills out when grabbed. */
-::-webkit-scrollbar { width: 10px; height: 10px; background: transparent; }
+::-webkit-scrollbar { width: var(--scrollbar); height: var(--scrollbar); background: transparent; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--text) 14%, transparent) content-box;

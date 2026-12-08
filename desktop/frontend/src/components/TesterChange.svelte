@@ -617,7 +617,7 @@
 
 <style>
   .page { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 32px 24px; display: flex; flex-direction: column; gap: 18px; }
+  .scroll { flex: 1; min-height: 0; overflow-y: scroll; padding: 0 calc(32px - var(--scrollbar)) 24px 32px; display: flex; flex-direction: column; gap: 18px; }
   .scroll > * { flex-shrink: 0; }
   header { padding-top: 28px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
   .heading { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
