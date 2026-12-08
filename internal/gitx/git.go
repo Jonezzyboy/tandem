@@ -107,12 +107,9 @@ type Status struct {
 // follow any switch untouched.
 func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) {
 	var s Status
-	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
-	if err != nil {
+	var err error
+	if s.Dirty, err = Dirty(ctx, dir); err != nil {
 		return s, err
-	}
-	if out != "" {
-		s.Dirty = strings.Count(out, "\n") + 1
 	}
 	s.Current = CurrentBranch(ctx, dir)
 	ref := "refs/heads/" + branch
@@ -130,6 +127,15 @@ func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) 
 }
 
 // CountAhead counts commits on ref that base lacks, or 0 when git can't say.
+// Dirty counts files with uncommitted changes, tracked files only.
+func Dirty(ctx context.Context, dir string) (int, error) {
+	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
+	if err != nil || out == "" {
+		return 0, err
+	}
+	return strings.Count(out, "\n") + 1, nil
+}
+
 func CountAhead(ctx context.Context, dir, base, ref string) int {
 	out, err := Run(ctx, dir, "rev-list", "--count", base+".."+ref)
 	if err != nil {
@@ -154,13 +160,11 @@ func Switch(ctx context.Context, dir, branch string) error {
 	if CurrentBranch(ctx, dir) == branch {
 		return nil
 	}
-	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
-	if err != nil {
+	if n, err := Dirty(ctx, dir); err != nil {
 		return err
+	} else if n > 0 {
+		return fmt.Errorf("%d uncommitted files: commit or stash them first", n)
 	}
-	if out != "" {
-		return fmt.Errorf("%d uncommitted files: commit or stash them first", strings.Count(out, "\n")+1)
-	}
-	_, err = Run(ctx, dir, "switch", "--quiet", branch)
+	_, err := Run(ctx, dir, "switch", "--quiet", branch)
 	return err
 }

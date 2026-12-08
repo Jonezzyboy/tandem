@@ -220,16 +220,7 @@ func changeFiles(cc CleanCandidate) []string {
 }
 
 func unpushed(ctx context.Context, c *change.Change, l *change.Leg) int {
-	dir := l.Dir()
-	if !gitx.RefExists(ctx, dir, "refs/remotes/origin/"+c.Branch) || !gitx.RefExists(ctx, dir, "refs/heads/"+c.Branch) {
-		return 0
-	}
-	out, err := gitx.Run(ctx, dir, "rev-list", "--count", "refs/remotes/origin/"+c.Branch+"..refs/heads/"+c.Branch)
-	if err != nil {
-		return 0
-	}
-	n, _ := strconv.Atoi(out)
-	return n
+	return gitx.CountAhead(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch, "refs/heads/"+c.Branch)
 }
 
 // landed reports whether the local branch holds nothing past head, its PR's
