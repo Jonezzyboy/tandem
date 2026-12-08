@@ -119,10 +119,10 @@
 {/if}
 
 <style>
-  /* The header stays put; only the list below it scrolls. */
+  /* The header stays put; only the list below it scrolls. Its scrollbar is always reserved so both edges line up with the header. */
   .page { height: 100%; box-sizing: border-box; padding: 0 32px; display: flex; flex-direction: column; gap: 26px; overflow: hidden; }
   .page > :not(.scroll) { flex-shrink: 0; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -32px; padding: 0 32px 32px; display: flex; flex-direction: column; gap: 26px; }
+  .scroll { flex: 1; min-height: 0; overflow-y: scroll; margin: 0 -32px; padding: 0 calc(32px - var(--scrollbar)) 32px 32px; display: flex; flex-direction: column; gap: 26px; }
   header { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 28px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   .small { font-size: 12px; }
