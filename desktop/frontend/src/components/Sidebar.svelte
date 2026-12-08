@@ -14,6 +14,11 @@
   const active = $derived(activeEntries())
   const landed = $derived(group(app.changes).filter(isLanded))
   const currentChange = $derived(app.route.name === 'change' ? app.route.id : '')
+  // Only ever opened for you, so cleaning up the landed change on screen leaves it open.
+  let landedOpen = $state(false)
+  $effect(() => {
+    if (landed.some((e) => e.parts.some((p) => p.id === currentChange))) landedOpen = true
+  })
 
   const COLLAPSED = 'tandem.collapsedStacks'
   let collapsed = $state<Record<string, boolean>>(loadCollapsed())
@@ -389,7 +394,7 @@
     {/each}
     </div>
     {#if landed.length}
-      <details class="landed" open={landed.some((e) => e.parts.some((p) => p.id === currentChange))}>
+      <details class="landed" bind:open={landedOpen}>
         <summary class="eyebrow label">Landed · {landed.length}</summary>
         <div class="list" role="list">
           {#each landed as entry (entry.key)}
