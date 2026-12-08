@@ -27,6 +27,12 @@ func TestPRTitle(t *testing.T) {
 	if got, _ := PRTitle(plain, ""); got != "app-media-type: App Media Type" {
 		t.Errorf("without a key PRTitle = %q", got)
 	}
+	fix := &change.Change{ID: "fix", Branch: "fix"}
+	for in, want := range map[string]string{"fixes login": "fix: fixes login", "fix: login": "fix: login", "fix login": "fix: login"} {
+		if got, _ := PRTitle(fix, in); got != want {
+			t.Errorf("PRTitle(%q) on change fix = %q, want %q", in, got, want)
+		}
+	}
 	if _, err := PRTitle(&change.Change{ID: "ABC-1"}, "ABC-1:"); err == nil {
 		t.Error("a title of just the ID was accepted")
 	}

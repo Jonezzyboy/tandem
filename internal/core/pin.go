@@ -85,9 +85,9 @@ func Pin(ctx context.Context, c *change.Change, g Graph, commit, push bool) []Pi
 			for _, i := range idx {
 				r := &out[i]
 				e := edges[i]
-				msg := fmt.Sprintf("Pin %s to %s", e.Via, short(r.Rev))
+				msg := fmt.Sprintf("Pin %s to %s", e.Via, ShortSHA(r.Rev))
 				if r.Merged {
-					msg = fmt.Sprintf("Pin %s to merged %s", e.Via, short(r.Rev))
+					msg = fmt.Sprintf("Pin %s to merged %s", e.Via, ShortSHA(r.Rev))
 				}
 				r.Changed, r.Committed, r.Err = PinTo(ctx, c, r.Downstream, e.Dir, e.Via, r.Rev, commit, msg)
 				if r.Committed {
@@ -268,7 +268,7 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 			}
 		}
 		dirs = append(dirs, p.Dir)
-		msgs = append(msgs, fmt.Sprintf("Pin %s to merged %s", p.Module, short(p.Rev)))
+		msgs = append(msgs, fmt.Sprintf("Pin %s to merged %s", p.Module, ShortSHA(p.Rev)))
 	}
 	committed, err := commitManifests(ctx, l.Dir(), dirs, strings.Join(msgs, "; "))
 	if err != nil {
@@ -326,7 +326,7 @@ func PinTo(ctx context.Context, c *change.Change, l *change.Leg, dir, module, re
 	cmd.Dir = filepath.Join(root, dir)
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=mod")
 	if out, err := cmd.CombinedOutput(); err != nil {
-		return false, false, fmt.Errorf("go get %s@%s: %s", module, short(rev), goError(string(out)))
+		return false, false, fmt.Errorf("go get %s@%s: %s", module, ShortSHA(rev), goError(string(out)))
 	}
 	diff, err := gitx.Run(ctx, root, append([]string{"status", "--porcelain", "--"}, files...)...)
 	if err != nil || diff == "" {
@@ -356,7 +356,8 @@ func goError(out string) string {
 	return strings.Join(keep, "; ")
 }
 
-func short(sha string) string {
+// ShortSHA abbreviates a commit SHA for display.
+func ShortSHA(sha string) string {
 	if len(sha) > 12 {
 		return sha[:12]
 	}

@@ -59,13 +59,21 @@ func PRTitle(c *change.Change, title string) (string, error) {
 		return "", fmt.Errorf("no title: give the change one, e.g. td start %s --title", c.ID)
 	}
 	prefix := TitlePrefix(c)
-	if rest, ok := strings.CutPrefix(title, prefix); ok {
-		title = strings.TrimLeft(rest, " :")
-	}
+	title = TrimTitlePrefix(title, prefix)
 	if title == "" {
 		return "", fmt.Errorf("no title after %s: give the change one", prefix)
 	}
 	return prefix + ": " + title, nil
+}
+
+// TrimTitlePrefix drops prefix from the start of title when it stands as a
+// whole word, so "fixes login" keeps its "fix".
+func TrimTitlePrefix(title, prefix string) string {
+	rest, ok := strings.CutPrefix(title, prefix)
+	if !ok || rest != "" && rest[0] != ' ' && rest[0] != ':' {
+		return title
+	}
+	return strings.TrimLeft(rest, " :")
 }
 
 // PlanPRs reads every leg's state and decides, per leg, whether to open a PR,
@@ -201,7 +209,7 @@ func baseOnOrigin(ctx context.Context, l *change.Leg) bool {
 func pushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithLease bool) error {
 	push := []string{"push", "--quiet", "-u", "origin", c.Branch}
 	if forceWithLease {
-		push = append(push, "--force-with-lease")
+		push = append(push, "--force-with-lease", "--force-if-includes")
 	}
 	_, err := gitx.Run(ctx, l.Dir(), push...)
 	if err != nil && (strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "fetch first")) {

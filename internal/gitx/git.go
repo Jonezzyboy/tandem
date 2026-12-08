@@ -102,8 +102,9 @@ type Status struct {
 }
 
 // StatusOf compares branch (not HEAD) with baseRef, so it stays right while
-// the checkout is on another branch. Dirty counts tracked files only:
-// untracked ones (IDE folders, scratch) follow any switch untouched.
+// the checkout is on another branch; a missing branch is 0 ahead and behind.
+// Dirty counts tracked files only: untracked ones (IDE folders, scratch)
+// follow any switch untouched.
 func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) {
 	var s Status
 	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
@@ -116,7 +117,7 @@ func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) 
 	s.Current = CurrentBranch(ctx, dir)
 	ref := "refs/heads/" + branch
 	if !RefExists(ctx, dir, ref) {
-		ref = "HEAD"
+		return s, nil
 	}
 	counts, err := Run(ctx, dir, "rev-list", "--left-right", "--count", baseRef+"..."+ref)
 	if err != nil {

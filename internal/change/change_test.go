@@ -82,12 +82,12 @@ func TestListFollowsSavedOrder(t *testing.T) {
 }
 
 func TestValidateID(t *testing.T) {
-	for _, id := range []string{"DEV-123", "feature/login", "feature/user.identity_mapping", "a/b/c"} {
+	for _, id := range []string{"DEV-123", "feature/login", "feature/user.identity_mapping", "a/b/c", "DEV-1/2"} {
 		if err := ValidateID(id); err != nil {
 			t.Errorf("ValidateID(%q) = %v, want nil", id, err)
 		}
 	}
-	for _, id := range []string{"", "/x", "x/", "a//b", "a/../b", "a/.b", "a/b.lock", "a b", "-x"} {
+	for _, id := range []string{"", "/x", "x/", "a//b", "a/../b", "a/.b", "a/b.lock", "a b", "-x", "123"} {
 		if ValidateID(id) == nil {
 			t.Errorf("ValidateID(%q) = nil, want an error", id)
 		}

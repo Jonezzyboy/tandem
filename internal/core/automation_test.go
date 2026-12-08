@@ -394,6 +394,12 @@ func TestClean(t *testing.T) {
 	if cands[0].Ready || !strings.Contains(cands[0].Reason, "api: commits not in its merged PR") {
 		t.Fatalf("a commit past the merged PR should block: %+v", cands[0])
 	}
+	if dc, _ := DiscardCandidate(context.Background(), f.store, "DEV-1"); !slices.Contains(dc.Warnings, "api: 1 commits not in PR #2 are lost") {
+		t.Fatalf("discard should warn of the commit past the merged PR: %+v", dc.Warnings)
+	}
+	if cands, _ := CleanCandidates(context.Background(), f.store, "DEV-2"); len(cands) != 0 {
+		t.Fatalf("ids should filter candidates: %+v", cands)
+	}
 	run(t, api.Dir(), "git", "reset", "--quiet", "--hard", head)
 
 	// Untracked files, like an IDE's folder, don't count as work.

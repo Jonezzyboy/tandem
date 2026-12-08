@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gitx"
@@ -54,26 +55,38 @@ type CleanCandidate struct {
 	Warnings []string
 }
 
-// CleanCandidates checks every change. A change is ready when each leg's PR
-// merged or closed (or it never had commits), and no repo holds uncommitted
-// or unpushed work for it.
-func CleanCandidates(ctx context.Context, store change.Store) ([]CleanCandidate, error) {
+// CleanCandidates checks every change, or only ids when given. A change is
+// ready when each leg's PR merged or closed (or it never had commits), and no
+// repo holds uncommitted or unpushed work for it.
+func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]CleanCandidate, error) {
 	all, err := store.List()
 	if err != nil {
 		return nil, err
 	}
-	out := make([]CleanCandidate, 0, len(all))
-	for _, c := range all {
-		cc := candidate(ctx, store, c)
+	todo := all
+	if len(ids) > 0 {
+		todo = slices.DeleteFunc(slices.Clone(all), func(c *change.Change) bool { return !slices.Contains(ids, c.ID) })
+	}
+	out := make([]CleanCandidate, len(todo))
+	sem := make(chan struct{}, scanLimit)
+	var wg sync.WaitGroup
+	for i, c := range todo {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			out[i] = candidate(ctx, store, c)
+		})
+	}
+	wg.Wait()
+	for i, c := range todo {
 		if kids := stackedOn(all, c); len(kids) > 0 {
 			why := strings.Join(kids, ", ") + " still stacked on it"
-			if cc.Ready {
-				cc.Ready, cc.Reason = false, why
+			if out[i].Ready {
+				out[i].Ready, out[i].Reason = false, why
 			} else {
-				cc.Reason += "; " + why
+				out[i].Reason += "; " + why
 			}
 		}
-		out = append(out, cc)
 	}
 	return out, nil
 }
@@ -117,6 +130,11 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		switch n := unpushed(ctx, c, l); {
 		case n > 0:
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not pushed are lost", l.Name(), n))
+		case s.PR != nil && s.PR.HeadRefOid != "":
+			// unpushed is 0 once origin prunes a merged PR's branch.
+			if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 {
+				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not in PR #%d are lost", l.Name(), n, s.PR.Number))
+			}
 		case s.PR == nil && s.Status.Ahead > 0 && gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.Branch) &&
 			!gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch):
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits never pushed are lost", l.Name(), s.Status.Ahead))

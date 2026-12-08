@@ -84,5 +84,13 @@ func moveUp(ctx context.Context, e *env, c *change.Change) (failed bool, err err
 		rows = append(rows, []ui.Cell{mark, ui.Plain(m.Leg.Name()), ui.Plain(msg)})
 	}
 	e.ui.Table(e.out, "  ", rows)
-	return failed, e.store.Save(c)
+	return failed, e.store.Update(c.ID, func(n *change.Change) {
+		for _, m := range moved {
+			if m.Moved {
+				if l, err := n.Leg(m.Leg.Repo); err == nil {
+					l.Base, l.BaseRef = m.Leg.Base, m.Leg.BaseRef
+				}
+			}
+		}
+	})
 }
