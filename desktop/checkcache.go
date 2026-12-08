@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gitx"
 )
 
@@ -17,6 +18,9 @@ const passedFile = "checks-passed.json"
 
 // passedChecks remembers, per change, the state each leg was in when all its
 // checks last passed, so an unchanged leg can be skipped.
+// passedFileMu serialises Checks recording into the same change's file.
+var passedFileMu sync.Mutex
+
 type passedChecks struct {
 	mu   sync.Mutex
 	path string
@@ -42,13 +46,20 @@ func (p *passedChecks) same(leg, state string) bool {
 func (p *passedChecks) record(leg, state string, passed bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	passedFileMu.Lock()
+	defer passedFileMu.Unlock()
+	// Another Check may have recorded legs since this one loaded the file.
+	p.legs = map[string]string{}
+	if data, err := os.ReadFile(p.path); err == nil {
+		json.Unmarshal(data, &p.legs)
+	}
 	if passed && state != "" {
 		p.legs[leg] = state
 	} else {
 		delete(p.legs, leg)
 	}
 	if data, err := json.Marshal(p.legs); err == nil {
-		os.WriteFile(p.path, data, 0o644)
+		change.WriteFile(p.path, data)
 	}
 }
 
