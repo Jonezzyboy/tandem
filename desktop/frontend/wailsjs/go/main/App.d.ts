@@ -20,6 +20,8 @@ export function CancelTrain(arg1:string):Promise<void>;
 
 export function Change(arg1:string):Promise<core.ChangeView>;
 
+export function ChangeDiff(arg1:string):Promise<Array<main.LegDiff>>;
+
 export function Changes():Promise<Array<main.ChangeSummary>>;
 
 export function Check(arg1:string,arg2:string,arg3:boolean):Promise<Array<main.CheckEvent>>;

@@ -490,6 +490,28 @@ export namespace main {
 	        this.installed = source["installed"];
 	    }
 	}
+	export class FileDiff {
+	    path: string;
+	    added: number;
+	    deleted: number;
+	    patch: string;
+	    binary: boolean;
+	    tooLarge: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new FileDiff(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.added = source["added"];
+	        this.deleted = source["deleted"];
+	        this.patch = source["patch"];
+	        this.binary = source["binary"];
+	        this.tooLarge = source["tooLarge"];
+	    }
+	}
 	export class HistoryEntry {
 	    // Go type: time
 	    at: any;
@@ -675,6 +697,42 @@ export namespace main {
 	        this.error = source["error"];
 	        this.noAccess = source["noAccess"];
 	    }
+	}
+	export class LegDiff {
+	    leg: string;
+	    level: number;
+	    files: FileDiff[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LegDiff(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.leg = source["leg"];
+	        this.level = source["level"];
+	        this.files = this.convertValues(source["files"], FileDiff);
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class LegResult {
 	    leg: string;

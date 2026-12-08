@@ -30,6 +30,10 @@ export function Change(arg1) {
   return window['go']['main']['App']['Change'](arg1);
 }
 
+export function ChangeDiff(arg1) {
+  return window['go']['main']['App']['ChangeDiff'](arg1);
+}
+
 export function Changes() {
   return window['go']['main']['App']['Changes']();
 }

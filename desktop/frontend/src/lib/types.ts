@@ -112,6 +112,22 @@ export interface SyncStep {
   conflicts: { path: string; commit: string }[]
 }
 
+export interface FileDiff {
+  path: string
+  added: number
+  deleted: number
+  patch: string
+  binary: boolean
+  tooLarge: boolean
+}
+
+export interface LegDiff {
+  leg: string
+  level: number
+  files: FileDiff[]
+  error: string
+}
+
 export interface PRRequest {
   title: string
   body: string
