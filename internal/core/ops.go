@@ -43,7 +43,8 @@ type SyncStep struct {
 // Conflict is a file the base's new commits clash with, and the newest of
 // those commits to touch it.
 type Conflict struct {
-	Path, Commit string
+	Path   string `json:"path"`
+	Commit string `json:"commit"`
 }
 
 // PlanSync fetches every leg and reports what Sync would then do, changing

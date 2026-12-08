@@ -13,10 +13,12 @@ const maxPatch = 256 << 10
 
 // FileDiff is one file's changes on a leg's branch since it left its base.
 type FileDiff struct {
-	Path             string
-	Added, Deleted   int
-	Patch            string
-	Binary, TooLarge bool
+	Path     string `json:"path"`
+	Added    int    `json:"added"`
+	Deleted  int    `json:"deleted"`
+	Patch    string `json:"patch"`
+	Binary   bool   `json:"binary"`
+	TooLarge bool   `json:"tooLarge"`
 }
 
 // LegDiff lists what the change's branch changes in l, as its PR will show:
