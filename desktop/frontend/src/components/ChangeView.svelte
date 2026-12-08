@@ -592,7 +592,7 @@
           {#each pinsByUpstream as u (u.upstream)}
             <div><span class="mono">{u.upstream}</span> merged: pin it at <span class="mono">{u.rev.slice(0, 7)}</span> in <span class="mono">{u.legs.join(', ')}</span></div>
           {/each}
-          {#each pinProblems as text (text)}
+          {#each pinProblems as text, i (i)}
             <div class="small warn selectable">{text}</div>
           {/each}
         </div>

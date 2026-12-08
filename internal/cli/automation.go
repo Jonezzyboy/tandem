@@ -62,11 +62,11 @@ func runPin(ctx context.Context, e *env, args []string) error {
 			failed = true
 			rows = append(rows, []ui.Cell{{Text: "✗", Color: e.ui.Orange}, ui.Plain(target), {Text: core.FirstLine(r.Err.Error()), Color: e.ui.Orange}})
 		case !r.Changed:
-			rows = append(rows, []ui.Cell{{Text: "✓", Color: e.ui.Green}, ui.Plain(target), {Text: "already at " + shortSHA(r.Rev), Color: e.ui.Dim}})
+			rows = append(rows, []ui.Cell{{Text: "✓", Color: e.ui.Green}, ui.Plain(target), {Text: "already at " + core.ShortSHA(r.Rev), Color: e.ui.Dim}})
 		default:
-			note := "pinned to " + shortSHA(r.Rev)
+			note := "pinned to " + core.ShortSHA(r.Rev)
 			if r.Merged {
-				note = "pinned to merged " + shortSHA(r.Rev)
+				note = "pinned to merged " + core.ShortSHA(r.Rev)
 			}
 			switch {
 			case r.Pushed:
@@ -84,13 +84,6 @@ func runPin(ctx context.Context, e *env, args []string) error {
 		return errReported
 	}
 	return nil
-}
-
-func shortSHA(s string) string {
-	if len(s) > 12 {
-		return s[:12]
-	}
-	return s
 }
 
 func runMerge(ctx context.Context, e *env, args []string) error {

@@ -215,7 +215,7 @@ func RunTrain(ctx context.Context, c *change.Change, g Graph, o TrainOptions) er
 				}
 			}
 			mergedSHA[l.Repo] = pr.MergeSHA()
-			o.OnEvent(TrainEvent{Leg: l.Name(), Level: lvl, Phase: "merged", Detail: short(pr.MergeSHA()), URL: pr.URL})
+			o.OnEvent(TrainEvent{Leg: l.Name(), Level: lvl, Phase: "merged", Detail: ShortSHA(pr.MergeSHA()), URL: pr.URL})
 		}
 		if err := pinLevel(ctx, c, g, lvl, mergedSHA, expectHead, o); err != nil {
 			return err
@@ -240,13 +240,13 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 		if err != nil {
 			return err
 		}
-		changed, committed, err := PinTo(ctx, c, down, e.Dir, e.Via, sha, true, fmt.Sprintf("Pin %s to merged %s", e.Via, short(sha)))
+		changed, committed, err := PinTo(ctx, c, down, e.Dir, e.Via, sha, true, fmt.Sprintf("Pin %s to merged %s", e.Via, ShortSHA(sha)))
 		if err != nil {
 			return err
 		}
 		// A pin committed earlier but never pushed still has to reach the PR.
 		if !changed && unpushed(ctx, c, down) == 0 {
-			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + short(sha)})
+			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
 			continue
 		}
 		if committed || !changed {
@@ -259,7 +259,7 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 			}
 			expectHead[down.Repo] = head
 		}
-		o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " → " + short(sha) + ", pushed"})
+		o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " → " + ShortSHA(sha) + ", pushed"})
 	}
 	return nil
 }

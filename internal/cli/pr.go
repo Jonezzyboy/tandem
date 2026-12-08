@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/core"
 	"github.com/jonezzyboy/tandem/internal/ui"
 )
@@ -82,7 +83,20 @@ func runPR(ctx context.Context, e *env, args []string) error {
 	}
 
 	core.PublishPRs(ctx, c, plans, t, opts)
-	if err := e.store.Save(c); err != nil {
+	err = e.store.Update(c.ID, func(n *change.Change) {
+		if *body != "" {
+			n.Body = c.Body
+		}
+		if *reviewers != "" {
+			n.Reviewers = c.Reviewers
+		}
+		for i := range n.Legs {
+			if l, err := c.Leg(n.Legs[i].Repo); err == nil && l.PR != 0 {
+				n.Legs[i].PR, n.Legs[i].PRURL = l.PR, l.PRURL
+			}
+		}
+	})
+	if err != nil {
 		return err
 	}
 

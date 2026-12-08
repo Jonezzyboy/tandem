@@ -124,6 +124,9 @@ var idPart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 // ValidateID keeps IDs usable as both a directory path and a git branch.
 // A '/' nests the ID, as in feature/login.
 func ValidateID(id string) error {
+	if strings.Trim(id, "0123456789") == "" && id != "" {
+		return fmt.Errorf("invalid change id %q: gh reads an all-digit branch as a PR number", id)
+	}
 	for _, part := range strings.Split(id, "/") {
 		if !idPart.MatchString(part) || strings.Contains(part, "..") || strings.HasSuffix(part, ".lock") {
 			return fmt.Errorf("invalid change id %q: use letters, digits, '.', '_' or '-', with '/' between parts", id)
@@ -209,6 +212,17 @@ func (s Store) SavePRs(found *Change) error {
 	if !changed {
 		return nil
 	}
+	return s.Save(c)
+}
+
+// Update reloads id, applies fn and saves it, so a long operation writes only
+// the fields it changed over edits made meanwhile. It fails if id was removed.
+func (s Store) Update(id string, fn func(*Change)) error {
+	c, err := s.Load(id)
+	if err != nil {
+		return err
+	}
+	fn(c)
 	return s.Save(c)
 }
 

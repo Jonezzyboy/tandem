@@ -236,6 +236,7 @@ func (a *App) refresh(id string, remote bool) {
 }
 
 func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
+	start := time.Now()
 	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
 	defer cancel()
 	if remote {
@@ -270,6 +271,12 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 	}
 
 	a.mu.Lock()
+	if !remote && a.remoteAt[id].After(start) {
+		// A remote refresh wrote meanwhile, so this local view is older than it.
+		v = a.views[id]
+		a.mu.Unlock()
+		return v, nil
+	}
 	changed := !had || !sameView(prev, v)
 	a.views[id] = v
 	if remote {
@@ -370,21 +377,18 @@ func (a *App) moveUp(ctx context.Context, id string) {
 	if err != nil || c.Parent == "" {
 		return
 	}
-	saved := false
-	for _, m := range core.MoveUp(ctx, c, core.Ancestors(a.store, c), false) {
+	moves := core.MoveUp(ctx, c, core.Ancestors(a.store, c), false)
+	if err := a.saveMoves(id, moves); err != nil {
+		a.activity(id, err.Error(), "warn")
+		return
+	}
+	for _, m := range moves {
 		msg, tone := m.Message, "ok"
 		switch {
 		case m.Err != nil:
 			msg, tone = core.FirstLine(m.Err.Error()), "warn"
 		case !m.Moved:
 			tone = "warn"
-		}
-		if m.Moved && !saved {
-			if err := a.store.Save(c); err != nil {
-				a.activity(id, err.Error(), "warn")
-				return
-			}
-			saved = true
 		}
 		key := strings.Join([]string{"move", id, m.Leg.Repo, msg}, "|")
 		a.mu.Lock()
@@ -399,6 +403,20 @@ func (a *App) moveUp(ctx context.Context, id string) {
 			a.notify(Note{Kind: notifyMerged, Change: id, Body: fmt.Sprintf("%s merged, so %s's %s moved onto %s.", c.Parent, id, m.Leg.Name(), m.To)})
 		}
 	}
+}
+
+// saveMoves writes the new bases of moved legs onto the change as saved now.
+func (a *App) saveMoves(id string, moves []core.MoveResult) error {
+	if !slices.ContainsFunc(moves, func(m core.MoveResult) bool { return m.Moved }) {
+		return nil
+	}
+	return a.store.Update(id, func(n *change.Change) {
+		for _, m := range moves {
+			if l, err := n.Leg(m.Leg.Repo); m.Moved && err == nil {
+				l.Base, l.BaseRef = m.Leg.Base, m.Leg.BaseRef
+			}
+		}
+	})
 }
 
 func goupKey(id, repo string, p core.PinView) string {
@@ -589,10 +607,8 @@ func (a *App) Sync(id string) ([]LegResult, error) {
 			}
 			out = append(out, r)
 		}
-		if len(moved) > 0 {
-			if err := a.store.Save(c); err != nil {
-				return nil, err
-			}
+		if err := a.saveMoves(id, moved); err != nil {
+			return nil, err
 		}
 	}
 	g, _ := core.BuildGraph(c)
@@ -721,16 +737,21 @@ type PRPreview struct {
 	Items []PlanItem `json:"items"`
 }
 
+// apply sets the title, body and reviewers the request gives.
+func (r PRRequest) apply(c *change.Change) {
+	if t := strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(r.Title), c.ID)); t != "" {
+		c.Title = t
+	}
+	c.Body = r.Body
+	c.Reviewers = r.Reviewers
+}
+
 func (a *App) prepare(id string, req PRRequest) (*change.Change, string, core.Graph, error) {
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, "", core.Graph{}, err
 	}
-	if t := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(req.Title), c.ID)); t != "" {
-		c.Title = t
-	}
-	c.Body = req.Body
-	c.Reviewers = req.Reviewers
+	req.apply(c)
 	title, err := core.PRTitle(c, "")
 	if err != nil {
 		return nil, "", core.Graph{}, err
@@ -765,7 +786,15 @@ func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
 	plans := core.PlanPRs(a.ctx, c, g, opts)
 	core.PublishPRs(a.ctx, c, plans, title, opts)
 	a.dropSyncUndo(id)
-	if err := a.store.Save(c); err != nil {
+	err = a.store.Update(id, func(n *change.Change) {
+		req.apply(n)
+		for i := range n.Legs {
+			if l, err := c.Leg(n.Legs[i].Repo); err == nil && l.PR != 0 {
+				n.Legs[i].PR, n.Legs[i].PRURL = l.PR, l.PRURL
+			}
+		}
+	})
+	if err != nil {
 		return PRPreview{}, err
 	}
 	if openedForReview(plans) {
@@ -1066,7 +1095,7 @@ func (a *App) Rename(id, title string) error {
 	if err != nil {
 		return err
 	}
-	c.Title = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(title), core.TitlePrefix(c)))
+	c.Title = strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(title), core.TitlePrefix(c)))
 	if err := a.store.Save(c); err != nil {
 		return err
 	}

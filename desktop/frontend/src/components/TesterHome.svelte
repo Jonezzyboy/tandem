@@ -13,10 +13,15 @@
 
   onMount(() => { loadQueue(false); loadState() })
   let now = $state(Date.now())
+  // A failed load leaves queue.at behind, so retries wait from the last attempt.
+  let tried = 0
   const tick = setInterval(() => {
     now = Date.now()
     const at = tester.queue?.at ? Date.parse(tester.queue.at) : 0
-    if (!tester.queueLoading && !tester.queue?.loading && now - at > AUTO_REFRESH) loadQueue(true)
+    if (!tester.queueLoading && !tester.queue?.loading && now - Math.max(at, tried) > AUTO_REFRESH) {
+      tried = now
+      loadQueue(true)
+    }
   }, 5_000)
   onDestroy(() => clearInterval(tick))
 

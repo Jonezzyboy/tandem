@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jonezzyboy/tandem/internal/change"
+	"github.com/jonezzyboy/tandem/internal/jira"
 )
 
 func TestShareLinkRoundTrip(t *testing.T) {
@@ -76,13 +77,16 @@ func TestParseShareRejectsUnsafeNames(t *testing.T) {
 func TestOpenShareDropsTicketFromAnotherJiraSite(t *testing.T) {
 	a := NewApp(change.Store{Home: t.TempDir()}, nil)
 	a.settings = normalize(Settings{Jira: JiraSettings{Site: "acme.atlassian.net"}})
-	data, _ := json.Marshal(Share{V: 1, ID: "X-9", Ticket: "https://other.atlassian.net/browse/DEV-123", Repos: []ShareRepo{{Name: "acme/api", Branch: "x-9"}}})
+	data, _ := json.Marshal(Share{V: 1, ID: "DEV-12", Ticket: "https://other.atlassian.net/browse/DEV-123", Repos: []ShareRepo{{Name: "acme/api", Branch: "dev-12"}}})
 	sc, err := a.OpenShare(base64.RawURLEncoding.EncodeToString(data))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sc.Key != "X-9" || sc.Share.Ticket != "" {
+	if sc.Key == "DEV-12" || jira.IsKey(sc.Key) || sc.Share.Ticket != "" {
 		t.Errorf("share filed under %q with ticket %q", sc.Key, sc.Share.Ticket)
+	}
+	if _, taken := a.shares()["DEV-12"]; taken {
+		t.Error("the tester's own DEV-12 was taken over")
 	}
 }
 

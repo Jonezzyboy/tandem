@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { api, errorText } from '@lib/api'
-  import { navigate } from '@lib/state.svelte'
+  import { app, navigate } from '@lib/state.svelte'
   import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, session as sessionOf, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
   import { ago, shortRepo } from '@lib/format'
   import type { BuildTarget, PlanRepo, TestCheck, TesterPlan, TestPR, TestStep, VerdictOption } from '@lib/types'
@@ -81,7 +81,7 @@
   const behind = $derived(tester.status.filter((s) => s.behind > 0))
 
   async function backToMain(verdictMsg = '') {
-    if (await finish(id, verdictMsg)) navigate({ name: 'ready' })
+    if ((await finish(id, verdictMsg)) && app.route.name === 'test' && app.route.id === id) navigate({ name: 'ready' })
   }
 
   // The ticket's own transitions, offered as the test result.

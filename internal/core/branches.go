@@ -115,6 +115,9 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 	if _, err := gitx.Run(ctx, "", "check-ref-format", "--branch", branch); err != nil {
 		return fmt.Errorf("invalid branch name %q", branch)
 	}
+	if strings.Trim(branch, "0123456789") == "" {
+		return fmt.Errorf("invalid branch name %q: gh reads an all-digit branch as a PR number", branch)
+	}
 	type step struct {
 		l             *change.Leg
 		local, remote bool

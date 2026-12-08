@@ -36,6 +36,9 @@ func TestSetBranchRenamesOrRepoints(t *testing.T) {
 	if err := SetBranch(ctx, c, "bad..name"); err == nil {
 		t.Fatal("want invalid name refused")
 	}
+	if err := SetBranch(ctx, c, "1234"); err == nil {
+		t.Fatal("want all-digit name refused")
+	}
 	if err := SetBranch(ctx, c, "DEV-1"); err != nil {
 		t.Fatal(err)
 	}

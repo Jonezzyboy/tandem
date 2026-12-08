@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jonezzyboy/tandem/internal/change"
+	"github.com/jonezzyboy/tandem/internal/core"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/gitx"
 )
@@ -291,13 +292,13 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 		r.Dir = filepath.Join(o.CloneRoot, filepath.FromSlash(t.Name))
 		report(Step{Repo: t.Name, Message: "cloning into " + r.Dir + "…"})
 		if err := o.Clone(ctx, t.Name, r.Dir); err != nil {
-			return fail("cloning: " + firstLine(err))
+			return fail("cloning: " + core.FirstLine(err.Error()))
 		}
 		notes = append(notes, "cloned")
 	} else {
 		report(Step{Repo: t.Name, Message: "fetching…"})
 		if err := gitx.Fetch(ctx, r.Dir); err != nil {
-			return fail("fetching: " + firstLine(err))
+			return fail("fetching: " + core.FirstLine(err.Error()))
 		}
 		notes = append(notes, "fetched")
 	}
@@ -307,17 +308,18 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 		}
 		sha, err := stash(ctx, r.Dir, "tandem: set aside to test "+key)
 		if err != nil {
-			return fail("setting aside uncommitted work: " + firstLine(err))
+			return fail("setting aside uncommitted work: " + core.FirstLine(err.Error()))
 		}
-		r.Stash = sha
-		notes = append(notes, fmt.Sprintf("set aside %d uncommitted files", dirty))
+		if r.Stash = sha; sha != "" {
+			notes = append(notes, fmt.Sprintf("set aside %d uncommitted files", dirty))
+		}
 	}
 	warning, err := switchTo(ctx, r.Dir, branch)
 	if err != nil {
 		if r.Stash != "" {
 			restore(ctx, r.Dir, r.Stash)
 		}
-		return fail(firstLine(err))
+		return fail(core.FirstLine(err.Error()))
 	}
 	notes = append(notes, "switched to "+branch)
 	if warning != "" {
@@ -408,7 +410,7 @@ func Status(ctx context.Context, s *Session) []RepoStatus {
 		wg.Go(func() {
 			st := RepoStatus{Name: r.Name, New: []string{}}
 			if err := gitx.Fetch(ctx, r.Dir); err != nil {
-				st.Error = "fetching: " + firstLine(err)
+				st.Error = "fetching: " + core.FirstLine(err.Error())
 			}
 			branch := r.branch(s.Key)
 			st.Branch = branch
@@ -449,7 +451,7 @@ func Pull(ctx context.Context, s *Session) []Step {
 			default:
 				before := short(ctx, r.Dir, "HEAD")
 				if reset, err := catchUp(ctx, r.Dir, branch); err != nil {
-					st.Message = firstLine(err)
+					st.Message = core.FirstLine(err.Error())
 				} else {
 					st.OK, st.SHA = true, short(ctx, r.Dir, "HEAD")
 					switch {
@@ -498,7 +500,7 @@ func End(ctx context.Context, s *Session) ([]Step, []Repo) {
 
 func end(ctx context.Context, r Repo) Step {
 	st := Step{Repo: r.Name, Done: true}
-	// go.mod and go.sum that unlinkGo puts back don't count, but it waits for
+	// go.mod and go.sum that unlinkGo stashes don't count, but it waits for
 	// this check so a repo that stays under test keeps its go.work.
 	var putBack []string
 	for _, d := range r.GoClean {
@@ -512,21 +514,21 @@ func end(ctx context.Context, r Repo) Step {
 	}
 	restored, err := unlinkGo(ctx, r)
 	if err != nil {
-		st.Message = "undoing the go.work Tandem wrote: " + firstLine(err)
+		st.Message = "undoing the go.work Tandem wrote: " + core.FirstLine(err.Error())
 		return st
 	}
 	var notes []string
 	if len(restored) > 0 {
-		notes = append(notes, "put back go.mod/go.sum in "+strings.Join(restored, ", "))
+		notes = append(notes, "stashed go.mod/go.sum changes in "+strings.Join(restored, ", "))
 	}
 	gitx.Fetch(ctx, r.Dir)
 	base, err := gitx.DefaultBase(ctx, r.Dir)
 	if err != nil {
-		st.Message = firstLine(err)
+		st.Message = core.FirstLine(err.Error())
 		return st
 	}
 	if err := gitx.Switch(ctx, r.Dir, base.Branch); err != nil {
-		st.Message = firstLine(err)
+		st.Message = core.FirstLine(err.Error())
 		return st
 	}
 	notes = append([]string{"on " + base.Branch}, notes...)
@@ -540,7 +542,7 @@ func end(ctx context.Context, r Repo) Step {
 	}
 	if r.Stash != "" {
 		if err := restore(ctx, r.Dir, r.Stash); err != nil {
-			notes = append(notes, "your set-aside work is still stashed: "+firstLine(err))
+			notes = append(notes, "your set-aside work is still stashed: "+core.FirstLine(err.Error()))
 		} else {
 			notes = append(notes, "your uncommitted work is back")
 		}
@@ -594,11 +596,21 @@ func uncommitted(ctx context.Context, dir string, exclude ...string) int {
 	return strings.Count(out, "\n") + 1
 }
 
-func stash(ctx context.Context, dir, message string) (string, error) {
-	if _, err := gitx.Run(ctx, dir, "stash", "push", "--quiet", "-m", message); err != nil {
+// stash sets aside uncommitted work, returning the stash's commit, or "" when
+// git saved nothing (as with only a dirty submodule) and exited 0 anyway.
+func stash(ctx context.Context, dir, message string, paths ...string) (string, error) {
+	before, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "-q", "refs/stash")
+	args := []string{"stash", "push", "--quiet", "-m", message}
+	if len(paths) > 0 {
+		args = append(append(args, "--"), paths...)
+	}
+	if _, err := gitx.Run(ctx, dir, args...); err != nil {
 		return "", err
 	}
-	return gitx.Run(ctx, dir, "rev-parse", "refs/stash")
+	if after, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "-q", "refs/stash"); after != before {
+		return after, nil
+	}
+	return "", nil
 }
 
 // restore pops the stash whose commit is sha, wherever later stashes have
@@ -620,11 +632,6 @@ func restore(ctx context.Context, dir, sha string) error {
 func short(ctx context.Context, dir, ref string) string {
 	out, _ := gitx.Run(ctx, dir, "rev-parse", "--short", ref)
 	return out
-}
-
-func firstLine(err error) string {
-	s, _, _ := strings.Cut(strings.TrimSpace(err.Error()), "\n")
-	return s
 }
 
 // reporter serialises a possibly nil callback for concurrent callers.

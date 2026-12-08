@@ -118,9 +118,9 @@ func manifestPaths(dir string) []string {
 	return []string{path.Join(filepath.ToSlash(dir), "go.mod"), path.Join(filepath.ToSlash(dir), "go.sum")}
 }
 
-// unlinkGo removes the go.work files LinkGo wrote in r and puts back any
-// go.mod or go.sum that was clean when linked, as go commands in workspace
-// mode can rewrite them. It reports the module dirs it put back.
+// unlinkGo removes the go.work files LinkGo wrote in r and stashes changes to
+// any go.mod or go.sum that was clean when linked, as go commands in workspace
+// mode can rewrite them. It reports the module dirs it stashed.
 func unlinkGo(ctx context.Context, r Repo) ([]string, error) {
 	for _, d := range r.Workspaces {
 		if err := removeWork(filepath.Join(r.Dir, d)); err != nil {
@@ -132,12 +132,12 @@ func unlinkGo(ctx context.Context, r Repo) ([]string, error) {
 		if manifestsClean(ctx, r.Dir, d) {
 			continue
 		}
-		tracked, err := gitx.Run(ctx, r.Dir, append([]string{"ls-files", "--"}, manifestPaths(d)...)...)
+		changed, err := gitx.Run(ctx, r.Dir, append([]string{"diff", "--name-only", "HEAD", "--"}, manifestPaths(d)...)...)
 		if err != nil {
 			return restored, err
 		}
-		if tracked != "" {
-			if _, err := gitx.Run(ctx, r.Dir, append([]string{"checkout", "--quiet", "HEAD", "--"}, strings.Split(tracked, "\n")...)...); err != nil {
+		if changed != "" {
+			if _, err := stash(ctx, r.Dir, "tandem: go.mod/go.sum", strings.Split(changed, "\n")...); err != nil {
 				return restored, err
 			}
 		}

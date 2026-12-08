@@ -18,6 +18,10 @@ test('renderMarkdown shows raw HTML and unsafe links as text', () => {
   assert.doesNotMatch(html, /<[^>]*\son\w+=/i)
 })
 
+test('renderMarkdown shows links the app cannot open as text', () => {
+  assert.equal(renderMarkdown('[a](http://example.com) [b](mailto:x@example.com)'), '<p>a b</p>\n')
+})
+
 test('renderMarkdown keeps safe links and formatting', () => {
   assert.equal(renderMarkdown('**b** [x](https://example.com)'), '<p><strong>b</strong> <a href="https://example.com">x</a></p>\n')
 })
