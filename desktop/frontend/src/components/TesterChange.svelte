@@ -680,7 +680,7 @@
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   details.panel summary { cursor: pointer; list-style-position: inside; }
   details.panel:not([open]) { gap: 0; }
-  .desc { line-height: 1.55; color: var(--text-2); max-height: 360px; overflow: auto; font-size: 13.5px; }
+  .desc { line-height: 1.55; color: var(--text-2); font-size: 13.5px; }
 
   .progress { max-width: 760px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .progress-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); }

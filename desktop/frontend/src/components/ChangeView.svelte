@@ -567,9 +567,9 @@
               title="{view.ticket} · shown in every PR’s description">{jira?.summary || view.ticket.replace('https://', '')}</button>
             {#if jira?.error}<span class="muted small clip" title={jira.error}>{jira.error}</span>{/if}
             {#if jira && !jira.error}
-              <button class="link small" aria-expanded={ticketOpen} aria-controls="cv-ticket-details" onclick={() => (ticketOpen = !ticketOpen)}>{ticketOpen ? 'Hide details' : 'Details'}</button>
+              <button class="link small disclosure" aria-expanded={ticketOpen} aria-controls="cv-ticket-details" onclick={() => (ticketOpen = !ticketOpen)}>Details<Icon name="chevron-down" size={14} /></button>
             {:else}
-              <button class="link small" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
+              <button class="link small nowrap" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
             {/if}
           {/if}
         </div>
@@ -869,6 +869,11 @@
   /* The ticket title gives up its width first, so the row wraps only when nothing else fits. */
   .ticket-seg { flex: 1 1 160px; }
   .ticket-seg.editing { flex: 1 1 420px; }
+  .nowrap, .disclosure { white-space: nowrap; flex-shrink: 0; }
+  .disclosure { display: inline-flex; align-items: center; gap: 3px; }
+  .disclosure:hover:not(:disabled) { text-decoration: none; }
+  .disclosure :global(.icon) { transition: rotate 160ms var(--ease-out); }
+  .disclosure[aria-expanded='true'] :global(.icon) { rotate: 180deg; }
   .ticket-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   .ticket-input { flex: 1; min-height: 30px; }
   .order-seg { flex-wrap: wrap; font-size: 12px; }
@@ -878,7 +883,7 @@
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
   .ticket-details dt { margin-bottom: 3px; }
   .ticket-details dd { margin: 0; color: var(--text); }
-  .ticket-desc { line-height: 1.55; color: var(--text-2); max-height: 320px; overflow: auto; }
+  .ticket-desc { line-height: 1.55; color: var(--text-2); }
   .ticket-details p { margin: 0; }
 
   .tray { border: 1px solid var(--warn-border); background: var(--warn-row); border-radius: 12px; overflow: hidden; font-size: 13px; }
