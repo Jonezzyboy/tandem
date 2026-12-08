@@ -159,6 +159,9 @@ func TestSettingsRoundTripAndNormalize(t *testing.T) {
 	if got := loadSettings(); got.Theme != "graphite" {
 		t.Errorf("corrupt file should fall back to defaults, got %+v", got)
 	}
+	if bad, err := os.ReadFile(path + ".bad"); err != nil || string(bad) != "{not json" {
+		t.Errorf("corrupt file should be set aside, got %q, %v", bad, err)
+	}
 }
 
 func TestWindowLook(t *testing.T) {

@@ -136,6 +136,8 @@ func loadSettings() Settings {
 		return s
 	}
 	if json.Unmarshal(data, &s) != nil {
+		// Set aside so the next save can't replace the user's settings with defaults.
+		os.Rename(path, path+".bad")
 		return defaultSettings()
 	}
 	return normalize(s)
@@ -170,7 +172,10 @@ func normalize(s Settings) Settings {
 		s.Mode = "developer"
 	}
 	// Requests carry the API token, so http:// is upgraded rather than kept.
-	s.Jira.Site = strings.TrimPrefix(strings.TrimRight(strings.TrimSpace(s.Jira.Site), "/"), "http://")
+	s.Jira.Site = strings.TrimRight(strings.TrimSpace(s.Jira.Site), "/")
+	if len(s.Jira.Site) >= 7 && strings.EqualFold(s.Jira.Site[:7], "http://") {
+		s.Jira.Site = s.Jira.Site[7:]
+	}
 	if s.Jira.Site != "" && !strings.Contains(s.Jira.Site, "://") {
 		s.Jira.Site = "https://" + s.Jira.Site
 	}

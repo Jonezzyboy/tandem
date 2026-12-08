@@ -91,7 +91,9 @@ func TestOpenShareDropsTicketFromAnotherJiraSite(t *testing.T) {
 }
 
 func TestNormalizeUpgradesHTTPJiraSite(t *testing.T) {
-	if got := normalize(Settings{Jira: JiraSettings{Site: " http://acme.atlassian.net/ "}}).Jira.Site; got != "https://acme.atlassian.net" {
-		t.Errorf("site = %q", got)
+	for _, site := range []string{" http://acme.atlassian.net/ ", "HTTP://acme.atlassian.net"} {
+		if got := normalize(Settings{Jira: JiraSettings{Site: site}}).Jira.Site; got != "https://acme.atlassian.net" {
+			t.Errorf("%q: site = %q", site, got)
+		}
 	}
 }
