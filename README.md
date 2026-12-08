@@ -20,7 +20,7 @@
 brew install --cask Jonezzyboy/tandem/tandem-repos
 ```
 
-![A change across four repos: merge order, each repo's branch, PR, CI and review, and local checks](docs/images/change.png)
+![A change across four repos: ticket and merge order, what needs you, each repo's PR status, and local checks](docs/images/change.png)
 
 ## Why
 
@@ -38,6 +38,7 @@ Tandem makes the **change**, not the repo, the thing you work on.
 |---|---|
 | **One branch, every repo** | Each repo gets the change's branch from a freshly fetched `main`, checked out in your clone or in a worktree. Branches you started by hand are picked up. |
 | **Merge order, worked out** | From `go.mod`, `composer.json` and `package.json`, plus any dependency you declare. |
+| **Stacked changes** | Split big work into parts that stack on each other, each with its own PRs, linked as a stack on GitHub. |
 | **Write the PR once** | One title, description and reviewer list opens every PR, each with a "Related PRs, merge in this order" section kept up to date. |
 | **A merge train** | Merges level by level, re-pins downstream Go modules to the merge commit, and waits for CI on the new pin. |
 | **One view of everything** | Each repo's local state, PR, CI and review, the PRs waiting on you, and local checks across every repo. |
@@ -48,11 +49,24 @@ Tandem makes the **change**, not the repo, the thing you work on.
 
 ### The change
 
-Every repo in the change, in merge order: its branch and local state, its PR, CI
-and review, and what's blocking the merge train. A failing check links to its CI
-job, with a button to rerun the failed GitHub Actions jobs. Hover any status for
-what it means. Local checks and the change's history sit underneath, as in the
+Every repo in the change, in merge order: its branch and local state, and one
+status for its PR, CI and review. The ticket, stack and merge order share one
+row above it, and anything that needs you (a repo on the wrong branch, a Go pin
+to commit, a landed change to clean up) sits in one panel with its fix beside
+it. A failing check links to its CI job, with a button to rerun the failed
+GitHub Actions jobs. Sync, checks, the merge train and sharing live under
+**More**. Local checks and the change's history are tabs underneath, as in the
 screenshot at the top.
+
+### Stacked changes
+
+When one change is too big for one review, **Stack a part** starts the next part
+on top of it: a new branch in each repo, based on the part below. Each part opens
+its own PRs, and Tandem links them as a stack on GitHub. The sidebar shows a stack
+as one group with a bar for each part's state, and long stacks fold to the parts
+around the one you're on.
+
+![An eight-part stack: the sidebar group, the stack row, and every part with its state](docs/images/stack.png)
 
 ### Your inbox
 
@@ -84,7 +98,7 @@ until you publish.
 - **A plan per repo** before anything is pushed, including uncommitted files that
   would be left out.
 
-![PR composer: a shared description, reviewers, a per-repo plan in merge order, and the Related PRs section](docs/images/composer.png)
+![PR composer: a shared title and description, reviewers, and what happens to each repo in merge order](docs/images/composer.png)
 
 ### Sync with a preview, and undo
 
@@ -97,10 +111,10 @@ its old commit until you next publish.
 ### Merge in dependency order
 
 The train checks every PR first, so drafts, missing approvals and red CI stop it
-before anything merges. Then it merges level by level. Stopping part-way is safe:
-running it again carries on.
+before anything merges. Then it merges step by step, showing each PR's progress.
+Stopping part-way is safe: running it again carries on.
 
-![Merge train: three levels, each repo's status, and what blocks the train](docs/images/merge-train.png)
+![Merge train: three steps, each PR's progress, and what blocks the train](docs/images/merge-train.png)
 
 ### Change the plan as you go
 
@@ -130,7 +144,7 @@ which browsers never send to a server.
 When one repo under test is a Go module another one requires, Tandem writes an
 untracked `go.work` beside the requiring module, so builds use the checked-out
 branch instead of the pinned version. When testing ends it's removed, and any
-`go.mod` or `go.sum` it linked that a go command rewrote is put back. Modules
+`go.mod` or `go.sum` a go command rewrote is stashed as `tandem: go.mod/go.sum`. Modules
 that vendor, or already have a `go.work`, keep their pinned versions.
 
 <table>
@@ -144,8 +158,14 @@ that vendor, or already have a `go.work`, keep their pinned versions.
   </tr>
 </table>
 
-Tester mode also lists the tickets ready to test, with their PRs and CI, and
-records verdicts back on the ticket.
+While testing, the page follows the job: set up, test, verdict. The checklist
+is the main column, and the verdict stays at the bottom, moving the ticket and
+adding your note and screenshots to it. Testers can have several tickets checked
+out at once; switching a repo another ticket holds says so first.
+
+![Testing a change: the steps, every repo on its branch, the checklist, and the verdict](docs/images/tester-testing.png)
+
+Tester mode also lists the tickets ready to test, with their PRs and CI.
 
 ![Ready to test: tickets in the QA status with their PRs and CI](docs/images/tester-home.png)
 
@@ -166,7 +186,7 @@ records verdicts back on the ticket.
   </tr>
   <tr>
     <td>Settings cover repos, Jira, notifications, editors, shortcuts and updates.</td>
-    <td>Six themes, including Paper for light mode.</td>
+    <td>Nine themes, including Paper for light mode, or follow macOS.</td>
   </tr>
 </table>
 
