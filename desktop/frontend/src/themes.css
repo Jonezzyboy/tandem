@@ -439,3 +439,66 @@ html[data-theme='lacquer'] h1 {
   font-family: 'New York', ui-serif, Georgia, serif;
   font-weight: 600;
 }
+
+[data-theme='brutal'] {
+  color-scheme: light;
+  --bg: #fff4e0;
+  --nav: #ffde4d;
+  --panel: #ffffff;
+  --raised: #ffffff;
+  --hover: #fff0b3;
+  --selected: #ff90e8;
+  --line: #000000;
+  --line-2: #000000;
+  --text: #000000;
+  --text-2: #1a1a1a;
+  --muted: #474747;
+  --accent: #1f5cff;
+  --accent-hover: #0f44d6;
+  --accent-bg: #c9d8ff;
+  --accent-text: #1240c4;
+  --link-hover: #0b2f99;
+  --on-accent: #ffffff;
+  --ok: #00a35c;
+  --ok-text: #006b3c;
+  --ok-bg: #b8f5d0;
+  --ok-border: #000000;
+  --warn: #e85d00;
+  --warn-text: #9c3d00;
+  --warn-bg: #ffd6b0;
+  --warn-row: #ffe8d1;
+  --warn-border: #000000;
+  --danger: #e5002e;
+  --danger-hover: #b80025;
+  --log-bg: #fffaf0;
+  --scrim: rgba(0, 0, 0, 0.4);
+  --shadow: rgba(0, 0, 0, 0.9);
+}
+
+/* Thick outlines and hard offset shadows on anything boxed. */
+html[data-theme='brutal'] :is(.btn, .input, .context, .tray, .legs, .panel, .order, .card, .welcome, .result, .sheet, .menu) {
+  border: 2px solid #000;
+  box-shadow: 4px 4px 0 #000;
+}
+html[data-theme='brutal'] :is(.btn, .input) {
+  border-radius: 6px;
+  box-shadow: 3px 3px 0 #000;
+  font-weight: 700;
+}
+html[data-theme='brutal'] .btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #000;
+}
+html[data-theme='brutal'] .btn:active:not(:disabled) {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
+html[data-theme='brutal'] .sheet {
+  box-shadow: 8px 8px 0 #000;
+}
+html[data-theme='brutal'] nav {
+  border-right: 2px solid #000;
+}
+html[data-theme='brutal'] h1 {
+  text-shadow: 3px 3px 0 #ff90e8;
+}

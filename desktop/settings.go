@@ -103,6 +103,7 @@ var themes = map[string]theme{
 	"riso":      {options.RGBA{R: 244, G: 239, B: 228, A: 255}, false},
 	"abyss":     {options.RGBA{R: 4, G: 20, B: 23, A: 255}, true},
 	"lacquer":   {options.RGBA{R: 13, G: 11, B: 10, A: 255}, true},
+	"brutal":    {options.RGBA{R: 255, G: 244, B: 224, A: 255}, false},
 }
 
 func defaultSettings() Settings {
