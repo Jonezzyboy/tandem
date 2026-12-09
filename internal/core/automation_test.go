@@ -420,6 +420,16 @@ func TestClean(t *testing.T) {
 	if cands, _ := CleanCandidates(context.Background(), f.store); strings.Contains(cands[0].Reason, "api:") {
 		t.Fatalf("a rebased PR should still count as landed: %+v", cands[0])
 	}
+	// A stacked parent squash-merged under the PR leaves no matching commits, only matching content.
+	run(t, api.Dir(), "git", "switch", "--quiet", "--detach", "main")
+	run(t, api.Dir(), "git", "merge", "--quiet", "--squash", "DEV-1")
+	run(t, api.Dir(), "git", "commit", "--quiet", "--allow-empty", "-m", "squashed")
+	squashed := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+	run(t, api.Dir(), "git", "switch", "--quiet", "DEV-1")
+	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", squashed, 1), 0o644)
+	if cands, _ := CleanCandidates(context.Background(), f.store); strings.Contains(cands[0].Reason, "api:") {
+		t.Fatalf("a squashed PR should still count as landed: %+v", cands[0])
+	}
 	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", head, 1), 0o644)
 
 	// Untracked files, like an IDE's folder, don't count as work.

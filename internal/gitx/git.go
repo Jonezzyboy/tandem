@@ -152,20 +152,15 @@ func CountAhead(ctx context.Context, dir, base, ref string) int {
 	return n
 }
 
-// CountUnapplied counts commits on ref with no patch-equivalent in upstream,
-// so a branch rebased elsewhere still matches its old local copy.
-func CountUnapplied(ctx context.Context, dir, upstream, ref string) (int, error) {
-	out, err := Run(ctx, dir, "cherry", upstream, ref)
+// Holds reports whether merging ref into base would change nothing, so ref's
+// work is in base even when rebased or squashed there.
+func Holds(ctx context.Context, dir, base, ref string) bool {
+	tree, err := Run(ctx, dir, "merge-tree", "--write-tree", base, ref)
 	if err != nil {
-		return 0, err
+		return false
 	}
-	n := 0
-	for line := range strings.Lines(out) {
-		if strings.HasPrefix(line, "+") {
-			n++
-		}
-	}
-	return n, nil
+	want, err := Run(ctx, dir, "rev-parse", base+"^{tree}")
+	return err == nil && tree == want
 }
 
 func CurrentBranch(ctx context.Context, dir string) string {
