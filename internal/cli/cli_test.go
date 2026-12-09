@@ -315,6 +315,15 @@ func TestMergeAndCleanCLI(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(ghDir, "merged")); err == nil {
 		t.Fatal("merged without confirmation")
 	}
+	if out, code := td(t, "merge", "DEV-77", "--yes"); code == 0 || !strings.Contains(out, `no change named "DEV-77"`) {
+		t.Errorf("merge of a mistyped change exited %d:\n%s", code, out)
+	}
+	if out, code := td(t, "clean", "DEV-7", "--yes"); code == 0 || !strings.Contains(out, "takes no change") {
+		t.Errorf("clean with a change exited %d:\n%s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(ghDir, "merged")); err == nil {
+		t.Fatal("a mistyped change merged")
+	}
 
 	// The train runs with its real 20s poll, so pins must not leave anything to wait on.
 	out = mustTD(t, "merge", "DEV-7", "--yes")
