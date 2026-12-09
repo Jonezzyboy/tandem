@@ -917,7 +917,7 @@
   .rerun.flip :global(svg) { transform: rotate(180deg); }
   .ci { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .ci-head { display: flex; gap: 10px; align-items: baseline; margin-top: 4px; }
-  .ci-log { margin: 0; max-height: 320px; }
+  .log.ci-log { margin: 0; max-height: 320px; }
   .ticket-id, .branch-btn { display: inline-flex; align-items: center; gap: 4px; }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
   .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }

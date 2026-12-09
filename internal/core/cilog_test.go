@@ -21,4 +21,12 @@ func TestTailFailedLog(t *testing.T) {
 	if all := TailFailedLog(raw, 10).Lines; all[0] != "go test ./..." {
 		t.Errorf("first line = %q, want ANSI stripped", all[0])
 	}
+
+	post := "test\tUNKNOWN STEP\t2026-11-12T11:27:15.0508850Z FAIL\n" +
+		"test\tUNKNOWN STEP\t2026-11-12T11:27:15.2537170Z ##[error]Process completed with exit code 1.\n" +
+		"test\tUNKNOWN STEP\t2026-11-12T11:27:15.3000000Z Post job cleanup.\n" +
+		"test\tUNKNOWN STEP\t2026-11-12T11:27:15.4000000Z git version 2.56.1\n"
+	if got := TailFailedLog(post, 10); got.Step != "" || got.Total != 2 || got.Lines[1] != "Process completed with exit code 1." {
+		t.Errorf("TailFailedLog = %+v, want no step and the cleanup after the error cut", got)
+	}
 }
