@@ -152,6 +152,22 @@ func CountAhead(ctx context.Context, dir, base, ref string) int {
 	return n
 }
 
+// CountUnapplied counts commits on ref with no patch-equivalent in upstream,
+// so a branch rebased elsewhere still matches its old local copy.
+func CountUnapplied(ctx context.Context, dir, upstream, ref string) (int, error) {
+	out, err := Run(ctx, dir, "cherry", upstream, ref)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for line := range strings.Lines(out) {
+		if strings.HasPrefix(line, "+") {
+			n++
+		}
+	}
+	return n, nil
+}
+
 func CurrentBranch(ctx context.Context, dir string) string {
 	out, err := Run(ctx, dir, "symbolic-ref", "--quiet", "--short", "HEAD")
 	if err != nil {
