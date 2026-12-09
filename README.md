@@ -163,7 +163,8 @@ The tester gets what's on GitHub, so the dialog lists any repo with unpushed
 commits, a branch not on GitHub or uncommitted files, with a button to push.
 The link goes through a small page at `jonezzyboy.github.io/tandem/test/` that
 hands off to the app or shows how to install it; the change rides after the `#`,
-which browsers never send to a server.
+which browsers never send to a server. A link can only name repos from GitHub
+owners the tester already has clones of, since its repos are cloned and built.
 
 When one repo under test is a Go module another one requires, Tandem writes an
 untracked `go.work` beside the requiring module, so builds use the checked-out

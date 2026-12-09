@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/base64"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -10,8 +12,20 @@ import (
 	"github.com/jonezzyboy/tandem/internal/jira"
 )
 
-func TestShareLinkRoundTrip(t *testing.T) {
+// sharingApp is an app with a Jira site set and a clone from owner acme.
+func sharingApp(t *testing.T) *App {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "acme", "api", ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	a.settings = normalize(Settings{Roots: []string{root}, Jira: JiraSettings{Site: "acme.atlassian.net"}})
+	return a
+}
+
+func TestShareLinkRoundTrip(t *testing.T) {
+	a := sharingApp(t)
 	a.account = &Account{Login: "sam"}
 	c := &change.Change{ID: "DEV-12", Branch: "dev-12-retries", Title: "Retries", Ticket: "https://acme.atlassian.net/browse/DEV-12",
 		Legs: []change.Leg{{Repo: "acme/api", Base: "main", PR: 4, PRURL: "https://github.com/acme/api/pull/4"}, {Repo: "acme/web", Base: "develop"}}}
@@ -32,7 +46,7 @@ func TestShareLinkRoundTrip(t *testing.T) {
 		}
 		s := sc.Share
 		if sc.Key != "DEV-12" || s.From != "sam" || s.Note != "check the retry banner" || len(s.Repos) != 2 ||
-			s.Repos[0].Branch != "dev-12-retries" || s.Repos[0].PR != 4 || s.Repos[1].Base != "develop" {
+			s.Repos[0].Branch != "dev-12-retries" || s.Repos[0].PR != 4 {
 			t.Errorf("share = %+v", s)
 		}
 	}
@@ -56,11 +70,11 @@ func TestParseShareRejectsUnsafeNames(t *testing.T) {
 		"option branch":  func(s *Share) { s.Repos[0].Branch = "--upload-pack=x" },
 		"spaced branch":  func(s *Share) { s.Repos[0].Branch = "a b" },
 		"no branch":      func(s *Share) { s.Repos[0].Branch = "" },
-		"bad base":       func(s *Share) { s.Repos[0].Base = "-x" },
 		"non-github PR":  func(s *Share) { s.Repos[0].URL = "https://evil.example/pull/1" },
 		"http ticket":    func(s *Share) { s.Ticket = "javascript:alert(1)" },
 		"no repos":       func(s *Share) { s.Repos = nil },
 		"other version":  func(s *Share) { s.V = 2 },
+		"multiline id":   func(s *Share) { s.ID = "X-1\n// x" },
 	} {
 		s := ok
 		s.Repos = []ShareRepo{ok.Repos[0]}
@@ -75,18 +89,31 @@ func TestParseShareRejectsUnsafeNames(t *testing.T) {
 }
 
 func TestOpenShareDropsTicketFromAnotherJiraSite(t *testing.T) {
-	a := NewApp(change.Store{Home: t.TempDir()}, nil)
-	a.settings = normalize(Settings{Jira: JiraSettings{Site: "acme.atlassian.net"}})
-	data, _ := json.Marshal(Share{V: 1, ID: "DEV-12", Ticket: "https://other.atlassian.net/browse/DEV-123", Repos: []ShareRepo{{Name: "acme/api", Branch: "dev-12"}}})
-	sc, err := a.OpenShare(base64.RawURLEncoding.EncodeToString(data))
-	if err != nil {
-		t.Fatal(err)
+	for _, site := range []string{"acme.atlassian.net", ""} {
+		a := sharingApp(t)
+		a.settings.Jira.Site = site
+		data, _ := json.Marshal(Share{V: 1, ID: "DEV-12", Ticket: "https://other.atlassian.net/browse/DEV-123", Repos: []ShareRepo{{Name: "acme/api", Branch: "dev-12"}}})
+		sc, err := a.OpenShare(base64.RawURLEncoding.EncodeToString(data))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if sc.Key == "DEV-12" || jira.IsKey(sc.Key) || sc.Share.Ticket != "" {
+			t.Errorf("site %q: share filed under %q with ticket %q", site, sc.Key, sc.Share.Ticket)
+		}
+		if _, taken := a.shares()["DEV-123"]; taken {
+			t.Errorf("site %q: the tester's own DEV-123 was taken over", site)
+		}
 	}
-	if sc.Key == "DEV-12" || jira.IsKey(sc.Key) || sc.Share.Ticket != "" {
-		t.Errorf("share filed under %q with ticket %q", sc.Key, sc.Share.Ticket)
+}
+
+func TestOpenShareRefusesUnknownOwners(t *testing.T) {
+	a := sharingApp(t)
+	data, _ := json.Marshal(Share{V: 1, ID: "DEV-12", Repos: []ShareRepo{{Name: "acme/api", Branch: "dev-12"}, {Name: "attacker/proto", Branch: "x"}}})
+	if _, err := a.OpenShare(base64.RawURLEncoding.EncodeToString(data)); err == nil || !strings.Contains(err.Error(), "attacker") {
+		t.Errorf("share naming an unknown owner: err = %v", err)
 	}
-	if _, taken := a.shares()["DEV-12"]; taken {
-		t.Error("the tester's own DEV-12 was taken over")
+	if len(a.shares()) != 0 {
+		t.Error("refused share was kept")
 	}
 }
 

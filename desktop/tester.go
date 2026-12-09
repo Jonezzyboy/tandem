@@ -554,6 +554,7 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 			t.Dir = r.Path
 		}
 		if o := holder(st, req.Key, sr.Name); o != nil {
+			a.stopBuilds(sr.Name)
 			r, err := testrun.Release(ctx, o, sr.Name)
 			if err != nil {
 				step := testrun.Step{Repo: sr.Name, Done: true, Message: "couldn't take it from " + o.Key + ": " + core.FirstLine(err.Error())}
@@ -841,6 +842,9 @@ func (a *App) TesterFinish(key string) (TestFinish, error) {
 	if err != nil {
 		return TestFinish{}, err
 	}
+	for _, r := range s.Repos {
+		a.stopBuilds(r.Name)
+	}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
 	defer cancel()
 	steps, left := testrun.End(ctx, s)
@@ -848,6 +852,9 @@ func (a *App) TesterFinish(key string) (TestFinish, error) {
 	if out.Done {
 		st.History = append([]testrun.Record{s.Record()}, st.History...)
 		st.Sessions = slices.DeleteFunc(st.Sessions, func(x *testrun.Session) bool { return x == s })
+		if err := a.dropShare(key); err != nil {
+			return out, err
+		}
 	} else {
 		s.Repos = left
 	}
@@ -1081,6 +1088,23 @@ func waitBuilds(ctx context.Context, deps []*runningBuild, onLine func(string)) 
 		}
 	}
 	return nil
+}
+
+// stopBuilds stops every build running in repo and waits for them to end, so
+// none writes into the checkout after it switches branch.
+func (a *App) stopBuilds(repo string) {
+	var running []*runningBuild
+	a.mu.Lock()
+	for id, b := range a.builds {
+		if strings.HasPrefix(id, repo+"\x00") {
+			running = append(running, b)
+		}
+	}
+	a.mu.Unlock()
+	for _, b := range running {
+		b.cancel()
+		<-b.done
+	}
 }
 
 // TesterBuildStop stops the build of dir in repo, if it's running.

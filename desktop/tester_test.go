@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -232,5 +233,27 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	}
 	if st, _ := a.TesterState(); len(st.Sessions) != 0 || len(st.History) != 2 || len(st.Last("DEV-1").Repos) != 1 {
 		t.Errorf("state after both: %+v", st)
+	}
+}
+
+func TestStopBuildsWaitsForOnlyThatRepo(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	fake := func() *runningBuild {
+		b := &runningBuild{done: make(chan struct{})}
+		b.cancel = sync.OnceFunc(func() { close(b.done) })
+		return b
+	}
+	api, web := fake(), fake()
+	a.builds["acme/api\x00ui"], a.builds["acme/web\x00ui"] = api, web
+	a.stopBuilds("acme/api")
+	select {
+	case <-api.done:
+	default:
+		t.Error("acme/api's build still running")
+	}
+	select {
+	case <-web.done:
+		t.Error("acme/web's build was stopped too")
+	default:
 	}
 }

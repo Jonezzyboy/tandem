@@ -510,7 +510,7 @@ export interface Share {
   ticket?: string
   from?: string
   note?: string
-  repos: { name: string; branch: string; base?: string; pr?: number; url?: string }[]
+  repos: { name: string; branch: string; pr?: number; url?: string }[]
 }
 
 export interface ShareLinks {
