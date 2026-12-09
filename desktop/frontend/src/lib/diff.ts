@@ -42,3 +42,14 @@ export function fingerprint(patch: string): string {
   for (let i = 0; i < patch.length; i++) h = ((h * 33) ^ patch.charCodeAt(i)) >>> 0
   return `${patch.length}:${h.toString(36)}`
 }
+
+// groupByDir groups items by the folder of their path, in order of first appearance.
+export function groupByDir<T>(items: T[], path: (t: T) => string): { dir: string; items: T[] }[] {
+  const groups = new Map<string, T[]>()
+  for (const it of items) {
+    const p = path(it)
+    const dir = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : ''
+    groups.set(dir, [...(groups.get(dir) ?? []), it])
+  }
+  return [...groups].map(([dir, items]) => ({ dir, items }))
+}

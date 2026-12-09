@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '@lib/api'
-  import { diffRows, fingerprint } from '@lib/diff'
+  import { diffRows, fingerprint, groupByDir } from '@lib/diff'
   import { fail } from '@lib/state.svelte'
   import type { ChangeView, FileDiff, LegDiff } from '@lib/types'
   import Icon from './Icon.svelte'
@@ -9,46 +9,69 @@
   let { view, onclose }: { view: ChangeView; onclose: () => void } = $props()
 
   interface Entry { key: string; leg: string; file: FileDiff; print: string }
+  // A unit is one row in the file list: a file, or a folder of files grouped together.
+  interface Unit { key: string; leg: string; folder: boolean; name: string; dir: string; files: Entry[] }
 
   const storeKey = () => `tandem.viewed.${view.id}`
+  const GROUP_KEY = 'tandem.diffGroupByFolder'
   let legs = $state<LegDiff[] | null>(null)
   let viewed = $state<Record<string, string>>({})
   let selected = $state('')
+  let grouped = $state(false)
 
   const entries = $derived<Entry[]>((legs ?? []).flatMap((l) => l.files.map((file) => ({
     key: `${l.leg}\u0000${file.path}`, leg: l.leg, file,
     print: fingerprint(file.patch || `${file.added}/${file.deleted}`),
   }))))
   const isViewed = (e: Entry) => viewed[e.key] === e.print
+  const fileUnit = (e: Entry): Unit => ({
+    key: e.key, leg: e.leg, folder: false, name: e.file.path.split('/').pop() ?? '', dir: e.file.path.split('/').slice(0, -1).join('/'), files: [e],
+  })
+  const units = $derived<Unit[]>((legs ?? []).flatMap((l) => {
+    const files = entries.filter((e) => e.leg === l.leg)
+    if (!grouped) return files.map(fileUnit)
+    return groupByDir(files, (e) => e.file.path).flatMap(({ dir, items }) => items.length > 1
+      ? [{ key: `${l.leg}\u0000${dir}/`, leg: l.leg, folder: true, name: dir ? `${dir}/` : '(top level)', dir, files: items }]
+      : items.map(fileUnit))
+  }))
+  const unitViewed = (u: Unit) => u.files.every(isViewed)
+  const sum = (u: Unit, k: 'added' | 'deleted') => u.files.reduce((n, e) => n + e.file[k], 0)
   const viewedCount = $derived(entries.filter(isViewed).length)
   const added = $derived(entries.reduce((n, e) => n + e.file.added, 0))
   const deleted = $derived(entries.reduce((n, e) => n + e.file.deleted, 0))
   const levels = $derived([...new Set((legs ?? []).map((l) => l.level))].sort((a, b) => a - b))
   const step = (level: number) => levels.indexOf(level) + 1
-  const current = $derived(entries.find((e) => e.key === selected))
-  const rows = $derived(current ? diffRows(current.file.patch) : [])
+  const current = $derived(units.find((u) => u.key === selected))
   const signs = { add: '+', del: '−', ctx: '', hunk: '', note: '' }
 
   onMount(() => {
     try { viewed = JSON.parse(localStorage.getItem(storeKey()) ?? '{}') } catch {}
+    try { grouped = localStorage.getItem(GROUP_KEY) === '1' } catch {}
     api.changeDiff(view.id).then((d) => {
       legs = d
-      selected = (entries.find((e) => !isViewed(e)) ?? entries[0])?.key ?? ''
+      selected = (units.find((u) => !unitViewed(u)) ?? units[0])?.key ?? ''
     }).catch((e) => { fail(e); onclose() })
   })
 
-  function toggle(e: Entry) {
-    const was = isViewed(e)
+  function setViewed(files: Entry[], on: boolean) {
     // Only files still in the change are kept, so the store can't grow without bound.
     const next: Record<string, string> = {}
-    for (const x of entries) if (x.key === e.key ? !was : isViewed(x)) next[x.key] = x.print
+    for (const x of entries) if (files.includes(x) ? on : isViewed(x)) next[x.key] = x.print
     viewed = next
     try { localStorage.setItem(storeKey(), JSON.stringify(next)) } catch {}
-    if (!was && e.key === selected) {
-      const i = entries.indexOf(e)
-      const after = [...entries.slice(i + 1), ...entries.slice(0, i)].find((x) => !isViewed(x))
+    if (on && current && unitViewed(current)) {
+      const i = units.indexOf(current)
+      const after = [...units.slice(i + 1), ...units.slice(0, i)].find((u) => !unitViewed(u))
       if (after) selected = after.key
     }
+  }
+
+  function toggleGrouped() {
+    const first = current?.files[0]
+    grouped = !grouped
+    try { localStorage.setItem(GROUP_KEY, grouped ? '1' : '0') } catch {}
+    const u = first && units.find((u) => u.files.includes(first))
+    if (u) selected = u.key
   }
 
   function open(e: Entry) {
@@ -72,6 +95,7 @@
     </div>
     <div class="top-end">
       {#if legs}
+        <button class="btn small" aria-pressed={grouped} onclick={toggleGrouped} title="Fold folders with several changed files into one row">{grouped ? 'Grouped by folder' : 'Group by folder'}</button>
         <span class="small muted">{viewedCount} of {entries.length} files viewed · <span class="ok">+{added}</span> <span class="warn">−{deleted}</span> across {legs.length} {legs.length === 1 ? 'leg' : 'legs'}</span>
       {/if}
       <button class="icon-btn" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
@@ -90,11 +114,13 @@
             {:else if !l.files.length}
               <p class="small muted">no commits on {view.branch} yet</p>
             {/if}
-            {#each entries.filter((e) => e.leg === l.leg) as e (e.key)}
-              <div class="file" class:current={e.key === selected} class:done={isViewed(e)}>
-                <input type="checkbox" checked={isViewed(e)} onchange={() => toggle(e)} aria-label="Viewed {e.file.path}" />
-                <button class="file-btn mono" onclick={() => (selected = e.key)} title={e.file.path}><span class="base">{e.file.path.split('/').pop()}</span><span class="dir">{e.file.path.split('/').slice(0, -1).join('/')}</span></button>
-                <span class="delta mono">+{e.file.added} −{e.file.deleted}</span>
+            {#each units.filter((u) => u.leg === l.leg) as u (u.key)}
+              <div class="file" class:current={u.key === selected} class:done={unitViewed(u)}>
+                <input type="checkbox" checked={unitViewed(u)} onchange={() => setViewed(u.files, !unitViewed(u))} aria-label="Viewed {u.folder ? u.name : u.files[0].file.path}" />
+                <button class="file-btn mono" class:folder={u.folder} onclick={() => (selected = u.key)} title={u.folder ? u.files.map((e) => e.file.path).join('\n') : u.files[0].file.path}>
+                  {#if u.folder}<Icon name="folder" size={12} />{/if}<span class="base">{u.name}</span><span class="dir" class:count={u.folder}>{u.folder ? `${u.files.length} files` : u.dir}</span>
+                </button>
+                <span class="delta mono">+{sum(u, 'added')} −{sum(u, 'deleted')}</span>
               </div>
             {/each}
           </div>
@@ -102,26 +128,29 @@
       </nav>
       <section class="pane" aria-label="Diff">
         {#if current}
-          <div class="pane-head">
-            <span class="mono path selectable">{current.leg} / {current.file.path}</span>
-            <span class="small muted">merges at step {step(legs.find((l) => l.leg === current.leg)?.level ?? 0)}</span>
-            <span class="spacer"></span>
-            <button class="btn small" onclick={() => open(current)}>Open</button>
-            <label class="small viewed"><input type="checkbox" checked={isViewed(current)} onchange={() => toggle(current)} />Viewed</label>
-          </div>
-          {#if current.file.binary}
-            <p class="muted small">Binary file.</p>
-          {:else if current.file.tooLarge}
-            <p class="muted small">Too large to show here: open it in your editor.</p>
-          {:else if !rows.length}
-            <p class="muted small">Renamed or mode change only.</p>
-          {:else}
-            <div class="code mono selectable">
-              {#each rows as r, i (i)}
-                <div class="row {r.kind}"><span class="num">{r.line ?? ''}</span><span class="sign">{signs[r.kind]}</span><span class="text">{r.text}</span></div>
-              {/each}
+          {#each current.files as e (e.key)}
+            {@const rows = diffRows(e.file.patch)}
+            <div class="pane-head">
+              <span class="mono path selectable">{e.leg} / {e.file.path}</span>
+              <span class="small muted">merges at step {step(legs.find((l) => l.leg === e.leg)?.level ?? 0)}</span>
+              <span class="spacer"></span>
+              <button class="btn small" onclick={() => open(e)}>Open</button>
+              <label class="small viewed"><input type="checkbox" checked={isViewed(e)} onchange={() => setViewed([e], !isViewed(e))} />Viewed</label>
             </div>
-          {/if}
+            {#if e.file.binary}
+              <p class="muted small">Binary file.</p>
+            {:else if e.file.tooLarge}
+              <p class="muted small">Too large to show here: open it in your editor.</p>
+            {:else if !rows.length}
+              <p class="muted small">Renamed or mode change only.</p>
+            {:else}
+              <div class="code mono selectable">
+                {#each rows as r, i (i)}
+                  <div class="row {r.kind}"><span class="num">{r.line ?? ''}</span><span class="sign">{signs[r.kind]}</span><span class="text">{r.text}</span></div>
+                {/each}
+              </div>
+            {/if}
+          {/each}
         {:else}
           <p class="muted small">No committed changes on {view.branch} yet.</p>
         {/if}
@@ -138,6 +167,7 @@
   }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .top-end { display: flex; align-items: center; gap: 12px; }
+  .top-end .btn[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-text); }
   h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 24px; }
   .small { font-size: 12.5px; }
   .loading { display: flex; align-items: center; gap: 8px; margin: 0; }
@@ -152,6 +182,10 @@
   .file-btn { flex: 1; min-width: 0; display: flex; gap: 8px; align-items: baseline; white-space: nowrap; text-align: left; background: none; border: 0; padding: 2px 0; color: var(--text); font-size: 12px; cursor: pointer; }
   .base { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
   .dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
+  .dir.count { flex: none; }
+  .folder { overflow: hidden; }
+  .folder .base { flex-shrink: 1; min-width: 0; }
+  .folder :global(svg) { flex: none; align-self: center; }
   .file.done .file-btn { color: var(--muted); }
   .delta { flex: none; color: var(--muted); font-size: 11.5px; }
   .pane { flex: 1; min-width: 0; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; }
@@ -161,7 +195,7 @@
   .viewed { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
   .viewed input { margin: 0; }
   .pane p { margin: 0; }
-  .code { border: 1px solid var(--line); border-radius: 8px; background: var(--log-bg); font-size: 12.5px; line-height: 20px; overflow-x: auto; }
+  .code { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--log-bg); font-size: 12.5px; line-height: 20px; overflow-x: auto; }
   .row { display: flex; padding: 0 12px; white-space: pre; min-width: max-content; }
   .row.add { background: var(--ok-bg); }
   .row.del { background: var(--warn-bg); }
