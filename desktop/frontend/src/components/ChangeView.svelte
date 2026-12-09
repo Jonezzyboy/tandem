@@ -148,6 +148,7 @@
     el.select()
   }
 
+  const ownBranches = $derived((view?.legs ?? []).some((l) => l.branch !== view?.branch))
   const offBranch = $derived(landed ? [] : (view?.legs ?? []).filter((l) => !l.onBranch))
   // Commit & push switches an off-branch leg onto the branch and back.
   const pinLegs = $derived((view?.legs ?? []).filter((l) => l.pins?.length))
@@ -495,7 +496,7 @@
               <span class="warn">not checked out</span>
               <span>·</span>
               <button class="link" disabled={switching} onclick={() => switchTo(false)} style="--wails-draggable: no-drag"
-                title="Check out {view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
+                title="Check out {ownBranches ? 'its branch' : view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
             {/if}
           {/if}
         </div>
@@ -665,11 +666,11 @@
           <div class="item">
             <Icon name="branch" color="var(--warn)" />
             <span class="grow-text">
-              {offBranch.length} of {view.legs.length} repos aren't on <span class="mono">{view.branch}</span>, so local services there run other code:
-              <span class="mono">{offBranch.map((l) => `${l.name} (${l.current || 'detached'})`).join(', ')}</span>
+              {offBranch.length} of {view.legs.length} repos aren't on {#if ownBranches}their branch{:else}<span class="mono">{view.branch}</span>{/if}, so local services there run other code:
+              <span class="mono">{offBranch.map((l) => `${l.name} (${l.current || 'detached'}${ownBranches ? `, not ${l.branch}` : ''})`).join(', ')}</span>
             </span>
             <button class="btn small" disabled={switching} onclick={() => switchTo(false)}>
-              <Icon name="sync" size={14} spin={switching} />Switch to {view.branch}
+              <Icon name="sync" size={14} spin={switching} />Switch to {ownBranches ? 'their branches' : view.branch}
             </button>
           </div>
         {/if}
@@ -715,7 +716,7 @@
             {#if l.blockers.length}<span class="small warn" title="What has to change before the merge train can merge this PR">{l.blockers.join(' · ')}</span>{:else if view.remote && l.pr}<span class="small ok" title="Nothing stops the merge train merging this PR">ready</span>{/if}
           </div>
           <div class="stack">
-            <span class="mono">{view.branch} → {l.base}</span>
+            <span class="mono">{l.branch} → {l.base}</span>
             <span class="small" class:warn={local.warn} class:muted={!local.warn} title={localTitle(l)}>{local.text}</span>
           </div>
           <div class="stack">

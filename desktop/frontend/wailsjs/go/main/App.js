@@ -10,8 +10,8 @@ export function Account() {
   return window['go']['main']['App']['Account']();
 }
 
-export function AddRepos(arg1, arg2) {
-  return window['go']['main']['App']['AddRepos'](arg1, arg2);
+export function AddRepos(arg1, arg2, arg3) {
+  return window['go']['main']['App']['AddRepos'](arg1, arg2, arg3);
 }
 
 export function AllowNotifications() {
@@ -216,6 +216,10 @@ export function Reorder(arg1) {
 
 export function ReplyThread(arg1, arg2, arg3, arg4, arg5) {
   return window['go']['main']['App']['ReplyThread'](arg1, arg2, arg3, arg4, arg5);
+}
+
+export function RepoBranches(arg1) {
+  return window['go']['main']['App']['RepoBranches'](arg1);
 }
 
 export function Repos() {

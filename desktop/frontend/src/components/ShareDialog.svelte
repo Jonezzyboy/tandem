@@ -81,7 +81,7 @@
       <span class="eyebrow">The link sets up</span>
       <div class="tags">
         {#each view.legs as l (l.repo)}
-          <span class="tag mono" title={l.repo}>{l.name} · {view.branch}{l.pr ? ` · #${l.pr.number}` : ''}</span>
+          <span class="tag mono" title={l.repo}>{l.name} · {l.branch}{l.pr ? ` · #${l.pr.number}` : ''}</span>
         {/each}
       </div>
     </div>

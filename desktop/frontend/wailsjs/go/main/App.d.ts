@@ -10,7 +10,7 @@ export function APIImpact(arg1:string):Promise<Array<main.LegImpact>>;
 
 export function Account():Promise<main.Account>;
 
-export function AddRepos(arg1:string,arg2:Array<string>):Promise<Array<main.StartItem>>;
+export function AddRepos(arg1:string,arg2:Array<string>,arg3:Record<string, string>):Promise<Array<main.StartItem>>;
 
 export function AllowNotifications():Promise<main.NotifyStatus>;
 
@@ -113,6 +113,8 @@ export function Rename(arg1:string,arg2:string):Promise<void>;
 export function Reorder(arg1:Array<string>):Promise<void>;
 
 export function ReplyThread(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
+
+export function RepoBranches(arg1:string):Promise<Array<string>>;
 
 export function Repos():Promise<Array<main.RepoInfo>>;
 

@@ -9,6 +9,20 @@
   let { view, onclose, onpublish }: { view: ChangeView; onclose: () => void; onpublish: () => void } = $props()
 
   let selected = $state<string[]>([])
+  // branches holds a repo's own branch, when it shouldn't take the change's.
+  let branches = $state<Record<string, string>>({})
+  let known = $state<Record<string, string[]>>({})
+  const asked = new Set<string>()
+  $effect(() => {
+    for (const r of selected) {
+      if (asked.has(r)) continue
+      asked.add(r)
+      api.repoBranches(r).then((b) => (known[r] = b)).catch(() => {})
+    }
+  })
+  const own = $derived(Object.fromEntries(selected
+    .map((r) => [r, branches[r]?.trim() ?? ''])
+    .filter(([, b]) => b && b !== view.branch)))
   let adding = $state(false)
   let results = $state<StartItem[] | null>(null)
   const added = $derived((results ?? []).filter((r) => r.ok && !r.existing).length)
@@ -16,7 +30,7 @@
   async function add() {
     adding = true
     try {
-      results = await api.addRepos(view.id, selected)
+      results = await api.addRepos(view.id, selected, own)
       for (const r of results) log(view.id, `Added ${r.repo}: ${r.message}`, r.ok ? 'ok' : 'warn')
     } catch (e) {
       fail(e)
@@ -61,12 +75,25 @@
     </div>
   {:else}
     <div class="body">
-      <p class="muted small">Each repo gets the <span class="mono">{view.branch}</span> branch from a freshly fetched base and has it checked out, unless it holds uncommitted work. Tandem works out where it goes in the merge order from its manifests.</p>
+      <p class="muted small">Each repo gets the <span class="mono">{view.branch}</span> branch, or the one you name for it below, from a freshly fetched base and has it checked out, unless it holds uncommitted work. Tandem works out where it goes in the merge order from its manifests.</p>
       <ExistingBranches branch={view.branch} bind:selected exclude={view.legs.map((l) => l.repo)} />
+      {#if selected.length}
+        <div class="branches">
+          <span class="eyebrow">Branch</span>
+          {#each selected as r (r)}
+            <label class="branch-row">
+              <span class="mono ellipsis" title={r}>{r}</span>
+              <input class="input mono" list="branches-{r}" placeholder={view.branch} bind:value={branches[r]}
+                spellcheck="false" autocomplete="off" aria-label="Branch for {r}" />
+              <datalist id="branches-{r}">{#each known[r] ?? [] as b (b)}<option value={b}></option>{/each}</datalist>
+            </label>
+          {/each}
+        </div>
+      {/if}
       <RepoPicker bind:selected exclude={view.legs.map((l) => l.repo)} />
     </div>
     <div class="foot">
-      <span class="muted small">{selected.length ? selected.join(', ') : 'Nothing picked yet'}</span>
+      <span class="muted small">{selected.length ? selected.map((r) => own[r] ? `${r} (${own[r]})` : r).join(', ') : 'Nothing picked yet'}</span>
       <button class="btn primary" disabled={selected.length === 0 || adding} onclick={add}>
         <Icon name="plus" spin={adding} />Add {selected.length || ''} repo{selected.length === 1 ? '' : 's'}
       </button>
@@ -90,6 +117,10 @@
   .result { display: grid; grid-template-columns: 16px auto; gap: 4px 10px; align-items: center; font-size: 13px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .result span:last-child { grid-column: 2; }
   .note { font-size: 13px; color: var(--text-2); }
+  .branches { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; flex-shrink: 0; }
+  .branch-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 13px; }
+  .branch-row .input { min-height: 32px; font-size: 12px; }
+  .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
   .foot .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>
