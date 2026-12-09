@@ -133,12 +133,14 @@ func newGoupFixture(t *testing.T) *goupFixture {
 
 // waitIdle lets background refreshes (CommitPins starts one) finish before
 // the temp dirs they write into are removed.
-func (f *goupFixture) waitIdle() {
+func (f *goupFixture) waitIdle() { waitIdle(f.app) }
+
+func waitIdle(a *App) {
 	idle := 0
 	for i := 0; i < 500 && idle < 20; i++ {
-		f.app.mu.Lock()
-		busy := len(f.app.inflight) > 0
-		f.app.mu.Unlock()
+		a.mu.Lock()
+		busy := len(a.inflight) > 0
+		a.mu.Unlock()
 		if busy {
 			idle = 0
 		} else {

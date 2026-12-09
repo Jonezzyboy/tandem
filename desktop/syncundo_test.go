@@ -52,6 +52,8 @@ func syncFixture(t *testing.T) (*App, string) {
 
 	a := NewApp(change.Store{Home: t.TempDir()}, nil)
 	a.ctx = context.Background()
+	// Sync and undo refresh in the background, writing into the temp dirs.
+	t.Cleanup(func() { waitIdle(a) })
 	c := &change.Change{ID: "X-1", Branch: "X-1", Legs: []change.Leg{{Repo: "acme/api", Source: clone, Base: "main", BaseRef: "origin/main"}}}
 	if err := a.store.Save(c); err != nil {
 		t.Fatal(err)
