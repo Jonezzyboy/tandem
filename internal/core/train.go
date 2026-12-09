@@ -264,7 +264,7 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 			continue
 		}
 		if committed || !changed {
-			if err := pushBranch(ctx, c, down, false); err != nil {
+			if err := PushBranch(ctx, c, down, false); err != nil {
 				return fmt.Errorf("%s: pinned %s but the push failed: %w", down.Name(), e.Via, err)
 			}
 			head, err := gitx.Run(ctx, down.Dir(), "rev-parse", "refs/heads/"+c.Branch)

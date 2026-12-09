@@ -206,7 +206,8 @@ func baseOnOrigin(ctx context.Context, l *change.Leg) bool {
 	return !gitx.HasRemote(ctx, l.Dir(), "origin") || gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+l.Base)
 }
 
-func pushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithLease bool) error {
+// PushBranch pushes the change's branch and sets origin as its upstream.
+func PushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithLease bool) error {
 	push := []string{"push", "--quiet", "-u", "origin", c.Branch}
 	if forceWithLease {
 		push = append(push, "--force-with-lease", "--force-if-includes")
@@ -219,7 +220,7 @@ func pushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithL
 }
 
 func publish(ctx context.Context, c *change.Change, p *PRPlan, title string, o PROptions) {
-	if err := pushBranch(ctx, c, p.Leg, o.ForceWithLease); err != nil {
+	if err := PushBranch(ctx, c, p.Leg, o.ForceWithLease); err != nil {
 		p.Err = err
 		return
 	}
