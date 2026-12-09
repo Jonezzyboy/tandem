@@ -128,14 +128,14 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		if s.OnBranch() && s.Status.Dirty > 0 {
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d uncommitted files: the discard stops, deleting nothing, until they are committed or stashed", l.Name(), s.Status.Dirty))
 		}
-		switch n := unpushed(ctx, c, l); {
+		switch n := unlanded(ctx, c, l); {
 		case n > 0:
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not pushed are lost", l.Name(), n))
 		case s.PR != nil && s.PR.HeadRefOid != "":
-			// unpushed is 0 once origin prunes a merged PR's branch.
+			// unlanded is 0 once origin prunes a merged PR's branch.
 			if !haveCommit(ctx, l.Dir(), s.PR.HeadRefOid) {
 				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: can't tell which commits PR #%d has, so unpushed ones may be lost", l.Name(), s.PR.Number))
-			} else if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 {
+			} else if n, _ := gitx.CountUnapplied(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 {
 				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not in PR #%d are lost", l.Name(), n, s.PR.Number))
 			}
 		case s.PR == nil && s.Status.Ahead > 0 && gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.Branch) &&
@@ -176,7 +176,7 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 			why = append(why, l.Name()+": "+FirstLine(s.PRErr.Error()))
 		case s.OnBranch() && s.Status.Dirty > 0:
 			why = append(why, fmt.Sprintf("%s: %d uncommitted files on %s", l.Name(), s.Status.Dirty, c.Branch))
-		case unpushed(ctx, c, l) > 0:
+		case unlanded(ctx, c, l) > 0:
 			why = append(why, l.Name()+": commits not pushed")
 		case s.PR == nil && s.Status.Ahead == 0:
 			deletable = true
@@ -227,8 +227,16 @@ func unpushed(ctx context.Context, c *change.Change, l *change.Leg) int {
 	return gitx.CountAhead(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch, "refs/heads/"+c.Branch)
 }
 
+// unlanded is unpushed, less commits origin holds rebased: cleanup must not
+// mistake a stale pre-rebase branch for new work.
+func unlanded(ctx context.Context, c *change.Change, l *change.Leg) int {
+	n, _ := gitx.CountUnapplied(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch, "refs/heads/"+c.Branch)
+	return n
+}
+
 // landed reports whether the local branch holds nothing past head, its PR's
-// last commit. unpushed can't tell once origin has dropped the merged branch.
+// last commit, counting commits the PR has rebased. unpushed can't tell once
+// origin has dropped the merged branch.
 func landed(ctx context.Context, l *change.Leg, branch, head string) bool {
 	ref := "refs/heads/" + branch
 	if !gitx.RefExists(ctx, l.Dir(), ref) {
@@ -237,8 +245,8 @@ func landed(ctx context.Context, l *change.Leg, branch, head string) bool {
 	if !haveCommit(ctx, l.Dir(), head) {
 		return false
 	}
-	_, err := gitx.Run(ctx, l.Dir(), "merge-base", "--is-ancestor", ref, head)
-	return err == nil
+	n, err := gitx.CountUnapplied(ctx, l.Dir(), head, ref)
+	return err == nil && n == 0
 }
 
 // forgetMissingWorktrees points each leg whose worktree was deleted by hand

@@ -408,6 +408,20 @@ func TestClean(t *testing.T) {
 	}
 	run(t, api.Dir(), "git", "reset", "--quiet", "--hard", head)
 
+	// A PR rebased on GitHub leaves the local branch on the old copies of its commits.
+	run(t, api.Dir(), "git", "switch", "--quiet", "--detach", "main")
+	write(t, filepath.Join(api.Dir(), "base.txt"), "base", 0o644)
+	run(t, api.Dir(), "git", "add", "base.txt")
+	run(t, api.Dir(), "git", "commit", "--quiet", "-m", "base moved")
+	run(t, api.Dir(), "git", "cherry-pick", "--allow-empty", "main..DEV-1")
+	rebased := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+	run(t, api.Dir(), "git", "switch", "--quiet", "DEV-1")
+	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", rebased, 1), 0o644)
+	if cands, _ := CleanCandidates(context.Background(), f.store); strings.Contains(cands[0].Reason, "api:") {
+		t.Fatalf("a rebased PR should still count as landed: %+v", cands[0])
+	}
+	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", head, 1), 0o644)
+
 	// Untracked files, like an IDE's folder, don't count as work.
 	write(t, filepath.Join(api.Dir(), ".idea", "vcs.xml"), "<project/>", 0o644)
 
