@@ -201,3 +201,28 @@ func TestTextFencesCodeAndTables(t *testing.T) {
 		t.Errorf("text =\n%s\nwant\n%s", got, want)
 	}
 }
+
+func TestCreate(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Fields map[string]json.RawMessage `json:"fields"`
+		}
+		json.NewDecoder(r.Body).Decode(&body)
+		if _, ok := body.Fields["components"]; ok {
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte(`{"errorMessages":[],"errors":{"components":"Component name 'a/b' is not valid"}}`))
+			return
+		}
+		w.Write([]byte(`{"key":"DEV-9"}`))
+	}))
+	defer srv.Close()
+	c := Client{Site: srv.URL, Email: "e", Token: "t"}
+	n := NewIssue{Project: "DEV", Type: "Bug", Summary: "s", Description: "d", Components: []string{"a/b"}}
+	if _, err := c.Create(context.Background(), srv.URL, n); err == nil || !strings.Contains(err.Error(), "components: Component name 'a/b' is not valid") {
+		t.Errorf("Create with a bad component: err = %v, want Jira's field error", err)
+	}
+	n.Components = nil
+	if r, err := c.Create(context.Background(), srv.URL, n); err != nil || r.Key != "DEV-9" {
+		t.Errorf("Create = %+v, %v, want DEV-9", r, err)
+	}
+}

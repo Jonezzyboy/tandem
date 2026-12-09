@@ -98,6 +98,8 @@ export function PublishPRs(arg1:string,arg2:main.PRRequest):Promise<main.PRPrevi
 
 export function PushLeg(arg1:string,arg2:string):Promise<void>;
 
+export function RaiseThread(arg1:string,arg2:string,arg3:main.RaiseRequest):Promise<string>;
+
 export function Record(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function Refresh(arg1:string):Promise<void>;
@@ -108,11 +110,15 @@ export function Rename(arg1:string,arg2:string):Promise<void>;
 
 export function Reorder(arg1:Array<string>):Promise<void>;
 
+export function ReplyThread(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;
+
 export function Repos():Promise<Array<main.RepoInfo>>;
 
 export function RerunFailed(arg1:string,arg2:string):Promise<number>;
 
 export function RestartToUpdate():Promise<void>;
+
+export function ReviewThreads(arg1:string):Promise<Array<main.LegThreads>>;
 
 export function Reviewers(arg1:string):Promise<Array<gh.Reviewer>>;
 

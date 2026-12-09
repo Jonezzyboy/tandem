@@ -108,6 +108,11 @@ you publish. Tick each file as Viewed; a file that changes again comes back
 unticked. **Group by folder** folds a folder of similar changes, such as one new string
 in every translation file, into one row you read and tick at once.
 
+**Review threads** (under **More**) lists the review comments on every leg's
+PR in one place, with resolved ones hidden. Reply, and resolve as Addressed, Won't fix
+or Incorrect. **Raise in Jira** files a comment that's out of scope as a Bug in
+the change's Jira project, replies with its key and resolves it as won't fix.
+
 ### See what a change breaks elsewhere
 
 **API impact** (under **More**) compares each leg's exported Go API before and

@@ -80,7 +80,7 @@
     <textarea {id} class="input" bind:this={area} bind:value {placeholder} onpaste={onPaste} onkeydown={onKey} spellcheck="true"></textarea>
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="preview selectable" onclick={onPreviewClick}>
+    <div class="preview prose selectable" onclick={onPreviewClick}>
       {#if value.trim()}{@html html}{:else}<p class="muted">Nothing to preview.</p>{/if}
     </div>
   {/if}
@@ -101,16 +101,4 @@
     flex: 1; min-height: 0; overflow: auto; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px;
     background: var(--raised); font-size: 13.5px; line-height: 1.55;
   }
-  .preview :global(:first-child) { margin-top: 0; }
-  .preview :global(p), .preview :global(ul), .preview :global(ol), .preview :global(pre), .preview :global(blockquote), .preview :global(table) { margin: 0 0 0.8em; }
-  .preview :global(ul), .preview :global(ol) { padding-left: 1.6em; }
-  .preview :global(li > ul), .preview :global(li > ol) { margin: 0.2em 0 0; }
-  .preview :global(h1), .preview :global(h2), .preview :global(h3) { margin: 1em 0 0.5em; font-size: 1.1em; }
-  .preview :global(code) { font-family: var(--mono); font-size: 0.9em; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
-  .preview :global(pre) { padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow-x: auto; }
-  .preview :global(pre code) { padding: 0; background: none; }
-  .preview :global(blockquote) { padding-left: 12px; border-left: 3px solid var(--line-2); color: var(--text-2); }
-  .preview :global(table) { border-collapse: collapse; }
-  .preview :global(th), .preview :global(td) { padding: 4px 10px; border: 1px solid var(--line-2); text-align: left; }
-  .preview :global(a) { color: var(--accent-text); }
 </style>

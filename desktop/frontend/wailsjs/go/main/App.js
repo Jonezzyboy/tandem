@@ -186,6 +186,10 @@ export function PushLeg(arg1, arg2) {
   return window['go']['main']['App']['PushLeg'](arg1, arg2);
 }
 
+export function RaiseThread(arg1, arg2, arg3) {
+  return window['go']['main']['App']['RaiseThread'](arg1, arg2, arg3);
+}
+
 export function Record(arg1, arg2, arg3) {
   return window['go']['main']['App']['Record'](arg1, arg2, arg3);
 }
@@ -206,6 +210,10 @@ export function Reorder(arg1) {
   return window['go']['main']['App']['Reorder'](arg1);
 }
 
+export function ReplyThread(arg1, arg2, arg3, arg4, arg5) {
+  return window['go']['main']['App']['ReplyThread'](arg1, arg2, arg3, arg4, arg5);
+}
+
 export function Repos() {
   return window['go']['main']['App']['Repos']();
 }
@@ -216,6 +224,10 @@ export function RerunFailed(arg1, arg2) {
 
 export function RestartToUpdate() {
   return window['go']['main']['App']['RestartToUpdate']();
+}
+
+export function ReviewThreads(arg1) {
+  return window['go']['main']['App']['ReviewThreads'](arg1);
 }
 
 export function Reviewers(arg1) {

@@ -345,6 +345,45 @@ export namespace core {
 
 export namespace gh {
 	
+	export class Comment {
+	    author: string;
+	    body: string;
+	    url: string;
+	    // Go type: time
+	    at: any;
+	    diffHunk: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Comment(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.author = source["author"];
+	        this.body = source["body"];
+	        this.url = source["url"];
+	        this.at = this.convertValues(source["at"], null);
+	        this.diffHunk = source["diffHunk"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class Reviewer {
 	    login: string;
 	    name: string;
@@ -362,6 +401,50 @@ export namespace gh {
 	        this.team = source["team"];
 	        this.recent = source["recent"];
 	    }
+	}
+	export class Thread {
+	    id: string;
+	    path: string;
+	    line: number;
+	    outdated: boolean;
+	    resolved: boolean;
+	    canReply: boolean;
+	    canResolve: boolean;
+	    comments: Comment[];
+	
+	    static createFrom(source: any = {}) {
+	        return new Thread(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.path = source["path"];
+	        this.line = source["line"];
+	        this.outdated = source["outdated"];
+	        this.resolved = source["resolved"];
+	        this.canReply = source["canReply"];
+	        this.canResolve = source["canResolve"];
+	        this.comments = this.convertValues(source["comments"], Comment);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 
 }
@@ -891,6 +974,46 @@ export namespace main {
 	        this.message = source["message"];
 	    }
 	}
+	export class LegThreads {
+	    leg: string;
+	    pr: number;
+	    url: string;
+	    title: string;
+	    threads: gh.Thread[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LegThreads(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.leg = source["leg"];
+	        this.pr = source["pr"];
+	        this.url = source["url"];
+	        this.title = source["title"];
+	        this.threads = this.convertValues(source["threads"], gh.Thread);
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class NotifyStatus {
 	    available: boolean;
 	    allowed: boolean;
@@ -1145,6 +1268,28 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class RaiseRequest {
+	    threadId: string;
+	    path: string;
+	    line: number;
+	    author: string;
+	    body: string;
+	    url: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new RaiseRequest(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.threadId = source["threadId"];
+	        this.path = source["path"];
+	        this.line = source["line"];
+	        this.author = source["author"];
+	        this.body = source["body"];
+	        this.url = source["url"];
+	    }
 	}
 	export class RepoChanges {
 	    repo: string;

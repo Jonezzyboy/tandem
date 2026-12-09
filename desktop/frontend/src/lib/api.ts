@@ -3,7 +3,7 @@ import { EventsOn } from '@wailsjs/runtime/runtime'
 import type {
   BranchInfo, ChangeSummary, ChangeView, CheckEvent, CleanItem, CleanResult, Inbox, JiraAccount, JiraTicket, LegResult, PinItem, PRPreview, PRRequest,
   BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption,
-  NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
+  NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
 
 // The generated bindings type results as model classes; the JSON is plain
@@ -89,6 +89,9 @@ export const api = {
   failedLog: (id: string, leg: string, url: string) => App.FailedLog(id, leg, url) as unknown as Promise<CILog>,
   shareCheck: (id: string) => App.ShareCheck(id) as unknown as Promise<Unpushed[] | null>,
   pushLeg: (id: string, leg: string) => App.PushLeg(id, leg),
+  reviewThreads: (id: string) => App.ReviewThreads(id) as unknown as Promise<LegThreads[]>,
+  replyThread: (id: string, leg: string, thread: string, reply: string, reason: ResolveReason | '') => App.ReplyThread(id, leg, thread, reply, reason),
+  raiseThread: (id: string, leg: string, r: RaiseRequest) => App.RaiseThread(id, leg, r as never),
   shareLink: (id: string, note: string) => App.ShareLink(id, note) as unknown as Promise<ShareLinks>,
   openShare: (text: string) => App.OpenShare(text) as unknown as Promise<{ key: string; share: Share }>,
   takeShareLink: () => App.TakeShareLink(),

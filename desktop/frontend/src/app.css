@@ -185,3 +185,17 @@ select.input {
 @media (prefers-reduced-motion: reduce) {
   .sheet[role='dialog'] { transition: opacity 200ms var(--ease-out); }
 }
+
+.prose :first-child { margin-top: 0; }
+.prose p, .prose ul, .prose ol, .prose pre, .prose blockquote, .prose table { margin: 0 0 0.8em; }
+.prose ul, .prose ol { padding-left: 1.6em; }
+.prose li > ul, .prose li > ol { margin: 0.2em 0 0; }
+.prose h1, .prose h2, .prose h3 { margin: 1em 0 0.5em; font-size: 1.1em; }
+.prose code { font-family: var(--mono); font-size: 0.9em; padding: 1px 5px; border-radius: 4px; background: var(--hover); }
+.prose pre { padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); overflow-x: auto; }
+.prose pre code { padding: 0; background: none; }
+.prose blockquote { padding-left: 12px; border-left: 3px solid var(--line-2); color: var(--text-2); }
+.prose table { border-collapse: collapse; }
+.prose th, .prose td { padding: 4px 10px; border: 1px solid var(--line-2); text-align: left; }
+.prose a { color: var(--accent-text); }
+.prose > :last-child { margin-bottom: 0; }
