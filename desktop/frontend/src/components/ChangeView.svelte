@@ -17,6 +17,7 @@
   import CleanDialog from './CleanDialog.svelte'
   import DiffDialog from './DiffDialog.svelte'
   import ImpactDialog from './ImpactDialog.svelte'
+  import ThreadsDialog from './ThreadsDialog.svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
   import StackBar from './StackBar.svelte'
@@ -228,7 +229,7 @@
       if (view && !refreshing) refresh()
       return
     }
-    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen) return
+    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen || threadsOpen) return
     switch (command) {
       case 'shareTester':
         shareOpen = true
@@ -253,6 +254,7 @@
   let syncOpen = $state(false)
   let diffOpen = $state(false)
   let impactOpen = $state(false)
+  let threadsOpen = $state(false)
   let undoLegs = $state<string[]>([])
   let undoing = $state(false)
   const loadUndo = () => api.canUndoSync(id).then((l) => (undoLegs = l))
@@ -521,6 +523,9 @@
               {/if}
               <button role="menuitem" onclick={() => { close(); diffOpen = true }} title="Every leg's committed changes in merge order, with a Viewed tick per file">
                 <span class="label">Review diff…</span>
+              </button>
+              <button role="menuitem" disabled={!view.legs.some((l) => l.pr)} onclick={() => { close(); threadsOpen = true }} title="Review comments on every leg's PR, to reply to and resolve in one place">
+                <span class="label">Review threads…</span>
               </button>
               <button role="menuitem" onclick={() => { close(); impactOpen = true }} title="Exported Go API this change removes or changes, and the repos that still use it">
                 <span class="label">API impact…</span>
@@ -853,6 +858,9 @@
   {/if}
   {#if impactOpen}
     <ImpactDialog {view} onclose={() => (impactOpen = false)} />
+  {/if}
+  {#if threadsOpen}
+    <ThreadsDialog {view} onclose={() => (threadsOpen = false)} />
   {/if}
   {#if diffOpen}
     <DiffDialog {view} onclose={() => (diffOpen = false)} />

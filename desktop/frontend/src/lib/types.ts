@@ -525,6 +525,45 @@ export interface Unpushed {
   dirty: number
 }
 
+export interface ReviewComment {
+  author: string
+  body: string
+  url: string
+  at: string
+  diffHunk: string
+}
+
+export interface ReviewThread {
+  id: string
+  path: string
+  line: number
+  outdated: boolean
+  resolved: boolean
+  canReply: boolean
+  canResolve: boolean
+  comments: ReviewComment[]
+}
+
+export interface LegThreads {
+  leg: string
+  pr: number
+  url: string
+  title: string
+  threads: ReviewThread[]
+  error: string
+}
+
+export type ResolveReason = 'ADDRESSED' | 'WONT_FIX' | 'INVALID'
+
+export interface RaiseRequest {
+  threadId: string
+  path: string
+  line: number
+  author: string
+  body: string
+  url: string
+}
+
 export interface CILog {
   step: string
   lines: string[] | null
