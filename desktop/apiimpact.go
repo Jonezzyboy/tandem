@@ -34,7 +34,7 @@ func (a *App) APIImpact(id string) ([]LegImpact, error) {
 	repos := workspace.List(a.codeRoots())
 	out := []LegImpact{}
 	for _, l := range core.OrderedLegs(c, g.Levels) {
-		changes, err := core.APIChanges(a.ctx, l.Dir(), l.BaseRef, c.Branch)
+		changes, err := core.APIChanges(a.ctx, l.Dir(), l.BaseRef, c.BranchOf(l))
 		if err != nil {
 			out = append(out, LegImpact{Leg: l.Name(), Changes: []core.APIChange{}, Consumers: []ImpactConsumer{}, Error: core.FirstLine(err.Error())})
 			continue

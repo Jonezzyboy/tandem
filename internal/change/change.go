@@ -22,10 +22,12 @@ type Leg struct {
 	// Worktree is set for legs of a change made with worktrees (and legs from
 	// before branches were the default); Dir is where a leg's files are either way.
 	Worktree string `json:"worktree,omitempty"`
-	Base     string `json:"base"`
-	BaseRef  string `json:"baseRef"`
-	PR       int    `json:"pr,omitempty"`
-	PRURL    string `json:"prUrl,omitempty"`
+	// Branch is set when the leg adopted a branch other than the change's.
+	Branch  string `json:"branch,omitempty"`
+	Base    string `json:"base"`
+	BaseRef string `json:"baseRef"`
+	PR      int    `json:"pr,omitempty"`
+	PRURL   string `json:"prUrl,omitempty"`
 }
 
 // Name is the repo name without its vendor, used in CLI args.
@@ -78,6 +80,19 @@ func (c *Change) UsesWorktrees() bool {
 		}
 	}
 	return len(c.Legs) > 0
+}
+
+// BranchOf is l's branch: its own, or else the change's.
+func (c *Change) BranchOf(l *Leg) string {
+	if l.Branch != "" {
+		return l.Branch
+	}
+	return c.Branch
+}
+
+// HasBranch reports whether any of c's legs is on branch.
+func (c *Change) HasBranch(branch string) bool {
+	return slices.ContainsFunc(c.Legs, func(l Leg) bool { return c.BranchOf(&l) == branch })
 }
 
 // Leg finds a leg by "vendor/repo" or bare repo name.

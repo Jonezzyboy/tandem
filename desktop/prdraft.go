@@ -33,7 +33,7 @@ func (a *App) DraftDescription(id string) (string, error) {
 		if base == "" {
 			base = "origin/" + l.Base
 		}
-		out, err := gitx.Run(ctx, l.Dir(), "log", "--no-merges", "--reverse", "--format=%s", base+".."+c.Branch)
+		out, err := gitx.Run(ctx, l.Dir(), "log", "--no-merges", "--reverse", "--format=%s", base+".."+c.BranchOf(l))
 		if err != nil {
 			continue
 		}

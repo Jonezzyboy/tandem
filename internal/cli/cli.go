@@ -188,7 +188,7 @@ func (e *env) changeForDir() *change.Change {
 	}
 	current := gitx.CurrentBranch(context.Background(), repo)
 	for _, c := range matches {
-		if c.Branch == current {
+		if c.HasBranch(current) {
 			return c
 		}
 	}

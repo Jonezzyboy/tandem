@@ -190,7 +190,7 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 // stackedOnPR is the PR of the part p's leg sits on, in the same repo, or 0.
 func stackedOnPR(p *PRPlan, line []*change.Change) int {
 	for _, x := range line {
-		if x.Branch != p.Leg.Base {
+		if !x.HasBranch(p.Leg.Base) {
 			continue
 		}
 		if l, err := x.Leg(p.Leg.Repo); err == nil && l.Repo == p.Leg.Repo {
@@ -208,7 +208,7 @@ func baseOnOrigin(ctx context.Context, l *change.Leg) bool {
 
 // PushBranch pushes the change's branch and sets origin as its upstream.
 func PushBranch(ctx context.Context, c *change.Change, l *change.Leg, forceWithLease bool) error {
-	push := []string{"push", "--quiet", "-u", "origin", c.Branch}
+	push := []string{"push", "--quiet", "-u", "origin", c.BranchOf(l)}
 	if forceWithLease {
 		push = append(push, "--force-with-lease", "--force-if-includes")
 	}
@@ -235,7 +235,7 @@ func publish(ctx context.Context, c *change.Change, p *PRPlan, title string, o P
 		return
 	}
 	n, u, err := gh.Create(ctx, p.Leg.Dir(), gh.CreateOpts{
-		Base: p.Leg.Base, Head: c.Branch, Title: title, Body: c.Body, Draft: o.Draft, Reviewers: c.Reviewers,
+		Base: p.Leg.Base, Head: c.BranchOf(p.Leg), Title: title, Body: c.Body, Draft: o.Draft, Reviewers: c.Reviewers,
 	})
 	if err != nil {
 		p.Err = err

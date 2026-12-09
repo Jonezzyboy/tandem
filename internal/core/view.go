@@ -43,10 +43,12 @@ type EdgeView struct {
 }
 
 type LegView struct {
-	Repo       string  `json:"repo"`
-	Name       string  `json:"name"`
-	Dir        string  `json:"dir"`
-	Lang       string  `json:"lang"`
+	Repo string `json:"repo"`
+	Name string `json:"name"`
+	Dir  string `json:"dir"`
+	Lang string `json:"lang"`
+	// Branch is the leg's branch: the change's, or one it adopted.
+	Branch     string  `json:"branch"`
 	Current    string  `json:"current"`
 	OnBranch   bool    `json:"onBranch"`
 	Base       string  `json:"base"`
@@ -125,7 +127,7 @@ func BuildView(c *change.Change, g Graph, graphErr error, states []LegState, rem
 	for _, s := range states {
 		lv := LegView{
 			Repo: s.Leg.Repo, Name: filepath.Base(s.Leg.Repo), Dir: s.Leg.Dir(), Lang: graph.Language(s.Leg.Dir()),
-			Current: s.Status.Current, OnBranch: s.OnBranch(),
+			Branch: s.Branch, Current: s.Status.Current, OnBranch: s.OnBranch(),
 			Base: s.Leg.Base, BaseRef: s.Leg.BaseRef, Level: g.Levels[s.Leg.Repo],
 			Ahead: s.Status.Ahead, Behind: s.Status.Behind, Dirty: s.Status.Dirty, Blockers: []string{},
 		}

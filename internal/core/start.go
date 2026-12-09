@@ -42,6 +42,9 @@ type StartOptions struct {
 	// branch of the nearest part below with that repo, and the ticket and
 	// title carry over unless given.
 	Parent string
+	// Branches gives a repo, by full name, its own branch instead of the
+	// change's, such as an existing branch named differently there.
+	Branches map[string]string
 }
 
 // Start loads or creates change id and, per repo concurrently, creates the
@@ -106,6 +109,11 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 			return nil, nil, fmt.Errorf("%s and %s share the name %s; one change can hold only one of them", prev, r.Name, short)
 		}
 		names[short] = r.Name
+		if b := o.Branches[r.Name]; b != "" {
+			if err := validBranch(ctx, b); err != nil {
+				return nil, nil, err
+			}
+		}
 	}
 
 	worktrees := c.UsesWorktrees()
@@ -114,11 +122,18 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		if results[i].Existing {
 			continue
 		}
+		branch := c.Branch
+		if b := o.Branches[results[i].Repo.Name]; b != "" {
+			branch = b
+		}
 		wg.Go(func() {
 			if worktrees {
-				addWorktreeLeg(ctx, store.Dir(c.ID), c.Branch, ancestors, &results[i])
+				addWorktreeLeg(ctx, store.Dir(c.ID), branch, ancestors, &results[i])
 			} else {
-				addLeg(ctx, c.Branch, ancestors, &results[i])
+				addLeg(ctx, branch, ancestors, &results[i])
+			}
+			if branch != c.Branch {
+				results[i].Leg.Branch = branch
 			}
 		})
 	}
@@ -238,13 +253,13 @@ func Switch(ctx context.Context, c *change.Change, toBase bool) []SwitchResult {
 	var wg sync.WaitGroup
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		to := c.Branch
+		to := c.BranchOf(l)
 		if toBase {
 			to = l.Base
 		}
 		out[i] = SwitchResult{Leg: l, To: to}
 		if l.Worktree != "" {
-			out[i].To, out[i].Skipped = c.Branch, true
+			out[i].To, out[i].Skipped = c.BranchOf(l), true
 			continue
 		}
 		wg.Go(func() { out[i].Err = gitx.Switch(ctx, l.Dir(), to) })

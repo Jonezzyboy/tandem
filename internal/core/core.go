@@ -64,9 +64,9 @@ func Snapshot(ctx context.Context, c *change.Change, withPR bool) []LegState {
 	var wg sync.WaitGroup
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		out[i].Leg, out[i].Branch = l, c.Branch
+		out[i].Leg, out[i].Branch = l, c.BranchOf(l)
 		wg.Go(func() {
-			out[i].Status, out[i].StatusErr = gitx.StatusOf(ctx, l.Dir(), c.Branch, l.BaseRef)
+			out[i].Status, out[i].StatusErr = gitx.StatusOf(ctx, l.Dir(), c.BranchOf(l), l.BaseRef)
 		})
 		if withPR {
 			wg.Go(func() {
@@ -89,8 +89,8 @@ func Snapshot(ctx context.Context, c *change.Change, withPR bool) []LegState {
 // branch is part of it: a reused branch name can find an older change's PR.
 func ViewPR(ctx context.Context, c *change.Change, l *change.Leg) (*gh.PR, error) {
 	if l.PR == 0 {
-		pr, err := gh.View(ctx, l.Dir(), c.Branch)
-		if err != nil || pr == nil || pr.State == "OPEN" || landed(ctx, l, c.Branch, pr.HeadRefOid) {
+		pr, err := gh.View(ctx, l.Dir(), c.BranchOf(l))
+		if err != nil || pr == nil || pr.State == "OPEN" || landed(ctx, l, c.BranchOf(l), pr.HeadRefOid) {
 			return pr, err
 		}
 		return nil, nil
@@ -99,7 +99,7 @@ func ViewPR(ctx context.Context, c *change.Change, l *change.Leg) (*gh.PR, error
 	if err != nil || pr == nil || pr.State != "CLOSED" {
 		return pr, err
 	}
-	if open, err := gh.View(ctx, l.Dir(), c.Branch); err == nil && open != nil && open.State == "OPEN" {
+	if open, err := gh.View(ctx, l.Dir(), c.BranchOf(l)); err == nil && open != nil && open.State == "OPEN" {
 		return open, nil
 	}
 	return pr, nil

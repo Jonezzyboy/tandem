@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -85,5 +86,48 @@ func TestKeyBranches(t *testing.T) {
 	got := KeyBranches(context.Background(), []workspace.Repo{proto, api}, "DEV-3586")
 	if want := []string{"DEV-3586-license-key-card", "feature/dev-3586-more"}; !slices.Equal(got, want) {
 		t.Errorf("KeyBranches = %v, want %v", got, want)
+	}
+}
+
+func TestLegAdoptsItsOwnBranch(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
+	run(t, api.Path, "git", "switch", "--quiet", "-c", "feature/retry")
+	write(t, filepath.Join(api.Path, "retry.go"), "package api\n", 0o644)
+	run(t, api.Path, "git", "add", ".")
+	run(t, api.Path, "git", "commit", "--quiet", "-m", "retry")
+	run(t, api.Path, "git", "switch", "--quiet", "main")
+
+	if _, _, err := Start(ctx, f.store, "DEV-1", "", []workspace.Repo{api}, StartOptions{Branches: map[string]string{api.Name: "bad..name"}}); err == nil {
+		t.Fatal("want an invalid adopted branch refused")
+	}
+	c, _, err := Start(ctx, f.store, "DEV-1", "Retries", []workspace.Repo{proto, api}, StartOptions{Branches: map[string]string{api.Name: "feature/retry"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err = f.store.Load("DEV-1"); err != nil {
+		t.Fatal(err)
+	}
+	pl, _ := c.Leg("proto")
+	al, _ := c.Leg("api")
+	if pl.Branch != "" || al.Branch != "feature/retry" || c.BranchOf(al) != "feature/retry" || c.BranchOf(pl) != "DEV-1" {
+		t.Fatalf("legs %+v %+v", pl, al)
+	}
+	for _, s := range Snapshot(ctx, c, false) {
+		if !s.OnBranch() {
+			t.Errorf("%s on %q, want %q", s.Leg.Name(), s.Status.Current, s.Branch)
+		}
+		if s.Leg.Repo == al.Repo && s.Status.Ahead != 1 {
+			t.Errorf("api ahead %d, want its adopted commit", s.Status.Ahead)
+		}
+	}
+
+	if err := SetBranch(ctx, c, "DEV-2"); err != nil {
+		t.Fatal(err)
+	}
+	if gitx.CurrentBranch(ctx, pl.Dir()) != "DEV-2" || gitx.CurrentBranch(ctx, al.Dir()) != "feature/retry" || c.BranchOf(al) != "feature/retry" {
+		t.Fatal("renaming the change should leave the adopted branch alone")
 	}
 }

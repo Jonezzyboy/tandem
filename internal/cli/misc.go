@@ -167,7 +167,7 @@ func runRemove(ctx context.Context, e *env, args []string) error {
 			return err
 		}
 		fmt.Fprintf(e.out, "  %s %s removed from %s %s\n", e.ui.Green("✓"), l.Repo, c.ID,
-			e.ui.Dim("(branch "+c.Branch+" is left in "+l.Dir()+")"))
+			e.ui.Dim("(branch "+c.BranchOf(&l)+" is left in "+l.Dir()+")"))
 	}
 	if err := e.store.Save(c); err != nil {
 		return err

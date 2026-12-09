@@ -102,12 +102,12 @@ func syncLeg(ctx context.Context, c *change.Change, l *change.Leg, dryRun bool) 
 			return res(FirstLine(err.Error()), false)
 		}
 	}
-	st, err := gitx.StatusOf(ctx, dir, c.Branch, l.BaseRef)
+	st, err := gitx.StatusOf(ctx, dir, c.BranchOf(l), l.BaseRef)
 	if err != nil {
 		return res(FirstLine(err.Error()), false)
 	}
-	if st.Current != c.Branch {
-		return res("skipped: on "+orDetached(st.Current)+", not "+c.Branch+" (switch to rebase it)", false)
+	if st.Current != c.BranchOf(l) {
+		return res("skipped: on "+orDetached(st.Current)+", not "+c.BranchOf(l)+" (switch to rebase it)", false)
 	}
 	if st.Dirty > 0 {
 		return res(fmt.Sprintf("skipped: %d uncommitted files", st.Dirty), false)
@@ -128,7 +128,7 @@ func syncLeg(ctx context.Context, c *change.Change, l *change.Leg, dryRun bool) 
 	}
 	after, _ := gitx.Run(ctx, dir, "rev-parse", "HEAD")
 	msg := fmt.Sprintf("rebased onto %s (%d new commits)", l.BaseRef, st.Behind)
-	if st.Ahead > 0 && gitx.RefExists(ctx, dir, "refs/remotes/origin/"+c.Branch) {
+	if st.Ahead > 0 && gitx.RefExists(ctx, dir, "refs/remotes/origin/"+c.BranchOf(l)) {
 		msg += " · already pushed: next publish needs force-with-lease"
 	}
 	r := res(msg, true)
@@ -167,8 +167,8 @@ func RunChecks(ctx context.Context, c *change.Change, l *change.Leg, onEvent fun
 
 // requireBranch errs unless l's repo has the change's branch checked out.
 func requireBranch(ctx context.Context, c *change.Change, l *change.Leg) error {
-	if cur := gitx.CurrentBranch(ctx, l.Dir()); cur != c.Branch {
-		return fmt.Errorf("%s is on %s, not %s: switch to it first", l.Name(), orDetached(cur), c.Branch)
+	if cur := gitx.CurrentBranch(ctx, l.Dir()); cur != c.BranchOf(l) {
+		return fmt.Errorf("%s is on %s, not %s: switch to it first", l.Name(), orDetached(cur), c.BranchOf(l))
 	}
 	return nil
 }

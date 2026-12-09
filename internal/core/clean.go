@@ -95,7 +95,7 @@ func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]
 func stackedOn(all []*change.Change, c *change.Change) []string {
 	var out []string
 	for _, x := range all {
-		if x.Parent == c.ID && slices.ContainsFunc(x.Legs, func(l change.Leg) bool { return l.Base == c.Branch }) {
+		if x.Parent == c.ID && slices.ContainsFunc(x.Legs, func(l change.Leg) bool { return c.HasBranch(l.Base) }) {
 			out = append(out, x.ID)
 		}
 	}
@@ -135,11 +135,11 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 			// unlanded is 0 once origin prunes a merged PR's branch.
 			if !haveCommit(ctx, l.Dir(), s.PR.HeadRefOid) {
 				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: can't tell which commits PR #%d has, so unpushed ones may be lost", l.Name(), s.PR.Number))
-			} else if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 && !gitx.Holds(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch) {
+			} else if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.BranchOf(l)); n > 0 && !gitx.Holds(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.BranchOf(l)) {
 				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not in PR #%d are lost", l.Name(), n, s.PR.Number))
 			}
-		case s.PR == nil && s.Status.Ahead > 0 && gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.Branch) &&
-			!gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch):
+		case s.PR == nil && s.Status.Ahead > 0 && gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.BranchOf(l)) &&
+			!gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+c.BranchOf(l)):
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits never pushed are lost", l.Name(), s.Status.Ahead))
 		}
 		if s.PR != nil && s.PR.State == "OPEN" {
@@ -150,7 +150,7 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		} else if s.OnBranch() {
 			cc.Switches = append(cc.Switches, SwitchRef{Repo: l.Repo, Source: l.Source, Base: l.Base})
 		}
-		cc.Branches = append(cc.Branches, branchRef(ctx, l, c.Branch))
+		cc.Branches = append(cc.Branches, branchRef(ctx, l, c.BranchOf(l)))
 	}
 	cc.Files = changeFiles(cc)
 	return cc, nil
@@ -167,7 +167,7 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 	var why []string
 	for _, s := range Snapshot(ctx, c, true) {
 		l := s.Leg
-		ref := branchRef(ctx, l, c.Branch)
+		ref := branchRef(ctx, l, c.BranchOf(l))
 		deletable := false
 		switch {
 		case s.StatusErr != nil:
@@ -175,14 +175,14 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 		case s.PRErr != nil:
 			why = append(why, l.Name()+": "+FirstLine(s.PRErr.Error()))
 		case s.OnBranch() && s.Status.Dirty > 0:
-			why = append(why, fmt.Sprintf("%s: %d uncommitted files on %s", l.Name(), s.Status.Dirty, c.Branch))
+			why = append(why, fmt.Sprintf("%s: %d uncommitted files on %s", l.Name(), s.Status.Dirty, c.BranchOf(l)))
 		case unlanded(ctx, c, l) > 0:
 			why = append(why, l.Name()+": commits not pushed")
 		case s.PR == nil && s.Status.Ahead == 0:
 			deletable = true
 		case s.PR == nil:
 			why = append(why, fmt.Sprintf("%s: %d commits and no PR", l.Name(), s.Status.Ahead))
-		case s.PR.State == "MERGED" && !landed(ctx, l, c.Branch, s.PR.HeadRefOid):
+		case s.PR.State == "MERGED" && !landed(ctx, l, c.BranchOf(l), s.PR.HeadRefOid):
 			why = append(why, l.Name()+": commits not in its merged PR")
 		case s.PR.State == "MERGED":
 			deletable = true
@@ -224,13 +224,13 @@ func changeFiles(cc CleanCandidate) []string {
 }
 
 func unpushed(ctx context.Context, c *change.Change, l *change.Leg) int {
-	return gitx.CountAhead(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch, "refs/heads/"+c.Branch)
+	return gitx.CountAhead(ctx, l.Dir(), "refs/remotes/origin/"+c.BranchOf(l), "refs/heads/"+c.BranchOf(l))
 }
 
 // unlanded is unpushed, or 0 when origin's branch already holds the work
 // rebased: cleanup must not mistake a stale pre-rebase branch for new work.
 func unlanded(ctx context.Context, c *change.Change, l *change.Leg) int {
-	if gitx.Holds(ctx, l.Dir(), "refs/remotes/origin/"+c.Branch, "refs/heads/"+c.Branch) {
+	if gitx.Holds(ctx, l.Dir(), "refs/remotes/origin/"+c.BranchOf(l), "refs/heads/"+c.BranchOf(l)) {
 		return 0
 	}
 	return unpushed(ctx, c, l)

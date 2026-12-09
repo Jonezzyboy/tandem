@@ -28,7 +28,7 @@ func (a *App) ShareCheck(id string) ([]Unpushed, error) {
 	var out []Unpushed
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		dir, local, remote := l.Dir(), "refs/heads/"+c.Branch, "refs/remotes/origin/"+c.Branch
+		dir, local, remote := l.Dir(), "refs/heads/"+c.BranchOf(l), "refs/remotes/origin/"+c.BranchOf(l)
 		if !gitx.HasRemote(ctx, dir, "origin") || !gitx.RefExists(ctx, dir, local) {
 			continue
 		}
@@ -36,7 +36,7 @@ func (a *App) ShareCheck(id string) ([]Unpushed, error) {
 		if !u.NoBranch {
 			u.Commits = gitx.CountAhead(ctx, dir, remote, local)
 		}
-		if gitx.CurrentBranch(ctx, dir) == c.Branch {
+		if gitx.CurrentBranch(ctx, dir) == c.BranchOf(l) {
 			u.Dirty, _ = gitx.Dirty(ctx, dir)
 		}
 		if u.NoBranch || u.Commits > 0 || u.Dirty > 0 {
@@ -66,7 +66,7 @@ func (a *App) PushLeg(id, leg string) error {
 	if err := core.PushBranch(ctx, c, l, false); err != nil {
 		return err
 	}
-	a.activity(id, l.Name()+": pushed "+c.Branch, "muted")
+	a.activity(id, l.Name()+": pushed "+c.BranchOf(l), "muted")
 	go a.refresh(id, false)
 	return nil
 }

@@ -98,7 +98,7 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 			continue
 		}
 		down, err := c.Leg(e.To)
-		if err != nil || merged[e.To] || pinnedTo(ctx, down, e.Dir, e.Via, mergedSHA[e.From], branchTip(ctx, down, c.Branch)) {
+		if err != nil || merged[e.To] || pinnedTo(ctx, down, e.Dir, e.Via, mergedSHA[e.From], branchTip(ctx, down, c.BranchOf(down))) {
 			continue
 		}
 		repinned[e.To] = true
@@ -135,10 +135,10 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 				tc.Problems = append(tc.Problems, "uncommitted go.mod/go.sum changes: commit or discard them so it can be re-pinned")
 			}
 			if repinned[s.Leg.Repo] && !s.OnBranch() {
-				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+c.Branch+": switch so it can be re-pinned")
+				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+s.Branch+": switch so it can be re-pinned")
 			} else if !s.OnBranch() {
 				if up := hiddenUpstreams(ctx, c, g, s.Leg); len(up) > 0 {
-					tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+c.Branch+", whose go.mod requires "+
+					tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+s.Branch+", whose go.mod requires "+
 						strings.Join(up, ", ")+": switch so the merge order includes it")
 				}
 			}
@@ -258,7 +258,7 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 			return err
 		}
 		// Preflight skipped this leg, so it may be off the branch or have go.mod edits PinTo refuses.
-		if pinnedTo(ctx, down, e.Dir, e.Via, sha, branchTip(ctx, down, c.Branch)) {
+		if pinnedTo(ctx, down, e.Dir, e.Via, sha, branchTip(ctx, down, c.BranchOf(down))) {
 			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
 			continue
 		}
@@ -275,7 +275,7 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 			if err := PushBranch(ctx, c, down, false); err != nil {
 				return fmt.Errorf("%s: pinned %s but the push failed: %w", down.Name(), e.Via, err)
 			}
-			head, err := gitx.Run(ctx, down.Dir(), "rev-parse", "refs/heads/"+c.Branch)
+			head, err := gitx.Run(ctx, down.Dir(), "rev-parse", "refs/heads/"+c.BranchOf(down))
 			if err != nil {
 				return err
 			}
@@ -376,7 +376,7 @@ func allRerun(failed []gh.Check, rerun map[string]bool) bool {
 // judges every failure retryable, since one real failure fails the leg anyway.
 // Otherwise it returns the verdicts as a note for the train's error.
 func triageFailures(ctx context.Context, c *change.Change, l *change.Leg, lvl int, pr *gh.PR, failed []gh.Check, o TrainOptions) (bool, string) {
-	head, _ := gitx.Run(ctx, l.Dir(), "log", "-1", "--format=%s", "refs/heads/"+c.Branch)
+	head, _ := gitx.Run(ctx, l.Dir(), "log", "-1", "--format=%s", "refs/heads/"+c.BranchOf(l))
 	runs := map[string]bool{}
 	var verdicts []string
 	retry := true
@@ -446,7 +446,7 @@ func waitMerged(ctx context.Context, c *change.Change, l *change.Leg, o TrainOpt
 // no edge for. g reads go.mod from disk, so a leg checked out on another
 // branch hides a dependency its own branch adds.
 func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.Leg) []string {
-	data, err := gitx.Run(ctx, l.Dir(), "show", "refs/heads/"+c.Branch+":go.mod")
+	data, err := gitx.Run(ctx, l.Dir(), "show", "refs/heads/"+c.BranchOf(l)+":go.mod")
 	if err != nil {
 		return nil
 	}

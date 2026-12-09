@@ -973,6 +973,8 @@ type StartRequest struct {
 	Ticket string `json:"ticket"`
 	// Parent stacks the new change as a part on that change.
 	Parent string `json:"parent"`
+	// Branches gives a repo, by full name, its own branch instead of the change's.
+	Branches map[string]string `json:"branches"`
 }
 
 type StartItem struct {
@@ -1011,7 +1013,7 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 		}
 		repos = append(repos, r)
 	}
-	_, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket, DefaultTicket: branchTicket, Parent: req.Parent})
+	c, results, err := core.Start(a.ctx, a.store, id, strings.TrimSpace(req.Title), repos, core.StartOptions{Worktrees: req.Worktrees, Ticket: ticket, DefaultTicket: branchTicket, Parent: req.Parent, Branches: req.Branches})
 	if err != nil {
 		return nil, err
 	}
@@ -1024,7 +1026,7 @@ func (a *App) Start(req StartRequest) ([]StartItem, error) {
 		case r.Err != nil:
 			it.Message = core.FirstLine(r.Err.Error())
 		default:
-			it.Message = "branch " + id
+			it.Message = "branch " + c.BranchOf(&r.Leg)
 			if !r.Created {
 				it.Message += " (existing)"
 			}
