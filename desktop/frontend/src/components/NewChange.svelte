@@ -231,7 +231,7 @@
 </div>
 
 <style>
-  .page { padding: 0 32px 32px; display: flex; flex-direction: column; gap: 24px; height: 100%; }
+  .page { padding: 0 calc(32px - var(--scrollbar)) 32px 32px; display: flex; flex-direction: column; gap: 24px; height: 100%; }
   header { padding-top: 28px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   .small { font-size: 12px; }

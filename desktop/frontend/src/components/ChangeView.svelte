@@ -890,7 +890,7 @@
 
 <style>
   .loading { padding: 80px 40px; }
-  .page { padding: 0 32px 28px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
+  .page { padding: 0 calc(32px - var(--scrollbar)) 28px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
   /* Actions drop below the title when both don't fit, rather than squeezing it. */
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; padding-top: 28px; }
   .heading { display: flex; flex-direction: column; gap: 6px; min-width: min(360px, 100%); flex: 1 1 360px; }
