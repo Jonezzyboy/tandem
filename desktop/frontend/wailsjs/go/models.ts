@@ -20,6 +20,22 @@ export namespace core {
 	        this.after = source["after"];
 	    }
 	}
+	export class CILog {
+	    step: string;
+	    lines: string[];
+	    total: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new CILog(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.step = source["step"];
+	        this.lines = source["lines"];
+	        this.total = source["total"];
+	    }
+	}
 	export class StackEntry {
 	    id: string;
 	    title: string;
@@ -1724,6 +1740,24 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class Unpushed {
+	    leg: string;
+	    noBranch: boolean;
+	    commits: number;
+	    dirty: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new Unpushed(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.leg = source["leg"];
+	        this.noBranch = source["noBranch"];
+	        this.commits = source["commits"];
+	        this.dirty = source["dirty"];
+	    }
 	}
 	export class Update {
 	    version: string;

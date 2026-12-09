@@ -518,6 +518,19 @@ export interface ShareLinks {
   app: string
 }
 
+export interface Unpushed {
+  leg: string
+  noBranch: boolean
+  commits: number
+  dirty: number
+}
+
+export interface CILog {
+  step: string
+  lines: string[] | null
+  total: number
+}
+
 export interface Reviewer {
   login: string
   name: string

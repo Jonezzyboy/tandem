@@ -486,3 +486,27 @@ func (a *App) RerunFailed(id, leg string) (int, error) {
 	go a.refresh(id, true)
 	return len(runs), nil
 }
+
+// FailedLog is the tail of a failing GitHub Actions job on a leg's PR, by the
+// check's details URL.
+func (a *App) FailedLog(id, leg, detailsURL string) (core.CILog, error) {
+	c, err := a.store.Load(id)
+	if err != nil {
+		return core.CILog{}, err
+	}
+	l, err := c.Leg(leg)
+	if err != nil {
+		return core.CILog{}, err
+	}
+	_, job, ok := gh.ActionsJob(detailsURL)
+	if !ok {
+		return core.CILog{}, errors.New("not a GitHub Actions job")
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+	defer cancel()
+	raw, err := gh.FailedLog(ctx, l.Dir(), job)
+	if err != nil {
+		return core.CILog{}, err
+	}
+	return core.TailFailedLog(raw, 40), nil
+}

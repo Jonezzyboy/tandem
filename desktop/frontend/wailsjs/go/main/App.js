@@ -98,6 +98,10 @@ export function Editors() {
   return window['go']['main']['App']['Editors']();
 }
 
+export function FailedLog(arg1, arg2, arg3) {
+  return window['go']['main']['App']['FailedLog'](arg1, arg2, arg3);
+}
+
 export function Focus(arg1) {
   return window['go']['main']['App']['Focus'](arg1);
 }
@@ -178,6 +182,10 @@ export function PublishPRs(arg1, arg2) {
   return window['go']['main']['App']['PublishPRs'](arg1, arg2);
 }
 
+export function PushLeg(arg1, arg2) {
+  return window['go']['main']['App']['PushLeg'](arg1, arg2);
+}
+
 export function Record(arg1, arg2, arg3) {
   return window['go']['main']['App']['Record'](arg1, arg2, arg3);
 }
@@ -248,6 +256,10 @@ export function SettingsPath() {
 
 export function Setup() {
   return window['go']['main']['App']['Setup']();
+}
+
+export function ShareCheck(arg1) {
+  return window['go']['main']['App']['ShareCheck'](arg1);
 }
 
 export function ShareLink(arg1, arg2) {
