@@ -1,0 +1,24 @@
+package core
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestTailFailedLog(t *testing.T) {
+	raw := "test\tRun go test ./...\t\ufeff2026-11-12T11:26:51.9957020Z ##[group]Run go test ./...\n" +
+		"test\tRun go test ./...\t2026-11-12T11:26:51.9957660Z \x1b[36;1mgo test ./...\x1b[0m\n" +
+		"test\tRun go test ./...\t2026-11-12T11:26:52.0978920Z ##[endgroup]\n" +
+		"test\tRun go test ./...\t2026-11-12T11:27:15.0508850Z --- FAIL: TestX (1.07s)\n" +
+		"test\tRun go test ./...\t2026-11-12T11:27:15.0783010Z\n" +
+		"test\tRun go test ./...\t2026-11-12T11:27:15.1104590Z FAIL\tgithub.com/x/y\t16.417s\n" +
+		"test\tRun go test ./...\t2026-11-12T11:27:15.2537170Z ##[error]Process completed with exit code 1.\n"
+	got := TailFailedLog(raw, 3)
+	want := []string{"", "FAIL\tgithub.com/x/y\t16.417s", "Process completed with exit code 1."}
+	if got.Step != "Run go test ./..." || got.Total != 5 || !slices.Equal(got.Lines, want) {
+		t.Errorf("TailFailedLog = %+v, want step, 5 lines, tail %q", got, want)
+	}
+	if all := TailFailedLog(raw, 10).Lines; all[0] != "go test ./..." {
+		t.Errorf("first line = %q, want ANSI stripped", all[0])
+	}
+}

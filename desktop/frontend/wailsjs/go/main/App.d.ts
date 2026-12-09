@@ -54,6 +54,8 @@ export function DraftDescription(arg1:string):Promise<string>;
 
 export function Editors():Promise<Array<main.EditorApp>>;
 
+export function FailedLog(arg1:string,arg2:string,arg3:string):Promise<core.CILog>;
+
 export function Focus(arg1:string):Promise<void>;
 
 export function GuessTicket(arg1:string):Promise<main.JiraTicket>;
@@ -94,6 +96,8 @@ export function PlanPRs(arg1:string,arg2:main.PRRequest):Promise<main.PRPreview>
 
 export function PublishPRs(arg1:string,arg2:main.PRRequest):Promise<main.PRPreview>;
 
+export function PushLeg(arg1:string,arg2:string):Promise<void>;
+
 export function Record(arg1:string,arg2:string,arg3:string):Promise<void>;
 
 export function Refresh(arg1:string):Promise<void>;
@@ -129,6 +133,8 @@ export function Settings():Promise<main.Settings>;
 export function SettingsPath():Promise<string>;
 
 export function Setup():Promise<Array<main.SetupItem>>;
+
+export function ShareCheck(arg1:string):Promise<Array<main.Unpushed>>;
 
 export function ShareLink(arg1:string,arg2:string):Promise<main.ShareLinks>;
 

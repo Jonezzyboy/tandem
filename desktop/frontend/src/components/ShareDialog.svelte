@@ -4,7 +4,7 @@
   import { api } from '@lib/api'
   import { fail } from '@lib/state.svelte'
   import { bareTitle } from '@lib/format'
-  import type { ChangeView, ShareLinks } from '@lib/types'
+  import type { ChangeView, ShareLinks, Unpushed } from '@lib/types'
   import Icon from './Icon.svelte'
 
   let { view, onclose }: { view: ChangeView; onclose: () => void } = $props()
@@ -30,7 +30,29 @@
   })
   const stale = $derived(!links || linksNote !== note)
 
-  const unopened = $derived(view.legs.filter((l) => !l.pr).map((l) => l.name))
+  // The tester checks out what's on origin, so local-only work never reaches them.
+  let unpushed = $state<Unpushed[]>([])
+  let pushing = $state<Record<string, boolean>>({})
+  const recheck = () => api.shareCheck(view.id).then((u) => (unpushed = u ?? [])).catch(fail)
+  recheck()
+
+  async function push(leg: string) {
+    pushing[leg] = true
+    try {
+      await api.pushLeg(view.id, leg)
+    } catch (e) {
+      fail(e)
+    } finally {
+      pushing[leg] = false
+      recheck()
+    }
+  }
+
+  function what(u: Unpushed) {
+    const parts = [u.noBranch ? 'Branch not on GitHub' : u.commits ? `${u.commits} commit${u.commits === 1 ? '' : 's'} not pushed` : '']
+    if (u.dirty) parts.push(`${u.dirty} file${u.dirty === 1 ? '' : 's'} uncommitted`)
+    return parts.filter(Boolean).join(' · ')
+  }
   const bare = $derived(bareTitle(view.title, view.titlePrefix))
   const slack = $derived(links ? `Ready to test: ${view.titlePrefix}${bare ? ` · ${bare}` : ''}\n${links.web}` : '')
 
@@ -62,8 +84,23 @@
           <span class="tag mono" title={l.repo}>{l.name} · {view.branch}{l.pr ? ` · #${l.pr.number}` : ''}</span>
         {/each}
       </div>
-      {#if unopened.length}<span class="small warn">No PR yet for {unopened.join(', ')}: push the branch so the tester can get it.</span>{/if}
     </div>
+    {#if unpushed.length}
+      <div class="group">
+        <span class="small warn">The tester gets what's on GitHub, and these repos have work that isn't there yet:</span>
+        {#each unpushed as u (u.leg)}
+          <div class="unpushed">
+            <span class="mono">{u.leg}</span>
+            <span class="small warn grow">{what(u)}</span>
+            {#if u.noBranch || u.commits}
+              <button class="btn small" disabled={pushing[u.leg]} onclick={() => push(u.leg)}>{pushing[u.leg] ? 'Pushing…' : u.noBranch ? 'Push branch' : 'Push'}</button>
+            {:else}
+              <span class="small muted">commit to include</span>
+            {/if}
+          </div>
+        {/each}
+      </div>
+    {/if}
     <div class="field">
       <label for="share-note">Note for the tester <span class="muted">· optional</span></label>
       <textarea id="share-note" class="input" rows="4" bind:value={note} placeholder="Setup, test data, feature flags…"></textarea>
@@ -91,6 +128,8 @@
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding: 20px 22px; }
   .group { display: flex; flex-direction: column; gap: 8px; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .unpushed { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-row); border: 1px solid var(--warn-border); }
+  .grow { flex: 1; min-width: 0; }
   .tag { padding: 5px 10px; border-radius: 8px; background: var(--raised); font-size: 12px; }
   .link { padding: 8px 12px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line); overflow-wrap: anywhere; color: var(--muted); max-height: 84px; overflow-y: auto; }
   .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }

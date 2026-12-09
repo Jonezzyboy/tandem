@@ -5,7 +5,7 @@
   import { ago, reviewLabel, slackMessage } from '@lib/format'
   import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds } from '@lib/state.svelte'
   import { editorLabel, keycaps, shortcutFor } from '@lib/settings.svelte'
-  import type { CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
+  import type { CILog, CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
   import Description from './Description.svelte'
   import ShareDialog from './ShareDialog.svelte'
   import SyncDialog from './SyncDialog.svelte'
@@ -399,6 +399,19 @@
   }
 
   let rerunning = $state<Record<string, boolean>>({})
+
+  // Keyed by the job URL, which changes when a rerun starts a new job.
+  let ciLogs = $state<Record<string, CILog | { error: string }>>({})
+  let ciOpen = $state<Record<string, boolean>>({})
+  const isActionsJob = (url: string) => /^https:\/\/github\.com\/.+\/actions\/runs\/\d+\/job\/\d+/.test(url)
+  function toggleLog(l: LegView) {
+    ciOpen[l.name] = !ciOpen[l.name]
+    if (!ciOpen[l.name]) return
+    for (const fc of l.pr?.failedChecks ?? []) {
+      if (!isActionsJob(fc.url) || ciLogs[fc.url]) continue
+      api.failedLog(id, l.name, fc.url).then((g) => (ciLogs[fc.url] = g)).catch((e) => (ciLogs[fc.url] = { error: String(e) }))
+    }
+  }
   async function rerun(leg: string) {
     rerunning[leg] = true
     try {
@@ -727,6 +740,10 @@
                 {/if}
                 {#if s.detail}<span class="small muted">{s.detail}</span>{/if}
               </div>
+              {#if l.pr.state === 'OPEN' && l.pr.failedChecks?.some((f) => isActionsJob(f.url))}
+                <button class="icon-btn rerun" class:flip={ciOpen[l.name]} aria-expanded={!!ciOpen[l.name]} aria-label="Show failing output on {l.name}"
+                  title={ciOpen[l.name] ? 'Hide failing output' : 'Show failing output'} onclick={() => toggleLog(l)}><Icon name="chevron-down" size={14} /></button>
+              {/if}
               {#if l.pr.state === 'OPEN' && l.pr.failedChecks?.some((f) => f.rerunnable)}
                 <button class="icon-btn rerun" aria-label="Rerun failed jobs on {l.name}" title="Rerun failed jobs"
                   disabled={rerunning[l.name]} onclick={() => rerun(l.name)}><Icon name="refresh" size={14} spin={rerunning[l.name]} /></button>
@@ -753,6 +770,27 @@
               </button>
             {/if}
           </div>
+          {#if ciOpen[l.name] && l.pr?.state === 'OPEN'}
+            <div class="ci">
+              {#each (l.pr.failedChecks ?? []).filter((f) => isActionsJob(f.url)) as fc (fc.url)}
+                {@const g = ciLogs[fc.url]}
+                <div class="ci-head small">
+                  <span class="warn">{fc.name}</span>
+                  {#if g && 'step' in g && g.step}<span class="muted">step “{g.step}”</span>{/if}
+                  <span class="grow"></span>
+                  <a href={fc.url} onclick={(e) => { e.preventDefault(); api.openURL(fc.url) }}>Open job</a>
+                </div>
+                {#if !g}
+                  <pre class="log ci-log muted">Loading the failed steps…</pre>
+                {:else if 'error' in g}
+                  <pre class="log ci-log warn">{g.error}</pre>
+                {:else}
+                  <pre class="log ci-log selectable">{(g.lines ?? []).join('\n') || 'GitHub has no output for the failed steps yet.'}</pre>
+                  {#if g.total > (g.lines?.length ?? 0)}<span class="small muted">Last {g.lines?.length} of {g.total} lines</span>{/if}
+                {/if}
+              {/each}
+            </div>
+          {/if}
         </div>
       {/each}
     </section>
@@ -868,6 +906,10 @@
   .failed { overflow-wrap: anywhere; }
   .failed a { text-decoration: underline; text-decoration-color: var(--warn-border); text-underline-offset: 2px; }
   .rerun { width: 24px; height: 24px; flex-shrink: 0; }
+  .rerun.flip :global(svg) { transform: rotate(180deg); }
+  .ci { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .ci-head { display: flex; gap: 10px; align-items: baseline; margin-top: 4px; }
+  .ci-log { margin: 0; max-height: 320px; }
   .ticket-id, .branch-btn { display: inline-flex; align-items: center; gap: 4px; }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
   .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }

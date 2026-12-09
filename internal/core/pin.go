@@ -97,7 +97,7 @@ func Pin(ctx context.Context, c *change.Change, g Graph, commit, push bool) []Pi
 			if !push || len(committed) == 0 {
 				return
 			}
-			err := pushBranch(ctx, c, out[committed[0]].Downstream, false)
+			err := PushBranch(ctx, c, out[committed[0]].Downstream, false)
 			for _, i := range committed {
 				if err != nil {
 					out[i].Err = fmt.Errorf("committed the pin but %w", err)
@@ -277,7 +277,7 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 	if !committed {
 		return fmt.Errorf("%s: go.mod and go.sum have nothing to commit", l.Name())
 	}
-	if err := pushBranch(ctx, c, l, false); err != nil {
+	if err := PushBranch(ctx, c, l, false); err != nil {
 		return fmt.Errorf("committed the pin but %w", err)
 	}
 	return nil
