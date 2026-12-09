@@ -286,7 +286,7 @@
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
   {@const within = entry.parts.some((p) => p.id === currentChange)}
   {@const sum = summary(entry)}
-  <div class="stack">
+  <div class="stack" class:open>
     <div class="stack-head" class:active={!open && within}>
       <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
         onclick={() => toggleStack(entry)}>
@@ -531,7 +531,8 @@
   }
   .change-wrap:hover > .quick-switch, .part-wrap:hover > .quick-switch, .quick-switch:focus-visible, .quick-switch.busy { opacity: 1; }
   .row { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-  .stack { padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+  /* A folded stack is one row like any change; only an open one frames its parts. */
+  .stack.open { padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
   .drag-card > .stack { border-color: transparent; }
   /* One surface for the chevron and the name, so hover and selection cover both. */
   .stack-head { display: flex; align-items: flex-start; border-radius: 8px; }
