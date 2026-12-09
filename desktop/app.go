@@ -1136,6 +1136,31 @@ func (a *App) SetBranch(id, branch string) error {
 	return nil
 }
 
+// SetLegBranch points one repo of change id at branch.
+func (a *App) SetLegBranch(id, leg, branch string) error {
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	c, err := a.store.Load(id)
+	if err != nil {
+		return err
+	}
+	l, err := c.Leg(leg)
+	if err != nil {
+		return err
+	}
+	if err := core.SetLegBranch(a.ctx, c, l, strings.TrimSpace(branch)); err != nil {
+		return err
+	}
+	if err := a.store.SaveBranch(c); err != nil {
+		return err
+	}
+	go a.refresh(id, true)
+	return nil
+}
+
 func (a *App) OpenURL(url string) error {
 	if !strings.HasPrefix(url, "https://") {
 		return fmt.Errorf("refusing to open %q", url)

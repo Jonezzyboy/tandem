@@ -224,7 +224,7 @@ func (s Store) SavePRs(found *Change) error {
 	changed := false
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		if f, err := found.Leg(l.Repo); err == nil && f.PR != 0 && f.PR != l.PR {
+		if f, err := found.Leg(l.Repo); err == nil && f.Branch == l.Branch && f.PR != 0 && f.PR != l.PR {
 			l.PR, l.PRURL = f.PR, f.PRURL
 			changed = true
 		}
@@ -235,14 +235,14 @@ func (s Store) SavePRs(found *Change) error {
 	return s.Save(c)
 }
 
-// SaveBranch writes c's branch and PRs, as SetBranch left them, over the
+// SaveBranch writes c's branches and PRs, as SetBranch left them, over the
 // change as saved now, keeping edits made while SetBranch ran.
 func (s Store) SaveBranch(c *Change) error {
 	return s.Update(c.ID, func(n *Change) {
 		n.Branch = c.Branch
 		for i := range n.Legs {
 			if l, err := c.Leg(n.Legs[i].Repo); err == nil {
-				n.Legs[i].PR, n.Legs[i].PRURL = l.PR, l.PRURL
+				n.Legs[i].Branch, n.Legs[i].PR, n.Legs[i].PRURL = l.Branch, l.PR, l.PRURL
 			}
 		}
 	})

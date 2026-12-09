@@ -136,6 +136,8 @@ export function SaveSettings(arg1:main.Settings):Promise<main.Settings>;
 
 export function SetBranch(arg1:string,arg2:string):Promise<void>;
 
+export function SetLegBranch(arg1:string,arg2:string,arg3:string):Promise<void>;
+
 export function SetTicket(arg1:string,arg2:string):Promise<void>;
 
 export function Settings():Promise<main.Settings>;
