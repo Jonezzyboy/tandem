@@ -15,10 +15,7 @@ import (
 )
 
 func Run(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	// Background refreshes run git status; its optional index.lock would make
-	// the user's own git add or commit fail with "index.lock: File exists".
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd := command(ctx, dir, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -29,6 +26,14 @@ func Run(ctx context.Context, dir string, args ...string) (string, error) {
 		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
 	}
 	return strings.TrimRight(stdout.String(), "\n"), nil
+}
+
+func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	// Background refreshes run git status; its optional index.lock would make
+	// the user's own git add or commit fail with "index.lock: File exists".
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	return cmd
 }
 
 func RefExists(ctx context.Context, dir, ref string) bool {
@@ -127,7 +132,6 @@ func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) 
 	return s, nil
 }
 
-// CountAhead counts commits on ref that base lacks, or 0 when git can't say.
 // Dirty counts files with uncommitted changes, tracked files only.
 func Dirty(ctx context.Context, dir string) (int, error) {
 	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
@@ -137,6 +141,7 @@ func Dirty(ctx context.Context, dir string) (int, error) {
 	return strings.Count(out, "\n") + 1, nil
 }
 
+// CountAhead counts commits on ref that base lacks, or 0 when git can't say.
 func CountAhead(ctx context.Context, dir, base, ref string) int {
 	out, err := Run(ctx, dir, "rev-list", "--count", base+".."+ref)
 	if err != nil {
@@ -173,8 +178,7 @@ func Switch(ctx context.Context, dir, branch string) error {
 // Conflicts lists the files a merge of theirs into ours would conflict on,
 // leaving the worktree and index alone. Needs git 2.38 for merge-tree --write-tree.
 func Conflicts(ctx context.Context, dir, ours, theirs string) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd := command(ctx, dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()

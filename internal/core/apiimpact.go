@@ -139,6 +139,7 @@ func apiAt(ctx context.Context, repo, rev, dir string) map[string]string {
 	}
 	api := map[string]string{}
 	fset := token.NewFileSet()
+	var lib, cmd bool
 	for name := range strings.Lines(files) {
 		name = strings.TrimSpace(name)
 		if !importable(name) {
@@ -152,10 +153,16 @@ func apiAt(ctx context.Context, repo, rev, dir string) map[string]string {
 		if err != nil {
 			continue
 		}
+		// A library can hold a package main generator behind //go:build ignore.
 		if f.Name.Name == "main" {
-			return nil
+			cmd = true
+			continue
 		}
+		lib = true
 		addDecls(fset, f, api)
+	}
+	if cmd && !lib {
+		return nil
 	}
 	return api
 }

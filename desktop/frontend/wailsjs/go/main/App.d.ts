@@ -56,6 +56,8 @@ export function Editors():Promise<Array<main.EditorApp>>;
 
 export function FailedLog(arg1:string,arg2:string,arg3:string):Promise<core.CILog>;
 
+export function FallbackEditor():Promise<string>;
+
 export function Focus(arg1:string):Promise<void>;
 
 export function GuessTicket(arg1:string):Promise<main.JiraTicket>;

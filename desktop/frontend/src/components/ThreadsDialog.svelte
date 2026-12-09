@@ -15,6 +15,8 @@
   let reasons = $state<Record<string, ResolveReason>>({})
   let busy = $state<Record<string, boolean>>({})
   const anyBusy = $derived(Object.values(busy).some(Boolean))
+  // Escape and a stray click keep a typed reply; the close button still closes.
+  const drafting = $derived(Object.values(replies).some((r) => r?.trim()))
 
   const REASONS: { value: ResolveReason; label: string }[] = [
     { value: 'ADDRESSED', label: 'Addressed' },
@@ -70,13 +72,13 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !anyBusy) onclose()
+    if (e.key === 'Escape' && !anyBusy && !drafting) onclose()
   }
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="scrim" role="presentation" onclick={() => !anyBusy && onclose()}></div>
+<div class="scrim" role="presentation" onclick={() => !anyBusy && !drafting && onclose()}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="threads-title">
   <div class="top">
     <div>

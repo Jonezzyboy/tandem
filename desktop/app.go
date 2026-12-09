@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -165,7 +166,14 @@ func (a *App) refreshAll() {
 	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
 	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
+	a.mu.Lock()
+	views := maps.Clone(a.views)
+	a.mu.Unlock()
 	for _, c := range all {
+		// A merged PR can't change; opening the change still refreshes it.
+		if v, ok := views[c.ID]; ok && allMerged(v) {
+			continue
+		}
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
@@ -483,6 +491,11 @@ type ChangeSummary struct {
 	Created  time.Time `json:"created"`
 }
 
+// allMerged reports whether every leg's PR has merged.
+func allMerged(v core.ChangeView) bool {
+	return len(v.Legs) > 0 && !slices.ContainsFunc(v.Legs, func(l core.LegView) bool { return l.PR == nil || l.PR.State != "MERGED" })
+}
+
 // Changes lists every change, newest first, summarised from the cached views.
 func (a *App) Changes() []ChangeSummary {
 	all, _ := a.store.List()
@@ -509,17 +522,13 @@ func (a *App) Changes() []ChangeSummary {
 			s.Headline = legs + " · local only"
 		default:
 			s.Remote, s.Blocked = true, v.Blocked
-			merged := 0
 			for _, l := range v.Legs {
 				if l.PR != nil && l.PR.Fail > 0 {
 					s.Failing++
 				}
-				if l.PR != nil && l.PR.State == "MERGED" {
-					merged++
-				}
 			}
 			switch {
-			case merged > 0 && merged == len(v.Legs):
+			case allMerged(v):
 				s.Headline, s.Tone, s.Merged = legs+" · merged", "ok", true
 			case s.Failing > 0:
 				s.Headline, s.Tone = fmt.Sprintf("%s · %d failing", legs, s.Failing), "warn"

@@ -102,6 +102,10 @@ export function FailedLog(arg1, arg2, arg3) {
   return window['go']['main']['App']['FailedLog'](arg1, arg2, arg3);
 }
 
+export function FallbackEditor() {
+  return window['go']['main']['App']['FallbackEditor']();
+}
+
 export function Focus(arg1) {
   return window['go']['main']['App']['Focus'](arg1);
 }

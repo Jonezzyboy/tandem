@@ -30,6 +30,8 @@ export function currentId(): string {
   return app.route.name === 'change' ? app.route.id : ''
 }
 
+const viewSeq: Record<string, number> = {}
+
 export function navigate(route: Route) {
   app.route = route
   app.composer = false
@@ -37,7 +39,10 @@ export function navigate(route: Route) {
   const id = currentId()
   api.focus(id)
   if (id) {
-    api.change(id).then((v) => { app.views[id] = v }).catch(fail)
+    const seq = (viewSeq[id] ?? 0) + 1
+    viewSeq[id] = seq
+    // A pushed "change" event bumps viewSeq, so it wins over this older read.
+    api.change(id).then((v) => { if (viewSeq[id] === seq) app.views[id] = v }).catch(fail)
   }
   if (route.name === 'inbox') {
     loadInbox(false)
@@ -149,7 +154,10 @@ export async function takeLink() {
 export function init() {
   loadInbox(false)
   window.addEventListener('focus', loadChanges)
-  on<ChangeView>('change', (v) => { app.views[v.id] = v })
+  on<ChangeView>('change', (v) => {
+    viewSeq[v.id] = (viewSeq[v.id] ?? 0) + 1
+    app.views[v.id] = v
+  })
   on<ChangeSummary[]>('changes', (c) => { app.changes = c })
   on<Inbox>('inbox', (i) => { app.inbox = i })
   on<CheckEvent>('check', recordCheck)

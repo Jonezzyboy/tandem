@@ -109,6 +109,7 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 	if err != nil {
 		return CleanCandidate{}, err
 	}
+	forgetMissingWorktrees(ctx, c)
 	cc := CleanCandidate{Change: c, Dir: store.Dir(c.ID), Ready: true}
 	if all, err := store.List(); err == nil {
 		for _, id := range stackedOn(all, c) {
@@ -132,7 +133,9 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 			cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not pushed are lost", l.Name(), n))
 		case s.PR != nil && s.PR.HeadRefOid != "":
 			// unpushed is 0 once origin prunes a merged PR's branch.
-			if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 {
+			if !haveCommit(ctx, l.Dir(), s.PR.HeadRefOid) {
+				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: can't tell which commits PR #%d has, so unpushed ones may be lost", l.Name(), s.PR.Number))
+			} else if n := gitx.CountAhead(ctx, l.Dir(), s.PR.HeadRefOid, "refs/heads/"+c.Branch); n > 0 {
 				cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s: %d commits not in PR #%d are lost", l.Name(), n, s.PR.Number))
 			}
 		case s.PR == nil && s.Status.Ahead > 0 && gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.Branch) &&
@@ -159,6 +162,7 @@ func branchRef(ctx context.Context, l *change.Leg, branch string) BranchRef {
 }
 
 func candidate(ctx context.Context, store change.Store, c *change.Change) CleanCandidate {
+	forgetMissingWorktrees(ctx, c)
 	cc := CleanCandidate{Change: c, Dir: store.Dir(c.ID), Ready: true}
 	var why []string
 	for _, s := range Snapshot(ctx, c, true) {
@@ -230,7 +234,37 @@ func landed(ctx context.Context, l *change.Leg, branch, head string) bool {
 	if !gitx.RefExists(ctx, l.Dir(), ref) {
 		return true
 	}
+	if !haveCommit(ctx, l.Dir(), head) {
+		return false
+	}
 	_, err := gitx.Run(ctx, l.Dir(), "merge-base", "--is-ancestor", ref, head)
+	return err == nil
+}
+
+// forgetMissingWorktrees points each leg whose worktree was deleted by hand
+// back at its clone, and prunes git's record of the worktree so its branch
+// can be deleted.
+func forgetMissingWorktrees(ctx context.Context, c *change.Change) {
+	for i := range c.Legs {
+		l := &c.Legs[i]
+		if l.Worktree == "" {
+			continue
+		}
+		if _, err := os.Stat(l.Worktree); errors.Is(err, os.ErrNotExist) {
+			gitx.Run(ctx, l.Source, "worktree", "prune")
+			l.Worktree = ""
+		}
+	}
+}
+
+// haveCommit reports whether dir has sha, fetching it from origin when not:
+// a PR's last commit can exist only on GitHub, such as a suggestion applied
+// there, and GitHub keeps it after the branch is deleted.
+func haveCommit(ctx context.Context, dir, sha string) bool {
+	if _, err := gitx.Run(ctx, dir, "cat-file", "-e", sha+"^{commit}"); err == nil {
+		return true
+	}
+	_, err := gitx.Run(ctx, dir, "fetch", "--quiet", "origin", sha)
 	return err == nil
 }
 

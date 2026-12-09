@@ -1470,7 +1470,6 @@ export namespace main {
 	export class ShareRepo {
 	    name: string;
 	    branch: string;
-	    base?: string;
 	    pr?: number;
 	    url?: string;
 	
@@ -1482,7 +1481,6 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.name = source["name"];
 	        this.branch = source["branch"];
-	        this.base = source["base"];
 	        this.pr = source["pr"];
 	        this.url = source["url"];
 	    }

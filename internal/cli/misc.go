@@ -98,7 +98,7 @@ func runSwitch(ctx context.Context, e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, _, err := e.changeFrom(pos)
+	c, err := e.onlyChange(pos)
 	if err != nil {
 		return err
 	}

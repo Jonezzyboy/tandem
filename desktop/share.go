@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jonezzyboy/tandem/internal/change"
@@ -39,7 +40,6 @@ type Share struct {
 type ShareRepo struct {
 	Name   string `json:"name"`
 	Branch string `json:"branch"`
-	Base   string `json:"base,omitempty"`
 	PR     int    `json:"pr,omitempty"`
 	URL    string `json:"url,omitempty"`
 }
@@ -69,7 +69,7 @@ func (a *App) ShareLink(id, note string) (ShareLinks, error) {
 		s.From = acc.Login
 	}
 	for _, l := range c.Legs {
-		s.Repos = append(s.Repos, ShareRepo{Name: l.Repo, Branch: c.Branch, Base: l.Base, PR: l.PR, URL: l.PRURL})
+		s.Repos = append(s.Repos, ShareRepo{Name: l.Repo, Branch: c.Branch, PR: l.PR, URL: l.PRURL})
 	}
 	if len(s.Repos) == 0 {
 		return ShareLinks{}, errors.New("the change has no repos to share")
@@ -107,6 +107,9 @@ func ParseShare(text string) (Share, error) {
 	if s.ID == "" || len(s.Repos) == 0 {
 		return Share{}, errors.New("the link names no change or repos")
 	}
+	if err := change.ValidateID(s.ID); err != nil {
+		return Share{}, fmt.Errorf("the link has a bad change name %q", s.ID)
+	}
 	if s.Ticket != "" && !strings.HasPrefix(s.Ticket, "https://") {
 		return Share{}, fmt.Errorf("the link's ticket %q isn't an https link", s.Ticket)
 	}
@@ -114,13 +117,11 @@ func ParseShare(text string) (Share, error) {
 		if !repoName.MatchString(r.Name) || strings.Contains(r.Name, "..") {
 			return Share{}, fmt.Errorf("the link has a bad repo name %q", r.Name)
 		}
-		for _, b := range []string{r.Branch, r.Base} {
-			if b != "" && (!branchName.MatchString(b) || strings.Contains(b, "..")) {
-				return Share{}, fmt.Errorf("the link has a bad branch name %q", b)
-			}
-		}
 		if r.Branch == "" {
 			return Share{}, fmt.Errorf("the link gives no branch for %s", r.Name)
+		}
+		if !branchName.MatchString(r.Branch) || strings.Contains(r.Branch, "..") {
+			return Share{}, fmt.Errorf("the link has a bad branch name %q", r.Branch)
 		}
 		if r.URL != "" && !strings.HasPrefix(r.URL, "https://github.com/") {
 			return Share{}, fmt.Errorf("the link's PR %q isn't on github.com", r.URL)
@@ -141,27 +142,45 @@ func (a *App) OpenShare(text string) (SharedChange, error) {
 	if err != nil {
 		return SharedChange{}, err
 	}
-	// A ticket on another Jira site is dropped, and the share keyed so it can't
-	// collide with one of the tester's own tickets.
+	// Repos are cloned and built, and can stand in for another repo's Go module,
+	// so a link may only name owners the tester already works with.
+	owners := a.owners()
+	for _, r := range s.Repos {
+		owner, _, _ := strings.Cut(r.Name, "/")
+		if !slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, owner) }) {
+			return SharedChange{}, fmt.Errorf("the link names %s, but you have no repos from %s in your code folders", r.Name, owner)
+		}
+	}
+	// A ticket on another Jira site, or any site before one is set, is dropped,
+	// and the share keyed so it can't collide with one of the tester's own tickets.
 	if r, ok := jira.Parse(s.Ticket); ok {
-		if site := a.Settings().Jira.Site; site != "" && !strings.EqualFold(r.Site, site) {
+		if site := a.Settings().Jira.Site; site == "" || !strings.EqualFold(r.Site, site) {
 			s.Ticket = ""
 			s.ID += "@" + strings.TrimPrefix(r.Site, "https://")
 		}
 	}
+	return SharedChange{Key: s.Key(), Share: s}, a.editShares(func(all map[string]Share) { all[s.Key()] = s })
+}
+
+// dropShare forgets the share filed under key, so a later test of the same
+// ticket follows what GitHub has rather than an old link's branches.
+func (a *App) dropShare(key string) error {
+	return a.editShares(func(all map[string]Share) { delete(all, key) })
+}
+
+func (a *App) editShares(edit func(map[string]Share)) error {
 	a.sharesMu.Lock()
 	defer a.sharesMu.Unlock()
 	all := a.shares()
-	all[s.Key()] = s
+	edit(all)
 	data, err := json.MarshalIndent(all, "", "  ")
 	if err != nil {
-		return SharedChange{}, err
+		return err
 	}
-	path := filepath.Join(a.store.Home, sharesFile)
 	if err := os.MkdirAll(a.store.Home, 0o755); err != nil {
-		return SharedChange{}, err
+		return err
 	}
-	return SharedChange{Key: s.Key(), Share: s}, change.WriteFile(path, data)
+	return change.WriteFile(filepath.Join(a.store.Home, sharesFile), data)
 }
 
 func (a *App) shares() map[string]Share {

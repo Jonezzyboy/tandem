@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,7 +13,9 @@ import (
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/gitx"
+	"github.com/jonezzyboy/tandem/internal/graph"
 	"github.com/jonezzyboy/tandem/internal/triage"
+	"golang.org/x/mod/modfile"
 )
 
 type TrainOptions struct {
@@ -133,6 +136,11 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 			}
 			if repinned[s.Leg.Repo] && !s.OnBranch() {
 				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+c.Branch+": switch so it can be re-pinned")
+			} else if !s.OnBranch() {
+				if up := hiddenUpstreams(ctx, c, g, s.Leg); len(up) > 0 {
+					tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+c.Branch+", whose go.mod requires "+
+						strings.Join(up, ", ")+": switch so the merge order includes it")
+				}
 			}
 		}
 		out = append(out, tc)
@@ -432,4 +440,33 @@ func waitMerged(ctx context.Context, c *change.Change, l *change.Leg, o TrainOpt
 			return nil, err
 		}
 	}
+}
+
+// hiddenUpstreams are the legs whose Go module l's branch requires but g has
+// no edge for. g reads go.mod from disk, so a leg checked out on another
+// branch hides a dependency its own branch adds.
+func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.Leg) []string {
+	data, err := gitx.Run(ctx, l.Dir(), "show", "refs/heads/"+c.Branch+":go.mod")
+	if err != nil {
+		return nil
+	}
+	f, err := modfile.ParseLax("go.mod", []byte(data), nil)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for i := range c.Legs {
+		up := &c.Legs[i]
+		if up.Repo == l.Repo || slices.ContainsFunc(g.Edges, func(e graph.Edge) bool { return e.From == up.Repo && e.To == l.Repo }) {
+			continue
+		}
+		m, _ := graph.ReadManifest(up.Dir())
+		for _, p := range m.Provides {
+			if p.Kind == graph.Go && slices.ContainsFunc(f.Require, func(r *modfile.Require) bool { return r.Mod.Path == p.Name }) {
+				out = append(out, up.Name())
+				break
+			}
+		}
+	}
+	return out
 }

@@ -90,7 +90,9 @@
     return () => clearTimeout(t)
   })
 
-  const validId = $derived(id.split('/').every((part) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part) && !part.includes('..') && !part.endsWith('.lock')))
+  // Keep in sync with change.ValidateID.
+  const validId = $derived(!/^\d+$/.test(id) &&
+    id.split('/').every((part) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(part) && !part.includes('..') && !part.endsWith('.lock')))
   // ExistingBranches unmounts on an invalid ID and leaves its last matches behind.
   const loadable = $derived(validId ? existing : [])
   const loading = $derived(selected.filter((s) => loadable.includes(s)).length)

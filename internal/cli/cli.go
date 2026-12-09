@@ -160,6 +160,16 @@ func (e *env) changeFrom(pos []string) (*change.Change, []string, error) {
 	return c, pos, err
 }
 
+// onlyChange is changeFrom for commands that take nothing but the change, so
+// a mistyped ID fails instead of falling back to the change found from here.
+func (e *env) onlyChange(pos []string) (*change.Change, error) {
+	c, rest, err := e.changeFrom(pos)
+	if err == nil && len(rest) > 0 {
+		return nil, fmt.Errorf("no change named %q", rest[0])
+	}
+	return c, err
+}
+
 func (e *env) changeForDir() *change.Change {
 	all, _ := e.store.List()
 	var matches []*change.Change

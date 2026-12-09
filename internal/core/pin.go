@@ -1,12 +1,15 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -58,28 +61,45 @@ type upstreamRev struct {
 func Pin(ctx context.Context, c *change.Change, g Graph, commit, push bool) []PinResult {
 	edges := goEdges(g)
 	out := make([]PinResult, len(edges))
-	revs := map[string]upstreamRev{}
-	for _, e := range edges {
-		if _, done := revs[e.From]; done {
-			continue
-		}
-		up, _ := c.Leg(e.From)
-		revs[e.From] = resolveUpstream(ctx, c, up)
-	}
-
 	// Edges into the same downstream run in sequence: they may edit one go.mod.
 	byDown := map[string][]int{}
 	for i, e := range edges {
-		up, _ := c.Leg(e.From)
-		down, _ := c.Leg(e.To)
-		r := revs[e.From]
-		out[i] = PinResult{Upstream: up, Downstream: down, Module: e.Via, Rev: r.sha, Merged: r.merged, Skipped: r.why}
-		if out[i].Skipped == "" {
-			byDown[e.To] = append(byDown[e.To], i)
-		}
+		byDown[e.To] = append(byDown[e.To], i)
 	}
+	downs := slices.Collect(maps.Keys(byDown))
+	slices.SortFunc(downs, func(a, b string) int { return cmp.Compare(g.Levels[a], g.Levels[b]) })
+	revs := map[string]upstreamRev{}
+	// A level at a time, so a leg pinned at one level is read at its new head
+	// by the legs that depend on it.
+	for len(downs) > 0 {
+		n := 1
+		for n < len(downs) && g.Levels[downs[n]] == g.Levels[downs[0]] {
+			n++
+		}
+		level := downs[:n]
+		downs = downs[n:]
+		for _, d := range level {
+			for _, i := range byDown[d] {
+				e := edges[i]
+				up, _ := c.Leg(e.From)
+				if _, done := revs[e.From]; !done {
+					revs[e.From] = resolveUpstream(ctx, c, up)
+				}
+				down, _ := c.Leg(e.To)
+				r := revs[e.From]
+				out[i] = PinResult{Upstream: up, Downstream: down, Module: e.Via, Rev: r.sha, Merged: r.merged, Skipped: r.why}
+			}
+		}
+		pinDownstreams(ctx, c, edges, out, level, byDown, commit, push)
+	}
+	return out
+}
+
+// pinDownstreams pins the downstream legs of one level, each in its own goroutine.
+func pinDownstreams(ctx context.Context, c *change.Change, edges []graph.Edge, out []PinResult, level []string, byDown map[string][]int, commit, push bool) {
 	var wg sync.WaitGroup
-	for _, idx := range byDown {
+	for _, d := range level {
+		idx := slices.DeleteFunc(slices.Clone(byDown[d]), func(i int) bool { return out[i].Skipped != "" })
 		wg.Go(func() {
 			var committed []int
 			for _, i := range idx {
@@ -108,7 +128,6 @@ func Pin(ctx context.Context, c *change.Change, g Graph, commit, push bool) []Pi
 		})
 	}
 	wg.Wait()
-	return out
 }
 
 func resolveUpstream(ctx context.Context, c *change.Change, l *change.Leg) upstreamRev {

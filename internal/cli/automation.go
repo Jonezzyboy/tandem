@@ -37,7 +37,7 @@ func runPin(ctx context.Context, e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, _, err := e.changeFrom(pos)
+	c, err := e.onlyChange(pos)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func runMerge(ctx context.Context, e *env, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, _, err := e.changeFrom(pos)
+	c, err := e.onlyChange(pos)
 	if err != nil {
 		return err
 	}
@@ -180,8 +180,12 @@ func runMerge(ctx context.Context, e *env, args []string) error {
 func runClean(ctx context.Context, e *env, args []string) error {
 	flags := newFlags("clean", "td clean [--yes]")
 	yes := flags.Bool("yes", false, "delete without asking")
-	if _, err := parseArgs(flags, args); err != nil {
+	pos, err := parseArgs(flags, args)
+	if err != nil {
 		return err
+	}
+	if len(pos) > 0 {
+		return fmt.Errorf("td clean takes no change: it cleans every change that has landed")
 	}
 	cands, err := core.CleanCandidates(ctx, e.store)
 	if err != nil {

@@ -397,6 +397,12 @@ func TestClean(t *testing.T) {
 	if dc, _ := DiscardCandidate(context.Background(), f.store, "DEV-1"); !slices.Contains(dc.Warnings, "api: 1 commits not in PR #2 are lost") {
 		t.Fatalf("discard should warn of the commit past the merged PR: %+v", dc.Warnings)
 	}
+	// A PR whose last commit this clone can't get can't vouch for anything.
+	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", strings.Repeat("1", 40), 1), 0o644)
+	if dc, _ := DiscardCandidate(context.Background(), f.store, "DEV-1"); !slices.Contains(dc.Warnings, "api: can't tell which commits PR #2 has, so unpushed ones may be lost") {
+		t.Fatalf("discard should warn when the PR's head is missing: %+v", dc.Warnings)
+	}
+	write(t, filepath.Join(f.ghDir, "api.json"), strings.Replace(string(prJSON), "__HEAD__", head, 1), 0o644)
 	if cands, _ := CleanCandidates(context.Background(), f.store, "DEV-2"); len(cands) != 0 {
 		t.Fatalf("ids should filter candidates: %+v", cands)
 	}
@@ -882,5 +888,84 @@ func TestTrainSkipsALegPinnedAndPushedEarlier(t *testing.T) {
 	var events []TrainEvent
 	if err := RunTrain(context.Background(), c, g, fastTrain(&events)); err != nil {
 		t.Fatalf("train stopped re-pinning a leg already pinned: %v", err)
+	}
+}
+
+func TestTrainRefusesALegWhoseBranchAddsAHiddenDependency(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
+	c, _, err := Start(context.Background(), f.store, "DEV-1", "Retries", []workspace.Repo{proto, api}, StartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	al, _ := c.Leg("api")
+	f.commit(*al, "go.mod", "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\n")
+	run(t, al.Dir(), "git", "switch", "--quiet", "main")
+	g, _ := BuildGraph(c)
+	if len(g.Edges) != 0 {
+		t.Fatalf("edges read from main: %+v", g.Edges)
+	}
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	var found bool
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		for _, p := range tc.Problems {
+			found = found || strings.Contains(p, "go.mod requires proto")
+		}
+	}
+	if !found {
+		t.Error("train would merge api without seeing its branch requires proto")
+	}
+}
+
+func TestPinChainUsesEachUpstreamsNewHead(t *testing.T) {
+	f := newFixture(t)
+	repos := []workspace.Repo{
+		f.repo("proto", "module example.com/proto\n\ngo 1.26\n"),
+		f.repo("api", "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\n"),
+		f.repo("web", "module example.com/web\n\ngo 1.26\n\nrequire example.com/api v1.0.0\n"),
+	}
+	c, _, err := Start(context.Background(), f.store, "DEV-1", "Chain", repos, StartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range c.Legs {
+		f.commit(l, "work.txt", "work")
+		run(t, l.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1")
+	}
+	g, _ := BuildGraph(c)
+	res := Pin(context.Background(), c, g, true, true)
+	api, _ := c.Leg("api")
+	apiHead := run(t, api.Dir(), "git", "rev-parse", "DEV-1")
+	for _, r := range res {
+		if r.Err != nil || !r.Pushed {
+			t.Fatalf("pin: %+v", r)
+		}
+		if r.Module == "example.com/api" && r.Rev != apiHead {
+			t.Errorf("web pinned to api %s, not its head after api's own pin %s", ShortSHA(r.Rev), ShortSHA(apiHead))
+		}
+	}
+}
+
+func TestCleanAfterAWorktreeWasDeletedByHand(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	c, _, err := Start(context.Background(), f.store, "DEV-3", "", []workspace.Repo{proto}, StartOptions{Worktrees: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(c.Legs[0].Worktree); err != nil {
+		t.Fatal(err)
+	}
+	cands, err := CleanCandidates(context.Background(), f.store)
+	if err != nil || len(cands) != 1 || !cands[0].Ready {
+		t.Fatalf("candidates: %+v %v", cands, err)
+	}
+	if err := Clean(context.Background(), cands[0]); err != nil {
+		t.Fatal(err)
+	}
+	if gitx.RefExists(context.Background(), proto.Path, "refs/heads/DEV-3") {
+		t.Error("the branch of a deleted worktree was kept")
 	}
 }
