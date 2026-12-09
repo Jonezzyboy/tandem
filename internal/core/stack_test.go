@@ -312,3 +312,21 @@ func TestMoveUpConflictLeavesThePartUnchanged(t *testing.T) {
 		t.Errorf("base now %s", pl.Base)
 	}
 }
+
+func TestPartNamedAfterAnotherChangeIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	repos := []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}
+	if _, _, err := Start(ctx, f.store, "DEV-9", "Other", repos, StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Start(ctx, f.store, "DEV-9", "", repos, StartOptions{Parent: c.ID}); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("stacking onto an existing change: %v", err)
+	}
+	other, _ := f.store.Load("DEV-9")
+	if other.Title != "Other" || other.Parent != "" || len(other.Legs) != 1 {
+		t.Errorf("DEV-9 was changed: %+v", other)
+	}
+}

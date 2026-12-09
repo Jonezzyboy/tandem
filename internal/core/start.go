@@ -79,6 +79,8 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		}
 	case err != nil:
 		return nil, nil, err
+	case o.Parent != "" && c.Parent != o.Parent:
+		return nil, nil, fmt.Errorf("%s already exists and isn't a part of %s: pick another name", id, o.Parent)
 	}
 	ancestors := Ancestors(store, c)
 	if title != "" {
