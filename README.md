@@ -105,7 +105,8 @@ until you publish.
 **Review diff** (under **More**) shows every repo's committed changes on one
 page, in merge order, so you can read the change the way a reviewer will before
 you publish. Tick each file as Viewed; a file that changes again comes back
-unticked.
+unticked. **Group by folder** folds a folder of similar changes, such as one new string
+in every translation file, into one row you read and tick at once.
 
 ### Sync with a preview, and undo
 

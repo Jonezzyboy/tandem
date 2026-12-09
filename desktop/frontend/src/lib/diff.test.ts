@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { diffRows, fingerprint } from './diff.ts'
+import { diffRows, fingerprint, groupByDir } from './diff.ts'
 
 test('diffRows numbers lines by the side they belong to', () => {
   const patch = [
@@ -27,4 +27,13 @@ test('diffRows numbers lines by the side they belong to', () => {
 test('fingerprint changes with the patch', () => {
   assert.equal(fingerprint('a'), fingerprint('a'))
   assert.notEqual(fingerprint('a'), fingerprint('b'))
+})
+
+test('groupByDir keeps first-appearance order and puts root files under ""', () => {
+  const got = groupByDir(['web/a.yaml', 'go.mod', 'web/b.yaml', 'view/x.go'], (p) => p)
+  assert.deepEqual(got, [
+    { dir: 'web', items: ['web/a.yaml', 'web/b.yaml'] },
+    { dir: '', items: ['go.mod'] },
+    { dir: 'view', items: ['view/x.go'] },
+  ])
 })
