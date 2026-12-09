@@ -112,8 +112,8 @@ func Ancestors(store change.Store, c *change.Change) []*change.Change {
 // taken as stacked on that branch, reported as stackedOn.
 func legBase(ctx context.Context, r workspace.Repo, branch string, ancestors []*change.Change) (base gitx.Base, stackedOn string, err error) {
 	for _, a := range ancestors {
-		if slices.ContainsFunc(a.Legs, func(l change.Leg) bool { return l.Repo == r.Name }) {
-			return branchBase(ctx, r.Path, a.Branch, true), "", nil
+		if l, err := a.Leg(r.Name); err == nil && l.Repo == r.Name {
+			return branchBase(ctx, r.Path, a.BranchOf(l), true), "", nil
 		}
 	}
 	def, err := gitx.DefaultBase(ctx, r.Path)
@@ -151,7 +151,9 @@ func linkStack(store change.Store, c *change.Change, created bool, results []Add
 	byBranch := map[string]*change.Change{}
 	for _, x := range all {
 		if x.ID != c.ID {
-			byBranch[x.Branch] = x
+			for i := range x.Legs {
+				byBranch[x.BranchOf(&x.Legs[i])] = x
+			}
 		}
 	}
 	for i := range results {
@@ -173,7 +175,7 @@ func linkStack(store change.Store, c *change.Change, created bool, results []Add
 	}
 	var kids []*change.Change
 	for _, x := range all {
-		if x.Parent == "" && x.ID != c.ID && slices.ContainsFunc(x.Legs, func(l change.Leg) bool { return l.Base == c.Branch }) {
+		if x.Parent == "" && x.ID != c.ID && slices.ContainsFunc(x.Legs, func(l change.Leg) bool { return c.HasBranch(l.Base) }) {
 			kids = append(kids, x)
 		}
 	}
@@ -208,7 +210,7 @@ func MoveUp(ctx context.Context, c *change.Change, ancestors []*change.Change, e
 	var out []MoveResult
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		at := slices.IndexFunc(ancestors, func(a *change.Change) bool { return a.Branch == l.Base })
+		at := slices.IndexFunc(ancestors, func(a *change.Change) bool { return a.HasBranch(l.Base) })
 		if at < 0 {
 			continue
 		}
@@ -239,17 +241,17 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 			return res
 		}
 	}
-	ref := "refs/heads/" + c.Branch
+	ref := "refs/heads/" + c.BranchOf(l)
 	before, err := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", ref)
 	if err != nil {
-		return fail("no local " + c.Branch + " to move")
+		return fail("no local " + c.BranchOf(l) + " to move")
 	}
-	remote, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.Branch)
+	remote, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l))
 	inStep := remote == "" || remote == before
 	if !inStep && !explicit {
-		return fail(c.Branch + " has commits not pushed: push them, or sync, to move it onto " + base)
+		return fail(c.BranchOf(l) + " has commits not pushed: push them, or sync, to move it onto " + base)
 	}
-	work, done, err := rebaseDir(ctx, l, c.Branch)
+	work, done, err := rebaseDir(ctx, l, c.BranchOf(l))
 	if err != nil {
 		return fail(FirstLine(err.Error()))
 	}
@@ -266,7 +268,7 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 		}
 		return res
 	}
-	if _, err := gitx.Run(ctx, dir, "push", "--quiet", "--force-with-lease="+c.Branch+":"+before, "origin", c.Branch); err != nil {
+	if _, err := gitx.Run(ctx, dir, "push", "--quiet", "--force-with-lease="+c.BranchOf(l)+":"+before, "origin", c.BranchOf(l)); err != nil {
 		res.Err = fmt.Errorf("moved onto %s but the push failed: %s", base, FirstLine(err.Error()))
 		return res
 	}

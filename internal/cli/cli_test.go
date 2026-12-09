@@ -410,6 +410,15 @@ func TestAddRepoToChange(t *testing.T) {
 	if out := mustTD(t, "add", "DEV-9", "grpc"); !strings.Contains(out, "already in DEV-9") {
 		t.Errorf("adding twice:\n%s", out)
 	}
+	web := newRepo(t, root, "web", map[string]string{"go.mod": "module example.com/web\n\ngo 1.26\n"})
+	git(t, web, "branch", "feature/x")
+	if out := mustTD(t, "add", "DEV-9", "web:feature/x"); !strings.Contains(out, "branch feature/x (existing), checked out") {
+		t.Errorf("adding with its own branch:\n%s", out)
+	}
+	if got := git(t, web, "branch", "--show-current"); got != "feature/x" {
+		t.Errorf("web on %q", got)
+	}
+	mustTD(t, "remove", "DEV-9", "web")
 
 	// A dependency no manifest shows yet is declared, and can be taken back.
 	mustTD(t, "link", "DEV-9", "grpc", "proto")

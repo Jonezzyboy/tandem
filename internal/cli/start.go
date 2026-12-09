@@ -15,7 +15,7 @@ import (
 )
 
 func runStart(ctx context.Context, e *env, args []string) error {
-	flags := newFlags("start", "td start <ID> [repo...] [--existing] [--title T] [--worktree]")
+	flags := newFlags("start", "td start <ID> [repo[:branch]...] [--existing] [--title T] [--worktree]")
 	title := flags.String("title", "", "change title, used for PR titles")
 	worktree := flags.Bool("worktree", false, "give each repo a worktree under the change instead of checking the branch out in its clone")
 	existing := flags.Bool("existing", false, "also take in every repo that already has a branch named <ID>")
@@ -31,7 +31,7 @@ func runStart(ctx context.Context, e *env, args []string) error {
 	if err := change.ValidateID(id); err != nil {
 		return err
 	}
-	repos, err := resolveRepos(e, pos[1:])
+	repos, branches, err := resolveRepos(e, pos[1:])
 	if err != nil {
 		return err
 	}
@@ -40,7 +40,7 @@ func runStart(ctx context.Context, e *env, args []string) error {
 			return err
 		}
 	}
-	c, results, err := core.Start(ctx, e.store, id, *title, repos, core.StartOptions{Worktrees: *worktree})
+	c, results, err := core.Start(ctx, e.store, id, *title, repos, core.StartOptions{Worktrees: *worktree, Branches: branches})
 	if err != nil {
 		return err
 	}
@@ -51,9 +51,10 @@ func runStart(ctx context.Context, e *env, args []string) error {
 }
 
 // runAdd puts more repos into an existing change: each gets the change's
-// branch, and the merge order is recomputed with them in it.
+// branch, or the one named after a colon, and the merge order is recomputed
+// with them in it.
 func runAdd(ctx context.Context, e *env, args []string) error {
-	flags := newFlags("add", "td add [ID] [repo...] [--existing]")
+	flags := newFlags("add", "td add [ID] [repo[:branch]...] [--existing]")
 	existing := flags.Bool("existing", false, "also add every repo that already has the change's branch")
 	pos, err := parseArgs(flags, args)
 	if err != nil {
@@ -67,7 +68,7 @@ func runAdd(ctx context.Context, e *env, args []string) error {
 		flags.Usage()
 		return errReported
 	}
-	repos, err := resolveRepos(e, rest)
+	repos, branches, err := resolveRepos(e, rest)
 	if err != nil {
 		return err
 	}
@@ -80,7 +81,7 @@ func runAdd(ctx context.Context, e *env, args []string) error {
 			return nil
 		}
 	}
-	c, results, err := core.Start(ctx, e.store, c.ID, "", repos, core.StartOptions{})
+	c, results, err := core.Start(ctx, e.store, c.ID, "", repos, core.StartOptions{Branches: branches})
 	if err != nil {
 		return err
 	}
@@ -120,16 +121,23 @@ func withExisting(ctx context.Context, e *env, branch string, repos []workspace.
 	return repos, nil
 }
 
-func resolveRepos(e *env, names []string) ([]workspace.Repo, error) {
+// resolveRepos finds each named repo; "repo:branch" also gives it its own
+// branch, keyed by the repo's full name. Git refuses ':' in branch names.
+func resolveRepos(e *env, names []string) ([]workspace.Repo, map[string]string, error) {
 	var repos []workspace.Repo
+	branches := map[string]string{}
 	for _, a := range names {
-		r, err := workspace.Resolve(e.roots, a)
+		name, branch, _ := strings.Cut(a, ":")
+		r, err := workspace.Resolve(e.roots, name)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		repos = append(repos, r)
+		if branch != "" {
+			branches[r.Name] = branch
+		}
 	}
-	return repos, nil
+	return repos, branches, nil
 }
 
 func printStart(e *env, c *change.Change, results []core.AddResult) error {
@@ -143,7 +151,7 @@ func printStart(e *env, c *change.Change, results []core.AddResult) error {
 			failed++
 			rows = append(rows, []ui.Cell{{Text: "✗", Color: e.ui.Orange}, ui.Plain(res.Repo.Name), {Text: res.Err.Error(), Color: e.ui.Orange}})
 		default:
-			note := "branch " + c.Branch
+			note := "branch " + c.BranchOf(&res.Leg)
 			if !res.Created {
 				note += " (existing)"
 			}

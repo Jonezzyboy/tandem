@@ -163,6 +163,7 @@ export namespace core {
 	    name: string;
 	    dir: string;
 	    lang: string;
+	    branch: string;
 	    current: string;
 	    onBranch: boolean;
 	    base: string;
@@ -187,6 +188,7 @@ export namespace core {
 	        this.name = source["name"];
 	        this.dir = source["dir"];
 	        this.lang = source["lang"];
+	        this.branch = source["branch"];
 	        this.current = source["current"];
 	        this.onBranch = source["onBranch"];
 	        this.base = source["base"];
@@ -1615,6 +1617,7 @@ export namespace main {
 	    worktrees: boolean;
 	    ticket: string;
 	    parent: string;
+	    branches: Record<string, string>;
 	
 	    static createFrom(source: any = {}) {
 	        return new StartRequest(source);
@@ -1628,6 +1631,7 @@ export namespace main {
 	        this.worktrees = source["worktrees"];
 	        this.ticket = source["ticket"];
 	        this.parent = source["parent"];
+	        this.branches = source["branches"];
 	    }
 	}
 	export class SyncPreview {

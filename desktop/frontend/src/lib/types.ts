@@ -26,6 +26,8 @@ export interface LegView {
   name: string
   dir: string
   lang: string
+  // branch is the leg's branch: the change's, or one it adopted.
+  branch: string
   current: string
   onBranch: boolean
   base: string

@@ -150,11 +150,11 @@ func pushedHead(ctx context.Context, c *change.Change, l *change.Leg) (string, s
 			return "", FirstLine(err.Error())
 		}
 	}
-	head, err := gitx.Run(ctx, dir, "rev-parse", "refs/heads/"+c.Branch)
+	head, err := gitx.Run(ctx, dir, "rev-parse", "refs/heads/"+c.BranchOf(l))
 	if err != nil {
 		return "", FirstLine(err.Error())
 	}
-	remote, err := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.Branch)
+	remote, err := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l))
 	if err != nil || remote != head {
 		return "", fmt.Sprintf("%s has commits that are not pushed: publish it first", l.Name())
 	}
@@ -227,7 +227,7 @@ func MergedPins(ctx context.Context, c *change.Change, g Graph, v *ChangeView) {
 			continue
 		}
 		l, err := c.Leg(e.To)
-		if err != nil || pinnedTo(ctx, l, e.Dir, e.Via, up.PR.MergeSHA, branchTip(ctx, l, c.Branch)) {
+		if err != nil || pinnedTo(ctx, l, e.Dir, e.Via, up.PR.MergeSHA, branchTip(ctx, l, c.BranchOf(l))) {
 			continue
 		}
 		down.Pins = append(down.Pins, PinView{
@@ -259,15 +259,15 @@ func ManifestsClean(ctx context.Context, l *change.Leg, dir string) bool {
 // switched to the change's branch for this and then back.
 func CommitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []PinView) error {
 	orig := gitx.CurrentBranch(ctx, l.Dir())
-	if orig == c.Branch || orig == "" || l.Worktree != "" {
+	if orig == c.BranchOf(l) || orig == "" || l.Worktree != "" {
 		return commitPins(ctx, c, l, pins)
 	}
-	if err := gitx.Switch(ctx, l.Dir(), c.Branch); err != nil {
-		return fmt.Errorf("%s: switching to %s: %w", l.Name(), c.Branch, err)
+	if err := gitx.Switch(ctx, l.Dir(), c.BranchOf(l)); err != nil {
+		return fmt.Errorf("%s: switching to %s: %w", l.Name(), c.BranchOf(l), err)
 	}
 	err := commitPins(ctx, c, l, pins)
 	if serr := gitx.Switch(ctx, l.Dir(), orig); serr != nil {
-		err = errors.Join(err, fmt.Errorf("%s was left on %s: %w", l.Name(), c.Branch, serr))
+		err = errors.Join(err, fmt.Errorf("%s was left on %s: %w", l.Name(), c.BranchOf(l), serr))
 	}
 	return err
 }

@@ -11,7 +11,9 @@ import (
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/core"
 	"github.com/jonezzyboy/tandem/internal/gh"
+	"github.com/jonezzyboy/tandem/internal/gitx"
 	"github.com/jonezzyboy/tandem/internal/triage"
+	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
 type PinItem struct {
@@ -388,12 +390,33 @@ func (a *App) Switch(id string, toBase bool) ([]LegResult, error) {
 }
 
 // AddRepos puts more repos into an existing change, each on its branch.
-func (a *App) AddRepos(id string, repos []string) ([]StartItem, error) {
+func (a *App) AddRepos(id string, repos []string, branches map[string]string) ([]StartItem, error) {
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err
 	}
-	return a.Start(StartRequest{ID: c.ID, Repos: repos})
+	return a.Start(StartRequest{ID: c.ID, Repos: repos, Branches: branches})
+}
+
+// RepoBranches lists repo's local branches and origin's, by name.
+func (a *App) RepoBranches(repo string) ([]string, error) {
+	r, err := workspace.Resolve(a.codeRoots(), repo)
+	if err != nil {
+		return nil, err
+	}
+	out, err := gitx.Run(a.ctx, r.Path, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
+	if err != nil {
+		return nil, err
+	}
+	names := []string{}
+	for ref := range strings.Lines(out) {
+		ref = strings.TrimSpace(ref)
+		name := strings.TrimPrefix(strings.TrimPrefix(ref, "refs/heads/"), "refs/remotes/origin/")
+		if name != "HEAD" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names, nil
 }
 
 // RemoveLeg takes a repo out of a change, leaving its branch in the repo.
@@ -416,7 +439,7 @@ func (a *App) RemoveLeg(id, leg string) (string, error) {
 	}
 	a.emit("changes", a.Changes())
 	go a.refresh(id, true)
-	return l.Repo + " removed; branch " + c.Branch + " is left in " + l.Dir(), nil
+	return l.Repo + " removed; branch " + c.BranchOf(&l) + " is left in " + l.Dir(), nil
 }
 
 // Unlink drops a declared merge-order edge.

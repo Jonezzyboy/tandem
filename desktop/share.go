@@ -69,7 +69,7 @@ func (a *App) ShareLink(id, note string) (ShareLinks, error) {
 		s.From = acc.Login
 	}
 	for _, l := range c.Legs {
-		s.Repos = append(s.Repos, ShareRepo{Name: l.Repo, Branch: c.Branch, PR: l.PR, URL: l.PRURL})
+		s.Repos = append(s.Repos, ShareRepo{Name: l.Repo, Branch: c.BranchOf(&l), PR: l.PR, URL: l.PRURL})
 	}
 	if len(s.Repos) == 0 {
 		return ShareLinks{}, errors.New("the change has no repos to share")

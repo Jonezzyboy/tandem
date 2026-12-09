@@ -113,7 +113,7 @@
             {#if l.error}
               <p class="small warn">{l.error}</p>
             {:else if !l.files.length}
-              <p class="small muted">no commits on {view.branch} yet</p>
+              <p class="small muted">no commits on {view.legs.find((x) => x.name === l.leg)?.branch ?? view.branch} yet</p>
             {/if}
             {#each units.filter((u) => u.leg === l.leg) as u (u.key)}
               <div class="file" class:current={u.key === selected} class:done={unitViewed(u)}>
@@ -153,7 +153,7 @@
             {/if}
           {/each}
         {:else}
-          <p class="muted small">No committed changes on {view.branch} yet.</p>
+          <p class="muted small">No committed changes yet.</p>
         {/if}
       </section>
     </div>

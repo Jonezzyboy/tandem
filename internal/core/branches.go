@@ -104,27 +104,27 @@ func findBranch(ctx context.Context, r workspace.Repo, branch string) *BranchRep
 	return &b
 }
 
-// SetBranch points change c at branch. A leg that already has branch, locally
-// or on origin, uses it as it is; any other leg's current branch is renamed to
-// it. Worktree legs are moved onto it. Every leg is checked first, and steps
+// SetBranch points change c at branch. Legs on their own branch keep it. A
+// leg that already has branch, locally or on origin, uses it as it is; any
+// other leg's current branch is renamed to it. Worktree legs are moved onto it. Every leg is checked first, and steps
 // already taken are undone if one fails; c is updated, not saved.
 func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 	if branch == c.Branch {
 		return nil
 	}
-	if _, err := gitx.Run(ctx, "", "check-ref-format", "--branch", branch); err != nil {
-		return fmt.Errorf("invalid branch name %q", branch)
-	}
-	if strings.Trim(branch, "0123456789") == "" {
-		return fmt.Errorf("invalid branch name %q: gh reads an all-digit branch as a PR number", branch)
+	if err := validBranch(ctx, branch); err != nil {
+		return err
 	}
 	type step struct {
 		l             *change.Leg
 		local, remote bool
 	}
-	steps := make([]step, len(c.Legs))
+	var steps []step
 	for i := range c.Legs {
 		l := &c.Legs[i]
+		if l.Branch != "" {
+			continue
+		}
 		s := step{l: l,
 			local:  gitx.RefExists(ctx, l.Dir(), "refs/heads/"+branch),
 			remote: gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+branch)}
@@ -138,7 +138,7 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 				return fmt.Errorf("%s has uncommitted work: commit or stash it first", l.Name())
 			}
 		}
-		steps[i] = s
+		steps = append(steps, s)
 	}
 	var undo []func()
 	rollback := func(err error) error {
@@ -172,7 +172,7 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 	c.Branch = branch
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		if l.PR == 0 {
+		if l.PR == 0 || l.Branch != "" {
 			continue
 		}
 		// A merged PR stays so the leg isn't published again; any other is on the
@@ -181,6 +181,16 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 			continue
 		}
 		l.PR, l.PRURL = 0, ""
+	}
+	return nil
+}
+
+func validBranch(ctx context.Context, branch string) error {
+	if _, err := gitx.Run(ctx, "", "check-ref-format", "--branch", branch); err != nil {
+		return fmt.Errorf("invalid branch name %q", branch)
+	}
+	if strings.Trim(branch, "0123456789") == "" {
+		return fmt.Errorf("invalid branch name %q: gh reads an all-digit branch as a PR number", branch)
 	}
 	return nil
 }

@@ -320,9 +320,9 @@ changes picks the one it has checked out.
 
 | Command | What it does |
 |---|---|
-| `td start <ID> [repo...] [--existing] [--title T] [--worktree]` | Create a change: a branch per repo, checked out (or a worktree each). `--existing` also takes in every repo that already has a branch named `<ID>`. |
-| `td add [ID] [repo...] [--existing]` | Add repos to a change; the merge order updates. `--existing` adds every repo with the change's branch. |
-| `td stack [ID] [repo...] [--name N] [--title T]` | Start the next part stacked on a change, named like `ABC-123-2` unless `--name` says otherwise, in the named repos or else all of the change's. |
+| `td start <ID> [repo[:branch]...] [--existing] [--title T] [--worktree]` | Create a change: a branch per repo, checked out (or a worktree each). `repo:branch` gives that repo its own branch, such as an existing one named differently. `--existing` also takes in every repo that already has a branch named `<ID>`. |
+| `td add [ID] [repo[:branch]...] [--existing]` | Add repos to a change; the merge order updates. `repo:branch` adopts that branch in the repo instead of the change's. `--existing` adds every repo with the change's branch. |
+| `td stack [ID] [repo[:branch]...] [--name N] [--title T]` | Start the next part stacked on a change, named like `ABC-123-2` unless `--name` says otherwise, in the named repos or else all of the change's. |
 | `td remove [ID] <repo>...` | Take repos out of a change. Their branches stay. |
 | `td branch [ID] <branch>` | Point a change at another branch. Repos that already have it (locally or on origin) use it as is; the rest have their current branch renamed. |
 | `td switch [ID] [--base]` | Check out the change's branch in every repo, or with `--base` their main branch. |
