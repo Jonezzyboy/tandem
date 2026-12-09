@@ -54,7 +54,7 @@ status for its PR, CI and review. The ticket, stack and merge order share one
 row above it, and anything that needs you (a repo on the wrong branch, a Go pin
 to commit, a landed change to clean up) sits in one panel with its fix beside
 it. A failing check links to its CI job, with a button to rerun the failed
-GitHub Actions jobs. Sync, checks, the merge train and sharing live under
+GitHub Actions jobs and one to show the failed step's last lines in place. Sync, checks, the merge train and sharing live under
 **More**. Local checks and the change's history are tabs underneath, as in the
 screenshot at the top.
 
@@ -154,6 +154,8 @@ checks last passed are skipped; **Run all** runs everything.
 **Share with a tester** (⌘⇧T) copies a link with the Jira ticket, each repo's
 branch and PR, and a note. Opening it starts Tandem in tester mode on that
 change, so the tester doesn't hunt for branches or rely on Jira being up to date.
+The tester gets what's on GitHub, so the dialog lists any repo with unpushed
+commits, a branch not on GitHub or uncommitted files, with a button to push.
 The link goes through a small page at `jonezzyboy.github.io/tandem/test/` that
 hands off to the app or shows how to install it; the change rides after the `#`,
 which browsers never send to a server.
