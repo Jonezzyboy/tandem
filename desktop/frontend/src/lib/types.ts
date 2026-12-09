@@ -319,6 +319,7 @@ export interface TestPR {
   pass: number
   fail: number
   pending: number
+  merged: boolean
 }
 
 export interface QueueItem {

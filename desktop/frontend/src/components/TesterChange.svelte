@@ -168,6 +168,7 @@
 
   function prText(pr: TestPR | null): { text: string; tone: string } {
     if (!pr) return { text: 'no open PR', tone: 'muted' }
+    if (pr.merged) return { text: `merged into ${pr.branch}`, tone: 'ok' }
     if (pr.fail) return { text: `${pr.fail} failing`, tone: 'warn' }
     if (pr.pending) return { text: 'checks running', tone: 'muted' }
     if (pr.pass) return { text: 'passing', tone: 'ok' }
