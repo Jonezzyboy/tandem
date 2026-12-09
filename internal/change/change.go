@@ -122,7 +122,8 @@ func (c *Change) RemoveLeg(name string) (Leg, error) {
 var idPart = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 // ValidateID keeps IDs usable as both a directory path and a git branch.
-// A '/' nests the ID, as in feature/login.
+// A '/' nests the ID, as in feature/login. Keep in sync with validId in the
+// desktop frontend's NewChange.
 func ValidateID(id string) error {
 	if strings.Trim(id, "0123456789") == "" && id != "" {
 		return fmt.Errorf("invalid change id %q: gh reads an all-digit branch as a PR number", id)

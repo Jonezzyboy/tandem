@@ -63,27 +63,30 @@
       app.trains[view.id].error = errorText(e)
     } finally {
       app.trains[view.id].running = false
-      load()
     }
   }
 
+  // The train runs on without the dialog, so it can close mid-run and reopen.
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && !running) onclose()
+    if (e.key === 'Escape') onclose()
   }
 
-  onMount(() => {
-    if (!running) load()
+  onMount(load)
+  let wasRunning = untrack(() => running)
+  $effect(() => {
+    if (wasRunning && !running) untrack(load)
+    wasRunning = running
   })
 </script>
 
 <svelte:window onkeydown={onKey} />
 
-<div class="scrim" role="presentation" onclick={() => !running && onclose()}></div>
+<div class="scrim" role="presentation" onclick={onclose}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="train-title">
   <header class="top">
     <h2 id="train-title">Merge train</h2>
     {#if plan}<span class="muted">{steps.length} step{steps.length === 1 ? '' : 's'} · stops if a step fails</span>{/if}
-    <button class="icon-btn close" aria-label="Close" disabled={running} onclick={onclose}><Icon name="close" /></button>
+    <button class="icon-btn close" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
   </header>
 
   <div class="body">
