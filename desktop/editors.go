@@ -96,11 +96,12 @@ func (a *App) editorApp(id string) (EditorApp, bool) {
 	return EditorApp{}, false
 }
 
-// editorCommand is how to open dir: the editor chosen for its language, else
-// the "other" choice when that app is missing, else $TANDEM_EDITOR or code.
+// editorCommand is how to open dir, or a file: the editor chosen for its
+// repo's language, else the "other" choice when that app is missing, else
+// $TANDEM_EDITOR or code.
 func (a *App) editorCommand(dir string) ([]string, error) {
 	editors := a.Settings().Editors
-	lang := graph.Language(dir)
+	lang := graph.Language(repoRoot(dir))
 	if lang == "" {
 		lang = "other"
 	}
@@ -139,4 +140,21 @@ func commandFor(cmd, dir string) ([]string, error) {
 		}
 	}
 	return []string{"/bin/sh", "-c", cmd + ` "$0"`, dir}, nil
+}
+
+// repoRoot is the git repo holding path, or path itself when it's a folder
+// outside one.
+func repoRoot(path string) string {
+	start := path
+	if fi, err := os.Stat(path); err == nil && !fi.IsDir() {
+		start = filepath.Dir(path)
+	}
+	for d := start; ; d = filepath.Dir(d) {
+		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
+			return d
+		}
+		if filepath.Dir(d) == d {
+			return start
+		}
+	}
 }

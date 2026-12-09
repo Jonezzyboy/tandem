@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '@lib/api'
+  import { editorLabel } from '@lib/settings.svelte'
   import { diffRows, fingerprint, groupByDir } from '@lib/diff'
   import { fail } from '@lib/state.svelte'
   import type { ChangeView, FileDiff, LegDiff } from '@lib/types'
@@ -134,7 +135,7 @@
               <span class="mono path selectable">{e.leg} / {e.file.path}</span>
               <span class="small muted">merges at step {step(legs.find((l) => l.leg === e.leg)?.level ?? 0)}</span>
               <span class="spacer"></span>
-              <button class="btn small" onclick={() => open(e)}>Open</button>
+              <button class="btn small" title="Open in {editorLabel(view.legs.find((l) => l.name === e.leg)?.lang ?? '')}" onclick={() => open(e)}>Open</button>
               <label class="small viewed"><input type="checkbox" checked={isViewed(e)} onchange={() => setViewed([e], !isViewed(e))} />Viewed</label>
             </div>
             {#if e.file.binary}
