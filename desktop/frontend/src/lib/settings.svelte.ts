@@ -156,6 +156,7 @@ export const prefs = $state({
   updateCheckedAt: 0,
   install: { phase: 'idle', line: '', version: '' } as Install,
   editorApps: [] as EditorApp[],
+  fallbackEditor: 'code',
   systemDark: true,
   version: '',
   path: '',
@@ -249,6 +250,7 @@ export async function initSettings() {
   App.Account().then((a) => { prefs.account = a as unknown as Account })
   App.Version().then((v) => { prefs.version = v })
   App.Editors().then((e) => { prefs.editorApps = e as unknown as EditorApp[] })
+  App.FallbackEditor().then((cmd) => { prefs.fallbackEditor = cmd })
   App.SettingsPath().then((p) => { prefs.path = p })
   App.TandemHome().then((h) => { prefs.home = h })
   window.addEventListener('focus', refreshSystemAppearance)
@@ -315,7 +317,7 @@ export async function addRoot(replace = false): Promise<boolean> {
 export function editorLabel(lang: string): string {
   for (const key of [lang || 'other', 'other']) {
     const choice = prefs.settings.editors[key] ?? ''
-    if (choice.startsWith('cmd:')) return choice.slice(4).trim().split(/\s+/)[0] || 'code'
+    if (choice.startsWith('cmd:')) return (choice.slice(4).trim() || prefs.fallbackEditor).split(/\s+/)[0]
     const app = prefs.editorApps.find((a) => a.id === choice)
     if (app?.installed) return app.name
   }

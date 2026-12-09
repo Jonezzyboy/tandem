@@ -128,10 +128,7 @@ func (a *App) editorCommand(dir string) ([]string, error) {
 func commandFor(cmd, dir string) ([]string, error) {
 	cmd = strings.TrimSpace(cmd)
 	if cmd == "" {
-		cmd = os.Getenv("TANDEM_EDITOR")
-	}
-	if cmd == "" {
-		cmd = "code"
+		cmd = fallbackEditor()
 	}
 	// The shell honours quoting, as in open -a "Sublime Text".
 	if name := strings.Fields(cmd)[0]; !strings.ContainsAny(name, `"'`) {
@@ -157,4 +154,16 @@ func repoRoot(path string) string {
 			return start
 		}
 	}
+}
+
+// FallbackEditor is the command an empty "cmd:" choice runs.
+func (a *App) FallbackEditor() string {
+	return fallbackEditor()
+}
+
+func fallbackEditor() string {
+	if cmd := strings.TrimSpace(os.Getenv("TANDEM_EDITOR")); cmd != "" {
+		return cmd
+	}
+	return "code"
 }
