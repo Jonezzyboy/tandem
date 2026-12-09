@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -196,6 +197,44 @@ func StatusJQL(statuses []string) string {
 
 // Comment adds text to the issue as a plain comment, a paragraph per line.
 func (c Client) Comment(ctx context.Context, r Ref, text string) error {
+	return c.do(ctx, http.MethodPost, r.Site+"/rest/api/3/issue/"+url.PathEscape(r.Key)+"/comment", map[string]any{"body": plainDoc(text)}, nil)
+}
+
+// NewIssue is an issue to create; Description is plain text.
+type NewIssue struct {
+	Project     string
+	Type        string
+	Summary     string
+	Description string
+	Components  []string
+}
+
+// Create files an issue on site and returns it.
+func (c Client) Create(ctx context.Context, site string, n NewIssue) (Ref, error) {
+	fields := map[string]any{
+		"project":     map[string]string{"key": n.Project},
+		"issuetype":   map[string]string{"name": n.Type},
+		"summary":     n.Summary,
+		"description": plainDoc(n.Description),
+	}
+	if len(n.Components) > 0 {
+		var comps []map[string]string
+		for _, name := range n.Components {
+			comps = append(comps, map[string]string{"name": name})
+		}
+		fields["components"] = comps
+	}
+	var out struct {
+		Key string `json:"key"`
+	}
+	if err := c.do(ctx, http.MethodPost, site+"/rest/api/3/issue", map[string]any{"fields": fields}, &out); err != nil {
+		return Ref{}, err
+	}
+	return Ref{Site: site, Key: out.Key}, nil
+}
+
+// plainDoc is text as an Atlassian document, a paragraph per line.
+func plainDoc(text string) map[string]any {
 	var paras []map[string]any
 	for line := range strings.SplitSeq(strings.TrimSpace(text), "\n") {
 		p := map[string]any{"type": "paragraph"}
@@ -204,8 +243,7 @@ func (c Client) Comment(ctx context.Context, r Ref, text string) error {
 		}
 		paras = append(paras, p)
 	}
-	doc := map[string]any{"type": "doc", "version": 1, "content": paras}
-	return c.do(ctx, http.MethodPost, r.Site+"/rest/api/3/issue/"+url.PathEscape(r.Key)+"/comment", map[string]any{"body": doc}, nil)
+	return map[string]any{"type": "doc", "version": 1, "content": paras}
 }
 
 // Attach uploads data to the issue as a file called name.
@@ -275,10 +313,15 @@ func (c Client) send(req *http.Request, out any) error {
 		return ErrNoAccess
 	case resp.StatusCode == http.StatusBadRequest:
 		var e struct {
-			ErrorMessages []string `json:"errorMessages"`
+			ErrorMessages []string          `json:"errorMessages"`
+			Errors        map[string]string `json:"errors"`
 		}
 		json.NewDecoder(resp.Body).Decode(&e)
-		return fmt.Errorf("Jira refused the request: %s", strings.Join(e.ErrorMessages, "; "))
+		msgs := e.ErrorMessages
+		for _, field := range slices.Sorted(maps.Keys(e.Errors)) {
+			msgs = append(msgs, field+": "+e.Errors[field])
+		}
+		return fmt.Errorf("Jira refused the request: %s", strings.Join(msgs, "; "))
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return fmt.Errorf("Jira answered %s", resp.Status)
 	}
