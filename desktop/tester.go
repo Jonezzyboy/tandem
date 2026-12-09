@@ -40,6 +40,8 @@ type TestPR struct {
 	Pass    int    `json:"pass"`
 	Fail    int    `json:"fail"`
 	Pending int    `json:"pending"`
+	// Merged means the branch's work is now on Branch, the PR's base.
+	Merged bool `json:"merged"`
 }
 
 type QueueItem struct {
@@ -362,6 +364,10 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 		prs, prErr = prsFor(all, key), err
 	})
 	wg.Go(func() { local = core.FindBranch(ctx, workspace.List(a.codeRoots()), key) })
+	var merged []TestPR
+	if jira.IsKey(key) {
+		wg.Go(func() { merged = a.mergedPRs(ctx, key) })
+	}
 	switch {
 	case shared && share.Ticket != "":
 		wg.Go(func() { p.Ticket, _ = a.JiraLookup(share.Ticket) })
@@ -433,12 +439,36 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 			}
 		}
 	}
+	// A repo whose part already merged has no open PR or live branch: it's
+	// tested on the branch the newest merged PR naming key went into.
+	for _, pr := range merged {
+		if byName[strings.ToLower(pr.Repo)] == nil {
+			r := add(pr.Repo)
+			r.PR, r.Branch = &pr, pr.Branch
+		}
+	}
 	// A shared change names its repos and branches outright, so they win
-	// over what searching found.
-	for _, sr := range share.Repos {
+	// over what searching found. A part already merged is tested on its base:
+	// its branch is usually deleted, and if not, lacks what merged since.
+	sharedMerged := make([]*gh.PR, len(share.Repos))
+	for i, sr := range share.Repos {
+		if sr.PR > 0 {
+			wg.Go(func() {
+				pr, err := gh.View(ctx, "", fmt.Sprintf("https://github.com/%s/pull/%d", sr.Name, sr.PR))
+				if err == nil && pr != nil && pr.State == "MERGED" && pr.BaseRefName != "" {
+					sharedMerged[i] = pr
+				}
+			})
+		}
+	}
+	wg.Wait()
+	for i, sr := range share.Repos {
 		r := add(sr.Name)
 		r.Branch = sr.Branch
-		if r.PR == nil && sr.PR > 0 {
+		if pr := sharedMerged[i]; pr != nil {
+			r.Branch = pr.BaseRefName
+			r.PR = &TestPR{Repo: sr.Name, Branch: pr.BaseRefName, Number: sr.PR, URL: pr.URL, Merged: true}
+		} else if r.PR == nil && sr.PR > 0 {
 			r.PR = &TestPR{Repo: sr.Name, Branch: sr.Branch, Number: sr.PR, URL: sr.URL}
 		}
 	}
@@ -455,6 +485,39 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 	}
 	slices.SortFunc(p.Repos, func(x, y PlanRepo) int { return strings.Compare(x.Name, y.Name) })
 	return p, nil
+}
+
+// mergedPRs is the newest merged PR per repo whose title names key, with
+// Branch set to the branch it merged into.
+func (a *App) mergedPRs(ctx context.Context, key string) []TestPR {
+	args := []string{key, "--merged", "--sort=updated"}
+	for _, o := range a.owners() {
+		args = append(args, "--owner="+o)
+	}
+	found, err := gh.Search(ctx, args...)
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var picked []gh.SearchPR
+	for _, p := range found {
+		repo := strings.ToLower(p.Repository.NameWithOwner)
+		if !seen[repo] && mentions(p.Title, key) {
+			seen[repo] = true
+			picked = append(picked, p)
+		}
+	}
+	out := make([]TestPR, len(picked))
+	var wg sync.WaitGroup
+	for i, p := range picked {
+		wg.Go(func() {
+			if pr, err := gh.View(ctx, "", p.URL); err == nil && pr != nil && pr.BaseRefName != "" {
+				out[i] = TestPR{Repo: p.Repository.NameWithOwner, Branch: pr.BaseRefName, Number: p.Number, URL: p.URL, Author: p.Author.Login, Merged: true}
+			}
+		})
+	}
+	wg.Wait()
+	return slices.DeleteFunc(out, func(p TestPR) bool { return p.Branch == "" })
 }
 
 // onOrigin reports whether origin still has branch. Fetches don't prune, so a

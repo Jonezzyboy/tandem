@@ -1158,6 +1158,7 @@ export namespace main {
 	    pass: number;
 	    fail: number;
 	    pending: number;
+	    merged: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new TestPR(source);
@@ -1175,6 +1176,7 @@ export namespace main {
 	        this.pass = source["pass"];
 	        this.fail = source["fail"];
 	        this.pending = source["pending"];
+	        this.merged = source["merged"];
 	    }
 	}
 	export class PlanRepo {
