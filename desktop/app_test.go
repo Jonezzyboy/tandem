@@ -218,6 +218,14 @@ func TestEditorCommand(t *testing.T) {
 	// WebStorm is not installed, so JS falls back to the "other" command.
 	check(jsRepo, "/bin/sh", "-c", `fake-editor --wait "$0"`, jsRepo)
 	check(plain, "/bin/sh", "-c", `fake-editor --wait "$0"`, plain)
+	// A file opens in its repo's editor.
+	if err := os.WriteFile(filepath.Join(goRepo, ".git"), []byte("gitdir: x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	proto := filepath.Join(goRepo, "proto", "a.proto")
+	os.MkdirAll(filepath.Dir(proto), 0o755)
+	os.WriteFile(proto, nil, 0o644)
+	check(proto, "open", "-a", "/Apps/GoLand.app", proto)
 
 	a.settings.Editors["other"] = "webstorm"
 	if _, err := a.editorCommand(jsRepo); err == nil || !strings.Contains(err.Error(), "WebStorm isn't installed") {

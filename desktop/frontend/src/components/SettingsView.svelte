@@ -595,7 +595,7 @@
 </div>
 
 <style>
-  .page { padding: 0 32px 40px; display: flex; flex-direction: column; gap: 28px; max-width: 1000px; }
+  .page { padding: 0 calc(32px - var(--scrollbar)) 40px 32px; display: flex; flex-direction: column; gap: 28px; max-width: 1000px; }
   header { padding-top: 28px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }

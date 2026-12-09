@@ -19,6 +19,9 @@
   import Icon from './components/Icon.svelte'
 
   const testerMode = $derived(prefs.settings.mode === 'tester')
+  // Inbox and tester pages scroll a list of their own under a fixed header.
+  const pageScrolls = $derived(app.route.name === 'settings' || app.route.name === 'setup' ||
+    !(testerMode || ['inbox', 'ready', 'test', 'recent'].includes(app.route.name)))
 
   onMount(async () => {
     await initSettings()
@@ -95,7 +98,7 @@
 
 <div class="shell">
   {#if testerMode}<TesterSidebar />{:else}<Sidebar />{/if}
-  <main>
+  <main class:scrolls={pageScrolls}>
     {#if app.route.name === 'settings'}
       <SettingsView />
     {:else if app.route.name === 'setup'}
@@ -130,8 +133,10 @@
 
 <style>
   .shell { display: flex; height: 100%; }
-  /* Keeps content still when a page grows long enough to scroll. */
-  main { flex: 1; min-width: 0; height: 100%; overflow: auto; scrollbar-gutter: stable; }
+  main { flex: 1; min-width: 0; height: 100%; overflow: auto; }
+  /* Always reserved, so content keeps its width when a page grows long enough to
+     scroll. These pages take the scrollbar out of their right padding. */
+  main.scrolls { overflow-y: scroll; }
   .toast {
     position: fixed;
     right: 20px;

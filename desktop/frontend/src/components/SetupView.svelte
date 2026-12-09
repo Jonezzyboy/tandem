@@ -139,7 +139,7 @@
 </div>
 
 <style>
-  .page { padding: 0 32px 40px; display: flex; flex-direction: column; gap: 24px; max-width: 760px; }
+  .page { padding: 0 calc(32px - var(--scrollbar)) 40px 32px; display: flex; flex-direction: column; gap: 24px; max-width: 760px; }
   header { padding-top: 28px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   .lead { margin: 10px 0 0; line-height: 1.55; font-size: 14px; }
