@@ -262,6 +262,10 @@ export function SetBranch(arg1, arg2) {
   return window['go']['main']['App']['SetBranch'](arg1, arg2);
 }
 
+export function SetLegBranch(arg1, arg2, arg3) {
+  return window['go']['main']['App']['SetLegBranch'](arg1, arg2, arg3);
+}
+
 export function SetTicket(arg1, arg2) {
   return window['go']['main']['App']['SetTicket'](arg1, arg2);
 }

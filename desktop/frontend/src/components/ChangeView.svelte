@@ -123,6 +123,26 @@
     else if (e.key === 'Escape') branchDraft = null
   }
 
+  // legBranch edits one repo's branch: leg is its name.
+  let legBranch = $state<{ leg: string; value: string } | null>(null)
+  async function saveLegBranch() {
+    if (!legBranch) return
+    const { leg, value } = legBranch
+    const next = value.trim()
+    legBranch = null
+    if (!next || next === view?.legs.find((l) => l.name === leg)?.branch) return
+    try {
+      await api.setLegBranch(id, leg, next)
+    } catch (e) {
+      legBranch ??= { leg, value: next }
+      fail(e)
+    }
+  }
+  function legBranchKey(e: KeyboardEvent) {
+    if (e.key === 'Enter') saveLegBranch()
+    else if (e.key === 'Escape') legBranch = null
+  }
+
   let titleDraft = $state<string | null>(null)
   function editTitle() {
     titleDraft = view?.title ?? ''
@@ -148,7 +168,8 @@
     el.select()
   }
 
-  const ownBranches = $derived((view?.legs ?? []).some((l) => l.branch !== view?.branch))
+  const ownCount = $derived((view?.legs ?? []).filter((l) => l.branch !== view?.branch).length)
+  const ownBranches = $derived(ownCount > 0)
   const offBranch = $derived(landed ? [] : (view?.legs ?? []).filter((l) => !l.onBranch))
   // Commit & push switches an off-branch leg onto the branch and back.
   const pinLegs = $derived((view?.legs ?? []).filter((l) => l.pins?.length))
@@ -316,10 +337,10 @@
 
   function localTitle(l: LegView): string {
     const lines = []
-    if (l.ahead) lines.push(`↑${l.ahead}: ${l.ahead === 1 ? 'a commit' : `${l.ahead} commits`} on ${view?.branch} not yet on ${l.base}`)
+    if (l.ahead) lines.push(`↑${l.ahead}: ${l.ahead === 1 ? 'a commit' : `${l.ahead} commits`} on ${l.branch} not yet on ${l.base}`)
     if (l.behind) lines.push(`↓${l.behind}: ${l.base} has ${l.behind === 1 ? 'a commit' : `${l.behind} commits`} this branch doesn't; Sync all rebases onto it`)
     if (l.dirty) lines.push(`${l.dirty} uncommitted: files changed but not committed, which Publish PRs leaves out`)
-    if (!l.onBranch) lines.push(`The repo has ${l.current || 'a detached HEAD'} checked out, not ${view?.branch}`)
+    if (!l.onBranch) lines.push(`The repo has ${l.current || 'a detached HEAD'} checked out, not ${l.branch}`)
     return lines.join('\n') || 'Local state of the repo, watched every few seconds'
   }
 
@@ -475,7 +496,8 @@
               aria-label="Branch" style="--wails-draggable: no-drag" /><span>·</span>
           {:else}
             <button class="link branch-btn" onclick={() => (branchDraft = view.branch)} style="--wails-draggable: no-drag"
-              title="Branch: click to point this change at another; one that doesn't exist yet is renamed from {view.branch}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
+              title="The change's branch: click to point it at another; one that doesn't exist yet is renamed from {view.branch}.{ownCount ? ` Repos on their own branch keep it; click a repo's branch below to change just that one.` : ''}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
+            {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own</span><span>·</span>{/if}
           {/if}
           <span title="Local git state is watched every few seconds; GitHub is read every minute">
             {view.remote ? `GitHub ${ago(view.remoteAt, now)} ago` : 'GitHub not read yet'}
@@ -716,7 +738,12 @@
             {#if l.blockers.length}<span class="small warn" title="What has to change before the merge train can merge this PR">{l.blockers.join(' · ')}</span>{:else if view.remote && l.pr}<span class="small ok" title="Nothing stops the merge train merging this PR">ready</span>{/if}
           </div>
           <div class="stack">
-            <span class="mono">{l.branch} → {l.base}</span>
+            {#if legBranch?.leg === l.name}
+              <input class="input mono leg-branch" bind:value={legBranch.value} use:selectAll onkeydown={legBranchKey} onblur={saveLegBranch} aria-label="Branch for {l.name}" />
+            {:else}
+              <span class="mono"><button class="link mono quiet" onclick={() => (legBranch = { leg: l.name, value: l.branch })}
+                title="Point {l.name} alone at another branch; one that doesn't exist yet is renamed from {l.branch}">{l.branch}</button> → {l.base}</span>
+            {/if}
             <span class="small" class:warn={local.warn} class:muted={!local.warn} title={localTitle(l)}>{local.text}</span>
           </div>
           <div class="stack">
@@ -895,7 +922,8 @@
   /* Actions drop below the title when both don't fit, rather than squeezing it. */
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; padding-top: 28px; }
   .heading { display: flex; flex-direction: column; gap: 6px; min-width: min(360px, 100%); flex: 1 1 360px; }
-  .meta { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .meta .input, .leg-branch { min-height: 0; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 12px; width: 24ch; }
   .accent { color: var(--accent-text); }
   h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .title-btn { all: unset; cursor: text; max-width: 100%; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; }
@@ -923,6 +951,7 @@
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); font: inherit; cursor: pointer; }
   .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }
   .link:disabled { color: var(--muted); cursor: default; }
+  .link.quiet { color: inherit; }
   .grow-text { flex: 1; min-width: 0; line-height: 1.45; }
   .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

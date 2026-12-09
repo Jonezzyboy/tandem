@@ -104,10 +104,8 @@ func findBranch(ctx context.Context, r workspace.Repo, branch string) *BranchRep
 	return &b
 }
 
-// SetBranch points change c at branch. Legs on their own branch keep it. A
-// leg that already has branch, locally or on origin, uses it as it is; any
-// other leg's current branch is renamed to it. Worktree legs are moved onto it. Every leg is checked first, and steps
-// already taken are undone if one fails; c is updated, not saved.
+// SetBranch points change c at branch, moving every leg that follows the
+// change's branch; legs on their own branch keep it. c is updated, not saved.
 func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 	if branch == c.Branch {
 		return nil
@@ -115,21 +113,62 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 	if err := validBranch(ctx, branch); err != nil {
 		return err
 	}
+	var legs []*change.Leg
+	for i := range c.Legs {
+		if c.Legs[i].Branch == "" {
+			legs = append(legs, &c.Legs[i])
+		}
+	}
+	if err := repoint(ctx, c, legs, branch); err != nil {
+		return err
+	}
+	c.Branch = branch
+	for i := range c.Legs {
+		if c.Legs[i].Branch == branch {
+			c.Legs[i].Branch = ""
+		}
+	}
+	dropPRs(ctx, legs)
+	return nil
+}
+
+// SetLegBranch points leg l of c alone at branch, which becomes its own
+// unless it is the change's. c is updated, not saved.
+func SetLegBranch(ctx context.Context, c *change.Change, l *change.Leg, branch string) error {
+	if branch == c.BranchOf(l) {
+		return nil
+	}
+	if err := validBranch(ctx, branch); err != nil {
+		return err
+	}
+	if err := repoint(ctx, c, []*change.Leg{l}, branch); err != nil {
+		return err
+	}
+	l.Branch = branch
+	if branch == c.Branch {
+		l.Branch = ""
+	}
+	dropPRs(ctx, []*change.Leg{l})
+	return nil
+}
+
+// repoint moves legs from their branch to branch. A leg that already has
+// branch, locally or on origin, uses it as it is; any other leg's branch is
+// renamed to it. Worktree legs are moved onto it. Every leg is checked first,
+// and steps already taken are undone if one fails.
+func repoint(ctx context.Context, c *change.Change, legs []*change.Leg, branch string) error {
 	type step struct {
 		l             *change.Leg
+		old           string
 		local, remote bool
 	}
 	var steps []step
-	for i := range c.Legs {
-		l := &c.Legs[i]
-		if l.Branch != "" {
-			continue
-		}
-		s := step{l: l,
+	for _, l := range legs {
+		s := step{l: l, old: c.BranchOf(l),
 			local:  gitx.RefExists(ctx, l.Dir(), "refs/heads/"+branch),
 			remote: gitx.RefExists(ctx, l.Dir(), "refs/remotes/origin/"+branch)}
-		if !s.local && !s.remote && !gitx.RefExists(ctx, l.Dir(), "refs/heads/"+c.Branch) {
-			return fmt.Errorf("%s has neither %s nor %s", l.Name(), branch, c.Branch)
+		if !s.local && !s.remote && !gitx.RefExists(ctx, l.Dir(), "refs/heads/"+s.old) {
+			return fmt.Errorf("%s has neither %s nor %s", l.Name(), branch, s.old)
 		}
 		if l.Worktree != "" && (s.local || s.remote) {
 			if n, err := gitx.Dirty(ctx, l.Dir()); err != nil {
@@ -148,12 +187,12 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 		return err
 	}
 	for _, s := range steps {
-		dir := s.l.Dir()
+		dir, old := s.l.Dir(), s.old
 		if !s.local && !s.remote {
-			if _, err := gitx.Run(ctx, dir, "branch", "-m", c.Branch, branch); err != nil {
+			if _, err := gitx.Run(ctx, dir, "branch", "-m", old, branch); err != nil {
 				return rollback(fmt.Errorf("%s: %w", s.l.Name(), err))
 			}
-			undo = append(undo, func() { gitx.Run(context.WithoutCancel(ctx), dir, "branch", "-m", branch, c.Branch) })
+			undo = append(undo, func() { gitx.Run(context.WithoutCancel(ctx), dir, "branch", "-m", branch, old) })
 			continue
 		}
 		if !s.local {
@@ -166,23 +205,24 @@ func SetBranch(ctx context.Context, c *change.Change, branch string) error {
 			if err := gitx.Switch(ctx, dir, branch); err != nil {
 				return rollback(fmt.Errorf("%s: %w", s.l.Name(), err))
 			}
-			undo = append(undo, func() { gitx.Switch(context.WithoutCancel(ctx), dir, c.Branch) })
+			undo = append(undo, func() { gitx.Switch(context.WithoutCancel(ctx), dir, old) })
 		}
 	}
-	c.Branch = branch
-	for i := range c.Legs {
-		l := &c.Legs[i]
-		if l.PR == 0 || l.Branch != "" {
+	return nil
+}
+
+// dropPRs forgets each moved leg's PR unless it merged: a merged one stays so
+// the leg isn't published again, and the new branch's PR is found by name.
+func dropPRs(ctx context.Context, legs []*change.Leg) {
+	for _, l := range legs {
+		if l.PR == 0 {
 			continue
 		}
-		// A merged PR stays so the leg isn't published again; any other is on the
-		// old branch, and the new branch's PR is found by name.
 		if pr, err := gh.View(ctx, l.Dir(), strconv.Itoa(l.PR)); err == nil && pr != nil && pr.State == "MERGED" {
 			continue
 		}
 		l.PR, l.PRURL = 0, ""
 	}
-	return nil
 }
 
 func validBranch(ctx context.Context, branch string) error {

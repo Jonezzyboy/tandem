@@ -130,4 +130,18 @@ func TestLegAdoptsItsOwnBranch(t *testing.T) {
 	if gitx.CurrentBranch(ctx, pl.Dir()) != "DEV-2" || gitx.CurrentBranch(ctx, al.Dir()) != "feature/retry" || c.BranchOf(al) != "feature/retry" {
 		t.Fatal("renaming the change should leave the adopted branch alone")
 	}
+
+	// One leg alone: back onto the change's branch, then onto a new name of its own.
+	if err := SetLegBranch(ctx, c, al, "DEV-2"); err != nil {
+		t.Fatal(err)
+	}
+	if al.Branch != "" || gitx.CurrentBranch(ctx, al.Dir()) != "DEV-2" || gitx.RefExists(ctx, al.Dir(), "refs/heads/feature/retry") {
+		t.Fatalf("api should be renamed onto the change's branch: %+v", al)
+	}
+	if err := SetLegBranch(ctx, c, al, "feature/again"); err != nil {
+		t.Fatal(err)
+	}
+	if al.Branch != "feature/again" || c.Branch != "DEV-2" || gitx.CurrentBranch(ctx, pl.Dir()) != "DEV-2" {
+		t.Fatalf("only api should move: %+v, change on %s", al, c.Branch)
+	}
 }

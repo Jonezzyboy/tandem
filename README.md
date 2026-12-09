@@ -324,7 +324,7 @@ changes picks the one it has checked out.
 | `td add [ID] [repo[:branch]...] [--existing]` | Add repos to a change; the merge order updates. `repo:branch` adopts that branch in the repo instead of the change's. `--existing` adds every repo with the change's branch. |
 | `td stack [ID] [repo[:branch]...] [--name N] [--title T]` | Start the next part stacked on a change, named like `ABC-123-2` unless `--name` says otherwise, in the named repos or else all of the change's. |
 | `td remove [ID] <repo>...` | Take repos out of a change. Their branches stay. |
-| `td branch [ID] <branch>` | Point a change at another branch. Repos that already have it (locally or on origin) use it as is; the rest have their current branch renamed. |
+| `td branch [ID] [repo:]<branch>` | Point a change at another branch, or with `repo:` just that repo. Repos that already have it (locally or on origin) use it as is; the rest have their current branch renamed. Repos on their own branch keep it when the change's moves. |
 | `td switch [ID] [--base]` | Check out the change's branch in every repo, or with `--base` their main branch. |
 | `td status [ID] [--offline]` | Local state, PR, CI and review for every repo, in merge order. |
 | `td check [ID] [repo...]` | Run local checks, all repos at once. |

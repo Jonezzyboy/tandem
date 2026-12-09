@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/core"
@@ -124,7 +125,7 @@ func runSwitch(ctx context.Context, e *env, args []string) error {
 }
 
 func runBranch(ctx context.Context, e *env, args []string) error {
-	flags := newFlags("branch", "td branch [ID] <branch>")
+	flags := newFlags("branch", "td branch [ID] [repo:]<branch>")
 	pos, err := parseArgs(flags, args)
 	if err != nil {
 		return err
@@ -136,6 +137,20 @@ func runBranch(ctx context.Context, e *env, args []string) error {
 	if len(rest) != 1 {
 		flags.Usage()
 		return errReported
+	}
+	if repo, branch, ok := strings.Cut(rest[0], ":"); ok {
+		l, err := c.Leg(repo)
+		if err != nil {
+			return err
+		}
+		if err := core.SetLegBranch(ctx, c, l, branch); err != nil {
+			return err
+		}
+		if err := e.store.SaveBranch(c); err != nil {
+			return err
+		}
+		fmt.Fprintf(e.out, "  %s %s in %s is on branch %s\n", e.ui.Green("✓"), l.Name(), c.ID, c.BranchOf(l))
+		return nil
 	}
 	if err := core.SetBranch(ctx, c, rest[0]); err != nil {
 		return err
