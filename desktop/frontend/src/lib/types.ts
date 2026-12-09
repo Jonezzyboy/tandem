@@ -128,6 +128,29 @@ export interface LegDiff {
   error: string
 }
 
+export interface APIChange {
+  module: string
+  pkg: string
+  name: string
+  before: string
+  after: string
+}
+
+export interface ImpactConsumer {
+  repo: string
+  dir: string
+  uses: { file: string; line: number; text: string }[]
+  inChange: boolean
+}
+
+export interface LegImpact {
+  leg: string
+  changes: APIChange[]
+  checked: number
+  consumers: ImpactConsumer[]
+  error: string
+}
+
 export interface PRRequest {
   title: string
   body: string

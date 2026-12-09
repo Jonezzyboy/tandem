@@ -2,7 +2,7 @@ import * as App from '@wailsjs/go/main/App'
 import { EventsOn } from '@wailsjs/runtime/runtime'
 import type {
   BranchInfo, ChangeSummary, ChangeView, CheckEvent, CleanItem, CleanResult, Inbox, JiraAccount, JiraTicket, LegResult, PinItem, PRPreview, PRRequest,
-  BuildTarget, LegDiff, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption,
+  BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption,
   NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
 
@@ -16,6 +16,7 @@ export const api = {
   sync: (id: string) => App.Sync(id) as unknown as Promise<LegResult[]>,
   check: (id: string, leg = '', changedOnly = false) => App.Check(id, leg, changedOnly) as unknown as Promise<CheckEvent[]>,
   draftDescription: (id: string) => App.DraftDescription(id),
+  apiImpact: (id: string) => App.APIImpact(id) as unknown as Promise<LegImpact[]>,
   changeDiff: (id: string) => App.ChangeDiff(id) as unknown as Promise<LegDiff[]>,
   syncPlan: (id: string) => App.SyncPlan(id) as unknown as Promise<SyncStep[]>,
   undoSync: (id: string) => App.UndoSync(id) as unknown as Promise<LegResult[]>,

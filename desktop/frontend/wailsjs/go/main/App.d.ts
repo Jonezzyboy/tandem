@@ -6,6 +6,8 @@ import {gh} from '../models';
 import {triage} from '../models';
 import {testrun} from '../models';
 
+export function APIImpact(arg1:string):Promise<Array<main.LegImpact>>;
+
 export function Account():Promise<main.Account>;
 
 export function AddRepos(arg1:string,arg2:Array<string>):Promise<Array<main.StartItem>>;

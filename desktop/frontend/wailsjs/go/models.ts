@@ -1,5 +1,25 @@
 export namespace core {
 	
+	export class APIChange {
+	    module: string;
+	    pkg: string;
+	    name: string;
+	    before: string;
+	    after: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new APIChange(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.module = source["module"];
+	        this.pkg = source["pkg"];
+	        this.name = source["name"];
+	        this.before = source["before"];
+	        this.after = source["after"];
+	    }
+	}
 	export class StackEntry {
 	    id: string;
 	    title: string;
@@ -287,6 +307,23 @@ export namespace core {
 	
 	
 	
+	
+	export class Use {
+	    file: string;
+	    line: number;
+	    text: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Use(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.file = source["file"];
+	        this.line = source["line"];
+	        this.text = source["text"];
+	    }
+	}
 
 }
 
@@ -561,6 +598,42 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class ImpactConsumer {
+	    repo: string;
+	    dir: string;
+	    uses: core.Use[];
+	    inChange: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new ImpactConsumer(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.repo = source["repo"];
+	        this.dir = source["dir"];
+	        this.uses = this.convertValues(source["uses"], core.Use);
+	        this.inChange = source["inChange"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class InboxItem {
 	    repo: string;
 	    number: number;
@@ -727,6 +800,44 @@ export namespace main {
 	        this.leg = source["leg"];
 	        this.level = source["level"];
 	        this.files = this.convertValues(source["files"], core.FileDiff);
+	        this.error = source["error"];
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
+	export class LegImpact {
+	    leg: string;
+	    changes: core.APIChange[];
+	    checked: number;
+	    consumers: ImpactConsumer[];
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new LegImpact(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.leg = source["leg"];
+	        this.changes = this.convertValues(source["changes"], core.APIChange);
+	        this.checked = source["checked"];
+	        this.consumers = this.convertValues(source["consumers"], ImpactConsumer);
 	        this.error = source["error"];
 	    }
 	

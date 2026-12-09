@@ -16,6 +16,7 @@
   import EdgesDialog from './EdgesDialog.svelte'
   import CleanDialog from './CleanDialog.svelte'
   import DiffDialog from './DiffDialog.svelte'
+  import ImpactDialog from './ImpactDialog.svelte'
   import Icon from './Icon.svelte'
   import Menu from './Menu.svelte'
   import StackBar from './StackBar.svelte'
@@ -227,7 +228,7 @@
       if (view && !refreshing) refresh()
       return
     }
-    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen) return
+    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen) return
     switch (command) {
       case 'shareTester':
         shareOpen = true
@@ -251,6 +252,7 @@
   }
   let syncOpen = $state(false)
   let diffOpen = $state(false)
+  let impactOpen = $state(false)
   let undoLegs = $state<string[]>([])
   let undoing = $state(false)
   const loadUndo = () => api.canUndoSync(id).then((l) => (undoLegs = l))
@@ -506,6 +508,9 @@
               {/if}
               <button role="menuitem" onclick={() => { close(); diffOpen = true }} title="Every leg's committed changes in merge order, with a Viewed tick per file">
                 <span class="label">Review diff…</span>
+              </button>
+              <button role="menuitem" onclick={() => { close(); impactOpen = true }} title="Exported Go API this change removes or changes, and the repos that still use it">
+                <span class="label">API impact…</span>
               </button>
               <button role="menuitem" disabled={checking !== null} onclick={() => { close(); runChecks() }} title="Runs checks in legs changed since their checks last passed">
                 <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
@@ -807,6 +812,9 @@
 
   {#if syncOpen}
     <SyncDialog {id} onclose={() => (syncOpen = false)} onsync={sync} />
+  {/if}
+  {#if impactOpen}
+    <ImpactDialog {view} onclose={() => (impactOpen = false)} />
   {/if}
   {#if diffOpen}
     <DiffDialog {view} onclose={() => (diffOpen = false)} />

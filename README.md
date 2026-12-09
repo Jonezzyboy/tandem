@@ -108,6 +108,14 @@ you publish. Tick each file as Viewed; a file that changes again comes back
 unticked. **Group by folder** folds a folder of similar changes, such as one new string
 in every translation file, into one row you read and tick at once.
 
+### See what a change breaks elsewhere
+
+**API impact** (under **More**) compares each leg's exported Go API before and
+after the change, including generated protobuf code, and lists what it removes
+or changes. It then searches every repo in your code folders that requires that
+module for lines still using it, with **Add to change** for the ones outside
+the change.
+
 ### Sync with a preview, and undo
 
 **Sync all** fetches every repo and shows the exact git commands it will run,
