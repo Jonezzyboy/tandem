@@ -130,7 +130,8 @@
 
 <style>
   .shell { display: flex; height: 100%; }
-  main { flex: 1; min-width: 0; height: 100%; overflow: auto; }
+  /* Keeps content still when a page grows long enough to scroll. */
+  main { flex: 1; min-width: 0; height: 100%; overflow: auto; scrollbar-gutter: stable; }
   .toast {
     position: fixed;
     right: 20px;
