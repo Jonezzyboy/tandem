@@ -255,7 +255,7 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	}
 	defer done()
 	if _, err := gitx.Run(ctx, work, "rebase", "--quiet", "--onto", baseRef, oldTip); err != nil {
-		gitx.Run(ctx, work, "rebase", "--abort")
+		gitx.Run(context.WithoutCancel(ctx), work, "rebase", "--abort")
 		return fail("conflict moving onto " + base + ": left on " + res.From + ", rebase by hand")
 	}
 	l.Base, l.BaseRef, res.Moved = base, baseRef, true

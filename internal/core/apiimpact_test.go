@@ -33,6 +33,7 @@ func New(a int) *Policy { return nil }
 type Gone struct{ A int }
 `, 0o644)
 	write(t, filepath.Join(lib, "internal", "x", "x.go"), "package x\n\nfunc Hidden() {}\n", 0o644)
+	write(t, filepath.Join(lib, "p", "gen.go"), "//go:build ignore\n\npackage main\n\nfunc main() {}\n", 0o644)
 	git(lib, "init", "-q", "-b", "main")
 	git(lib, "add", ".")
 	git(lib, "commit", "-qm", "base")

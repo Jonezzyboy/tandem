@@ -123,7 +123,7 @@ func syncLeg(ctx context.Context, c *change.Change, l *change.Leg, dryRun bool) 
 		return res(FirstLine(err.Error()), false)
 	}
 	if _, err := gitx.Run(ctx, dir, "rebase", "--quiet", l.BaseRef); err != nil {
-		gitx.Run(ctx, dir, "rebase", "--abort")
+		gitx.Run(context.WithoutCancel(ctx), dir, "rebase", "--abort")
 		return res("conflict rebasing onto "+l.BaseRef+": left unchanged, rebase by hand", false)
 	}
 	after, _ := gitx.Run(ctx, dir, "rev-parse", "HEAD")
