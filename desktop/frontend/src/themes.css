@@ -443,11 +443,11 @@ html[data-theme='lacquer'] h1 {
 [data-theme='brutal'] {
   color-scheme: light;
   --bg: #fff4e0;
-  --nav: #ffde4d;
+  --nav: #ffffff;
   --panel: #ffffff;
   --raised: #ffffff;
-  --hover: #fff0b3;
-  --selected: #ff90e8;
+  --hover: #fff4e0;
+  --selected: #ffde4d;
   --line: #000000;
   --line-2: #000000;
   --text: #000000;
@@ -498,6 +498,10 @@ html[data-theme='brutal'] .sheet {
 }
 html[data-theme='brutal'] nav {
   border-right: 2px solid #000;
+}
+/* Inset, so the outline doesn't shift the card's text. */
+html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear).active {
+  box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #000;
 }
 html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
