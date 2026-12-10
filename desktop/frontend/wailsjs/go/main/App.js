@@ -18,6 +18,10 @@ export function AllowNotifications() {
   return window['go']['main']['App']['AllowNotifications']();
 }
 
+export function AppIcons() {
+  return window['go']['main']['App']['AppIcons']();
+}
+
 export function BranchRepos(arg1) {
   return window['go']['main']['App']['BranchRepos'](arg1);
 }

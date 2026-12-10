@@ -485,6 +485,22 @@ export namespace main {
 	        this.build = source["build"];
 	    }
 	}
+	export class AppIcon {
+	    id: string;
+	    name: string;
+	    svg: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppIcon(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.name = source["name"];
+	        this.svg = source["svg"];
+	    }
+	}
 	export class Attachment {
 	    name: string;
 	    data: string;
@@ -1395,6 +1411,7 @@ export namespace main {
 	}
 	export class Settings {
 	    theme: string;
+	    appIcon: string;
 	    keys: Record<string, string>;
 	    editors: Record<string, string>;
 	    editor?: string;
@@ -1416,6 +1433,7 @@ export namespace main {
 	    constructor(source: any = {}) {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.theme = source["theme"];
+	        this.appIcon = source["appIcon"];
 	        this.keys = source["keys"];
 	        this.editors = source["editors"];
 	        this.editor = source["editor"];

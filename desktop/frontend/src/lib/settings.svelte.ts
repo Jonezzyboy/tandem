@@ -6,6 +6,8 @@ export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 
 
 export interface Settings {
   theme: ThemeId
+  // An AppIcons id; "" is the bundle's icon.
+  appIcon: string
   keys: Record<string, string>
   // Per language ("go", "php", "js", "other"): an app id, or "cmd:<command>".
   editors: Record<string, string>
@@ -140,7 +142,7 @@ const modifierKeys = new Set(['meta', 'control', 'alt', 'shift', 'capslock', 'fn
 
 export const prefs = $state({
   settings: {
-    theme: 'graphite', keys: {}, editors: {}, mergeMethod: 'squash', draftPRs: true,
+    theme: 'graphite', appIcon: '', keys: {}, editors: {}, mergeMethod: 'squash', draftPRs: true,
     triage: { enabled: false, url: 'http://localhost:11434', model: 'nimble', minConfidence: 0.85, retries: 1 },
     jira: { email: '', site: '', onPRs: '', onMerged: '' },
     mode: 'developer',

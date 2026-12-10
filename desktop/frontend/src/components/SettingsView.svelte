@@ -16,6 +16,8 @@
   import Picker from './Picker.svelte'
 
   let recording = $state<string | null>(null)
+  let appIcons = $state<{ id: string; name: string; svg: string }[]>([])
+  App.AppIcons().then((list) => { appIcons = list })
   let pending = $state('')
   let recordError = $state('')
   // Custom commands being typed, per language, seeded from saved "cmd:" choices.
@@ -371,6 +373,21 @@
         </button>
       {/each}
     </div>
+    <h3 id="s-icon">App icon</h3>
+    <div class="icons" role="radiogroup" aria-labelledby="s-icon">
+      {#each appIcons as icon (icon.id)}
+        <button
+          class="app-icon"
+          class:on={prefs.settings.appIcon === icon.id}
+          role="radio"
+          aria-checked={prefs.settings.appIcon === icon.id}
+          onclick={() => saveSettings({ appIcon: icon.id })}
+        >
+          <img src="data:image/svg+xml,{encodeURIComponent(icon.svg)}" alt="" />
+          <span class="small">{icon.name}</span>
+        </button>
+      {/each}
+    </div>
   </section>
 
   <section aria-labelledby="s-keys">
@@ -631,6 +648,16 @@
   .p-dot.ok { background: var(--ok); }
   .p-dot.warn { background: var(--warn); }
   .p-button { margin-top: auto; align-self: flex-end; width: 34%; height: 11px; border-radius: 4px; background: var(--accent); }
+
+  h3 { margin: 22px 0 10px; font-size: 13px; font-weight: 600; }
+  .icons { display: flex; flex-wrap: wrap; gap: 10px; }
+  .app-icon {
+    display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92px; padding: 8px 6px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--line); cursor: pointer; color: var(--text);
+  }
+  .app-icon:hover { border-color: var(--line-2); }
+  .app-icon.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .app-icon img { width: 64px; height: 64px; }
 
   .keys { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
   .keys .eyebrow { margin-bottom: 6px; }

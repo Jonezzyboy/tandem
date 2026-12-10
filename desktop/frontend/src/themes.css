@@ -533,17 +533,17 @@ html[data-theme='brutal'] .menu [role='menuitem']:is(:hover, :focus-visible):not
   background: #ffde4d;
 }
 /* Choice cards: the theme and mode pickers. */
-html[data-theme='brutal'] :is(.theme, .modes .mode) {
+html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon) {
   border: 2px solid #000;
   box-shadow: 4px 4px 0 #000;
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
-html[data-theme='brutal'] :is(.theme, .modes .mode):hover {
+html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon):hover {
   border-color: #000;
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0 #000;
 }
-html[data-theme='brutal'] :is(.theme, .modes .mode).on {
+html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon).on {
   background: #ffde4d;
   border-color: #000;
 }
@@ -602,6 +602,41 @@ html[data-theme='brutal'] :is(.input, textarea.input):focus {
 html[data-theme='brutal'] :focus-visible:not(.input, textarea) {
   outline: 2px dashed #000;
   outline-offset: 3px;
+}
+/* Command palette: a white card on a hard shadow, picked row outlined in yellow. */
+html[data-theme='brutal'] .palette {
+  background: #fff;
+  border: 2px solid #000;
+  border-radius: 8px;
+  box-shadow: 8px 8px 0 #000;
+}
+html[data-theme='brutal'] .palette :is(.search-row, .foot) {
+  border-color: #000;
+  border-width: 2px;
+  background: #fff4e0;
+}
+html[data-theme='brutal'] .palette .search-row input:focus-visible {
+  outline: none;
+}
+html[data-theme='brutal'] .palette .search-row input {
+  font-weight: 700;
+}
+html[data-theme='brutal'] .palette .list {
+  padding: 8px;
+}
+html[data-theme='brutal'] .palette .item {
+  border-radius: 6px;
+}
+html[data-theme='brutal'] .palette .item[aria-selected='true'] {
+  background: #ffde4d;
+  box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #000;
+}
+html[data-theme='brutal'] .palette .kind {
+  color: #000;
+  font-weight: 700;
+}
+html[data-theme='brutal'] .palette .item[aria-selected='true'] .kind {
+  color: #1f5cff;
 }
 /* Status labels get the outline the rest of the theme has. */
 html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
