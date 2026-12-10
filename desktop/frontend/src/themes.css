@@ -521,7 +521,7 @@ html[data-theme='brutal'] nav .grow-list {
   padding: 0 4px 4px 0;
 }
 /* The sidebar and panels are both white, so hover needs its own colour. */
-html[data-theme='brutal'] nav :is(.item, .change, .who):hover:not(.active) {
+html[data-theme='brutal'] nav :is(.item, .change:not(.stack-name), .who):hover:not(.active) {
   background: var(--hover);
 }
 html[data-theme='brutal'] nav .quick-switch {
