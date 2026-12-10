@@ -485,13 +485,19 @@ html[data-theme='brutal'] :is(.btn, .input) {
   box-shadow: 3px 3px 0 #000;
   font-weight: 700;
 }
-html[data-theme='brutal'] .btn:hover:not(:disabled) {
+html[data-theme='brutal'] :is(.btn, .picker-trigger) {
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+html[data-theme='brutal'] :is(.btn, .picker-trigger):hover:not(:disabled) {
   transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 #000;
+  border-color: #000;
 }
-html[data-theme='brutal'] .btn:active:not(:disabled) {
+/* An open dropdown or menu stays pressed until it closes. */
+html[data-theme='brutal'] :is(.btn, .picker-trigger):is(:active, [aria-expanded='true']):not(:disabled) {
   transform: translate(3px, 3px);
   box-shadow: none;
+  border-color: #000;
 }
 html[data-theme='brutal'] .sheet {
   box-shadow: 8px 8px 0 #000;
@@ -505,4 +511,99 @@ html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear)
 }
 html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
+}
+/* Icon buttons show their box only on hover, then press like the rest. */
+html[data-theme='brutal'] .icon-btn:hover:not(:disabled) {
+  background: #ffde4d;
+  color: #000;
+  box-shadow: inset 0 0 0 2px #000, 2px 2px 0 #000;
+}
+html[data-theme='brutal'] .icon-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: inset 0 0 0 2px #000;
+}
+/* The picked tab, segment or option: yellow and outlined. */
+html[data-theme='brutal'] :is([role='tab'][aria-selected='true'], .tabs button.on, .seg button.on, .option[aria-selected='true']) {
+  background: #ffde4d;
+  color: #000;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 2px #000;
+}
+html[data-theme='brutal'] .menu [role='menuitem']:is(:hover, :focus-visible):not(:disabled) {
+  background: #ffde4d;
+}
+/* Choice cards: the theme and mode pickers. */
+html[data-theme='brutal'] :is(.theme, .modes .mode) {
+  border: 2px solid #000;
+  box-shadow: 4px 4px 0 #000;
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+html[data-theme='brutal'] :is(.theme, .modes .mode):hover {
+  border-color: #000;
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0 #000;
+}
+html[data-theme='brutal'] :is(.theme, .modes .mode).on {
+  background: #ffde4d;
+  border-color: #000;
+}
+html[data-theme='brutal'] .chip {
+  border: 2px solid #000;
+  box-shadow: 2px 2px 0 #000;
+}
+/* Checkboxes and radios: black-outlined, filled yellow with a black mark. */
+html[data-theme='brutal'] :is(input[type='checkbox']:not(.switch), input[type='radio']) {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #000;
+  background: #fff;
+}
+html[data-theme='brutal'] input[type='checkbox']:not(.switch) {
+  border-radius: 3px;
+}
+html[data-theme='brutal'] :is(input[type='checkbox']:not(.switch), input[type='radio']):checked {
+  background: #ffde4d;
+  border-color: #000;
+  box-shadow: 2px 2px 0 #000;
+}
+html[data-theme='brutal'] input[type='checkbox']:not(.switch)::after {
+  border-color: #000;
+  border-width: 0 0 2.5px 2.5px;
+}
+html[data-theme='brutal'] input[type='radio']::after {
+  background: #000;
+}
+/* The switch: a white track with a black knob, turning yellow when on. */
+html[data-theme='brutal'] .switch {
+  width: 40px;
+  height: 22px;
+  background: #fff;
+  border: 2px solid #000;
+  box-shadow: 2px 2px 0 #000;
+}
+html[data-theme='brutal'] .switch::after {
+  top: 1px;
+  left: 1px;
+  background: #000;
+}
+html[data-theme='brutal'] .switch:checked {
+  background: #ffde4d;
+}
+html[data-theme='brutal'] .switch:checked::after {
+  transform: translateX(18px);
+  background: #000;
+}
+/* A focused field keeps its outline and swaps its shadow to blue. */
+html[data-theme='brutal'] :is(.input, textarea.input):focus {
+  outline: none;
+  border-color: #000;
+  box-shadow: 3px 3px 0 #1f5cff;
+}
+html[data-theme='brutal'] :focus-visible:not(.input, textarea) {
+  outline: 2px dashed #000;
+  outline-offset: 3px;
+}
+/* Status labels get the outline the rest of the theme has. */
+html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
+  border: 2px solid #000;
 }
