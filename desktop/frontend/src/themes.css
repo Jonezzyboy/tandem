@@ -508,6 +508,43 @@ html[data-theme='brutal'] nav {
 /* Inset, so the outline doesn't shift the card's text. */
 html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear).active {
   box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #000;
+  /* The shadow overruns the row gap; raised, a hovered neighbour can't paint over it. */
+  position: relative;
+  z-index: 1;
+}
+html[data-theme='brutal'] nav .quick-switch {
+  z-index: 2;
+}
+html[data-theme='brutal'] nav .account {
+  border-top: 2px solid #000;
+}
+html[data-theme='brutal'] nav .badge {
+  border: 2px solid #000;
+}
+/* Tester sidebar: the "Testing now" cards. */
+html[data-theme='brutal'] nav :is(.now, .many) {
+  border: 2px solid #000;
+  border-radius: 8px;
+  box-shadow: 4px 4px 0 #000;
+}
+html[data-theme='brutal'] nav .now.active {
+  box-shadow: inset 0 0 0 2px #000, 4px 4px 0 #000;
+}
+html[data-theme='brutal'] nav .many .row + .row {
+  border-top: 2px solid #000;
+}
+html[data-theme='brutal'] nav .row.active {
+  box-shadow: inset 0 0 0 2px #000;
+}
+html[data-theme='brutal'] nav .idle {
+  border: 2px dashed #000;
+  border-radius: 8px;
+}
+html[data-theme='brutal'] nav .progress {
+  height: 10px;
+  border: 2px solid #000;
+  border-radius: 0;
+  background: #fff;
 }
 html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
