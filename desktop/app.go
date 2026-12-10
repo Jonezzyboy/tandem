@@ -112,6 +112,9 @@ func (a *App) startup(ctx context.Context) {
 	a.emit = func(event string, data any) { runtime.EventsEmit(ctx, event, data) }
 	a.loadCached()
 	a.initNotifications()
+	if a.settings.AppIcon != "" {
+		applyAppIcon(a.settings.AppIcon)
+	}
 	go a.poll(ctx)
 }
 

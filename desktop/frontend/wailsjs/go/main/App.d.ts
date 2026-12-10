@@ -14,6 +14,8 @@ export function AddRepos(arg1:string,arg2:Array<string>,arg3:Record<string, stri
 
 export function AllowNotifications():Promise<main.NotifyStatus>;
 
+export function AppIcons():Promise<Array<main.AppIcon>>;
+
 export function BranchRepos(arg1:string):Promise<Array<main.BranchInfo>>;
 
 export function CanUndoSync(arg1:string):Promise<Array<string>>;

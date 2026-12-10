@@ -26,6 +26,8 @@ var version = "dev"
 
 type Settings struct {
 	Theme string `json:"theme"`
+	// AppIcon is an AppIcon ID, chosen apart from the theme.
+	AppIcon string `json:"appIcon"`
 	// Keys maps an action id to a shortcut like "meta+shift+s". Actions left
 	// out use the frontend's defaults, so new actions need no migration.
 	Keys map[string]string `json:"keys"`
@@ -147,6 +149,9 @@ func loadSettings() Settings {
 func normalize(s Settings) Settings {
 	if _, ok := themes[s.Theme]; !ok && s.Theme != "system" {
 		s.Theme = "graphite"
+	}
+	if !knownIcon(s.AppIcon) {
+		s.AppIcon = ""
 	}
 	switch s.MergeMethod {
 	case "squash", "merge", "rebase":
@@ -301,9 +306,13 @@ func (a *App) SaveSettings(s Settings) (Settings, error) {
 		return a.Settings(), err
 	}
 	a.mu.Lock()
+	prevIcon := a.settings.AppIcon
 	a.settings = s
 	a.mu.Unlock()
 	if a.ctx != nil {
+		if s.AppIcon != prevIcon {
+			applyAppIcon(s.AppIcon)
+		}
 		bg := resolveTheme(s.Theme).bg
 		runtime.WindowSetBackgroundColour(a.ctx, bg.R, bg.G, bg.B, bg.A)
 	}
