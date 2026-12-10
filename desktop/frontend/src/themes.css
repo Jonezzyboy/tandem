@@ -477,72 +477,84 @@ html[data-theme='lacquer'] h1 {
 
 /* Thick outlines and hard offset shadows on anything boxed. */
 html[data-theme='brutal'] :is(.btn, .input, .context, .tray, .legs, .panel, .order, .card, .welcome, .result, .sheet, .menu) {
-  border: 2px solid #000;
-  box-shadow: 4px 4px 0 #000;
+  border: 2px solid var(--line);
+  box-shadow: 4px 4px 0 var(--line);
 }
 html[data-theme='brutal'] :is(.btn, .input) {
   border-radius: 6px;
-  box-shadow: 3px 3px 0 #000;
+  box-shadow: 3px 3px 0 var(--line);
   font-weight: 700;
 }
 html[data-theme='brutal'] :is(.btn, .picker-trigger) {
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
+html[data-theme='brutal'] .btn:disabled {
+  box-shadow: none;
+}
 html[data-theme='brutal'] :is(.btn, .picker-trigger):hover:not(:disabled) {
   transform: translate(-1px, -1px);
-  box-shadow: 4px 4px 0 #000;
-  border-color: #000;
+  box-shadow: 4px 4px 0 var(--line);
+  border-color: var(--line);
 }
 /* An open dropdown or menu stays pressed until it closes. */
 html[data-theme='brutal'] :is(.btn, .picker-trigger):is(:active, [aria-expanded='true']):not(:disabled) {
   transform: translate(3px, 3px);
   box-shadow: none;
-  border-color: #000;
+  border-color: var(--line);
 }
 html[data-theme='brutal'] .sheet {
-  box-shadow: 8px 8px 0 #000;
+  box-shadow: 8px 8px 0 var(--line);
 }
 html[data-theme='brutal'] nav {
-  border-right: 2px solid #000;
+  border-right: 2px solid var(--line);
 }
 /* Inset, so the outline doesn't shift the card's text. */
 html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear).active {
-  box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #000;
+  box-shadow: inset 0 0 0 2px var(--line), 3px 3px 0 var(--line);
   /* The shadow overruns the row gap; raised, a hovered neighbour can't paint over it. */
   position: relative;
   z-index: 1;
+}
+/* Room for that shadow inside the scrolling list, which clips its overflow. */
+html[data-theme='brutal'] nav .grow-list {
+  margin-right: -4px;
+  padding: 0 4px 4px 0;
+}
+/* The sidebar and panels are both white, so hover needs its own colour. */
+html[data-theme='brutal'] nav :is(.item, .change, .who):hover:not(.active) {
+  background: var(--hover);
 }
 html[data-theme='brutal'] nav .quick-switch {
   z-index: 2;
 }
 html[data-theme='brutal'] nav .account {
-  border-top: 2px solid #000;
+  border-top: 2px solid var(--line);
 }
 html[data-theme='brutal'] nav .badge {
-  border: 2px solid #000;
+  border: 2px solid var(--line);
 }
 /* Tester sidebar: the "Testing now" cards. */
 html[data-theme='brutal'] nav :is(.now, .many) {
-  border: 2px solid #000;
+  border: 2px solid var(--line);
   border-radius: 8px;
-  box-shadow: 4px 4px 0 #000;
+  box-shadow: 4px 4px 0 var(--line);
 }
 html[data-theme='brutal'] nav .now.active {
-  box-shadow: inset 0 0 0 2px #000, 4px 4px 0 #000;
+  box-shadow: inset 0 0 0 2px var(--line), 4px 4px 0 var(--line);
 }
 html[data-theme='brutal'] nav .many .row + .row {
-  border-top: 2px solid #000;
+  border-top: 2px solid var(--line);
 }
 html[data-theme='brutal'] nav .row.active {
-  box-shadow: inset 0 0 0 2px #000;
+  box-shadow: inset 0 0 0 2px var(--line);
 }
 html[data-theme='brutal'] nav .idle {
-  border: 2px dashed #000;
+  border: 2px dashed var(--line);
   border-radius: 8px;
 }
 html[data-theme='brutal'] nav .progress {
   height: 10px;
-  border: 2px solid #000;
+  border: 2px solid var(--line);
   border-radius: 0;
   background: #fff;
 }
@@ -550,107 +562,116 @@ html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
 }
 /* Icon buttons show their box only on hover, then press like the rest. */
+html[data-theme='brutal'] .icon-btn {
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
 html[data-theme='brutal'] .icon-btn:hover:not(:disabled) {
-  background: #ffde4d;
-  color: #000;
-  box-shadow: inset 0 0 0 2px #000, 2px 2px 0 #000;
+  background: var(--selected);
+  color: var(--line);
+  box-shadow: inset 0 0 0 2px var(--line), 2px 2px 0 var(--line);
 }
 html[data-theme='brutal'] .icon-btn:active:not(:disabled) {
   transform: translate(2px, 2px);
-  box-shadow: inset 0 0 0 2px #000;
+  box-shadow: inset 0 0 0 2px var(--line);
 }
 /* The picked tab, segment or option: yellow and outlined. */
 html[data-theme='brutal'] :is([role='tab'][aria-selected='true'], .tabs button.on, .seg button.on, .option[aria-selected='true']) {
-  background: #ffde4d;
-  color: #000;
+  background: var(--selected);
+  color: var(--line);
   font-weight: 700;
-  box-shadow: inset 0 0 0 2px #000;
+  box-shadow: inset 0 0 0 2px var(--line);
 }
 html[data-theme='brutal'] .menu [role='menuitem']:is(:hover, :focus-visible):not(:disabled) {
-  background: #ffde4d;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--line);
 }
 /* Choice cards: the theme and mode pickers. */
 html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon) {
-  border: 2px solid #000;
-  box-shadow: 4px 4px 0 #000;
+  border: 2px solid var(--line);
+  box-shadow: 4px 4px 0 var(--line);
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
 html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon):hover {
-  border-color: #000;
+  border-color: var(--line);
   transform: translate(-1px, -1px);
-  box-shadow: 5px 5px 0 #000;
+  box-shadow: 5px 5px 0 var(--line);
+}
+html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon):active {
+  transform: translate(4px, 4px);
+  box-shadow: none;
 }
 html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon).on {
-  background: #ffde4d;
-  border-color: #000;
+  background: var(--selected);
+  border-color: var(--line);
 }
 html[data-theme='brutal'] .chip {
-  border: 2px solid #000;
-  box-shadow: 2px 2px 0 #000;
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 var(--line);
 }
 /* Checkboxes and radios: black-outlined, filled yellow with a black mark. */
 html[data-theme='brutal'] :is(input[type='checkbox']:not(.switch), input[type='radio']) {
   width: 18px;
   height: 18px;
-  border: 2px solid #000;
+  border: 2px solid var(--line);
   background: #fff;
+  transition: background-color 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 html[data-theme='brutal'] input[type='checkbox']:not(.switch) {
   border-radius: 3px;
 }
 html[data-theme='brutal'] :is(input[type='checkbox']:not(.switch), input[type='radio']):checked {
-  background: #ffde4d;
-  border-color: #000;
-  box-shadow: 2px 2px 0 #000;
+  background: var(--selected);
+  border-color: var(--line);
+  box-shadow: 2px 2px 0 var(--line);
 }
 html[data-theme='brutal'] input[type='checkbox']:not(.switch)::after {
-  border-color: #000;
+  border-color: var(--line);
   border-width: 0 0 2.5px 2.5px;
 }
 html[data-theme='brutal'] input[type='radio']::after {
-  background: #000;
+  background: var(--line);
 }
 /* The switch: a white track with a black knob, turning yellow when on. */
 html[data-theme='brutal'] .switch {
   width: 40px;
   height: 22px;
   background: #fff;
-  border: 2px solid #000;
-  box-shadow: 2px 2px 0 #000;
+  border: 2px solid var(--line);
+  box-shadow: 2px 2px 0 var(--line);
 }
 html[data-theme='brutal'] .switch::after {
   top: 1px;
   left: 1px;
-  background: #000;
+  background: var(--line);
 }
 html[data-theme='brutal'] .switch:checked {
-  background: #ffde4d;
+  background: var(--selected);
 }
 html[data-theme='brutal'] .switch:checked::after {
   transform: translateX(18px);
-  background: #000;
+  background: var(--line);
 }
 /* A focused field keeps its outline and swaps its shadow to blue. */
 html[data-theme='brutal'] :is(.input, textarea.input):focus {
   outline: none;
-  border-color: #000;
-  box-shadow: 3px 3px 0 #1f5cff;
+  border-color: var(--line);
+  box-shadow: 3px 3px 0 var(--accent);
 }
 html[data-theme='brutal'] :focus-visible:not(.input, textarea) {
-  outline: 2px dashed #000;
+  outline: 2px dashed var(--line);
   outline-offset: 3px;
 }
 /* Command palette: a white card on a hard shadow, picked row outlined in yellow. */
 html[data-theme='brutal'] .palette {
   background: #fff;
-  border: 2px solid #000;
+  border: 2px solid var(--line);
   border-radius: 8px;
-  box-shadow: 8px 8px 0 #000;
+  box-shadow: 8px 8px 0 var(--line);
 }
 html[data-theme='brutal'] .palette :is(.search-row, .foot) {
-  border-color: #000;
+  border-color: var(--line);
   border-width: 2px;
-  background: #fff4e0;
+  background: var(--bg);
 }
 html[data-theme='brutal'] .palette .search-row input:focus-visible {
   outline: none;
@@ -665,17 +686,25 @@ html[data-theme='brutal'] .palette .item {
   border-radius: 6px;
 }
 html[data-theme='brutal'] .palette .item[aria-selected='true'] {
-  background: #ffde4d;
-  box-shadow: inset 0 0 0 2px #000, 3px 3px 0 #000;
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--line);
 }
 html[data-theme='brutal'] .palette .kind {
-  color: #000;
+  color: var(--line);
   font-weight: 700;
 }
 html[data-theme='brutal'] .palette .item[aria-selected='true'] .kind {
-  color: #1f5cff;
+  color: var(--accent);
 }
 /* Status labels get the outline the rest of the theme has. */
 html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
-  border: 2px solid #000;
+  border: 2px solid var(--line);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon) {
+    transition: box-shadow 120ms ease;
+  }
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+    transform: none;
+  }
 }
