@@ -1,7 +1,7 @@
 import { api, on } from './api'
 import { fail } from './state.svelte'
 import { shortRepo } from './format'
-import type { BuildEvent, BuildTarget, QueueItem, TestCheck, TestFinish, TesterQueue, TesterState, TestRecord, TestRepoStatus, TestStep } from './types'
+import type { BuildEvent, BuildTarget, QueueItem, TestCheck, TestFinish, TesterQueue, TesterState, TestRecord, TestRepoStatus, TestStep, VerdictResult } from './types'
 
 export const tester = $state({
   queue: null as TesterQueue | null,
@@ -16,6 +16,8 @@ export const tester = $state({
   steps: {} as Record<string, TestStep>,
   pulling: false,
   finishing: false,
+  // The change whose verdict is being recorded; its uploads can take minutes.
+  recording: '',
   // The last finished test, shown on the home page until dismissed: the
   // verdict recorded, if any, and how each repo went back.
   finished: null as { key: string; verdict: string; outcome: TestFinish } | null,
@@ -25,8 +27,8 @@ export const tester = $state({
   builds: {} as Record<string, Build>,
   // When each repo under test last moved, so builds from before look stale.
   movedAt: {} as Record<string, number>,
-  // What the last pull did, such as "pulled 2 commits into app-charge".
-  pullNote: '',
+  // What the last pull did, such as "updated app-charge", and for which change.
+  pullNote: { key: '', text: '' },
   // Kept here so the queue's filters survive leaving the page and coming back.
   filters: { view: 'all' as QueueView, text: '', status: '', repo: '', assignee: '', sort: 'waiting' as QueueSort },
 })
@@ -151,7 +153,7 @@ export async function loadStatus(key: string) {
 
 export async function startTest(key: string, title: string, url: string, repos: { name: string; branch: string }[], setAside: boolean, checks: TestCheck[]): Promise<TestStep[]> {
   tester.starting = key
-  tester.pullNote = ''
+  tester.pullNote = { key: '', text: '' }
   tester.steps = Object.fromEntries(repos.map((r) => [r.name, { repo: r.name, done: false, ok: false, message: 'waiting…', sha: '' }]))
   try {
     const steps = await api.testerStart({ key, title, url, repos, setAside, checks })
@@ -177,7 +179,7 @@ export async function pullLatest(key: string) {
     const steps = await api.testerPull(key)
     const moved = steps.filter((s) => s.ok && s.message !== 'up to date')
     for (const s of moved) tester.movedAt[s.repo] = Date.now()
-    tester.pullNote = moved.length ? `updated ${moved.map((s) => shortRepo(s.repo)).join(', ')}` : steps.every((s) => s.ok) ? 'already up to date' : ''
+    tester.pullNote = { key, text: moved.length ? `updated ${moved.map((s) => shortRepo(s.repo)).join(', ')}` : steps.every((s) => s.ok) ? 'already up to date' : '' }
     const stuck = steps.filter((s) => !s.ok)
     if (stuck.length) fail(stuck.map((s) => `${shortRepo(s.repo)}: ${s.message}`).join('; '))
     buildMoved(key, moved.map((s) => s.repo))
@@ -189,29 +191,40 @@ export async function pullLatest(key: string) {
   }
 }
 
-export async function saveChecks(key: string, checks: TestCheck[]) {
+// Saves run one at a time, each sending the list as it is then: parallel calls
+// can land out of order and save an older list last.
+let checksSaving: Promise<void> = Promise.resolve()
+
+export function saveChecks(key: string, checks: TestCheck[]): Promise<void> {
   const current = session(key)
-  if (!current) return
+  if (!current) return checksSaving
   current.checks = checks
-  try {
-    await api.testerChecks(key, checks)
-  } catch (e) {
-    fail(e)
-  }
+  checksSaving = checksSaving.then(async () => {
+    try {
+      await api.testerChecks(key, session(key)?.checks ?? checks)
+    } catch (e) {
+      fail(e)
+    }
+  })
+  return checksSaving
 }
 
 // verdict moves the ticket under test along the chosen transition, commenting
 // with the note and checklist and attaching files. It returns what happened,
-// or '' when it failed.
-export async function verdict(req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }): Promise<string> {
+// or null when the ticket didn't move.
+export async function verdict(req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }): Promise<VerdictResult | null> {
+  tester.recording = req.key
   try {
-    const msg = await api.testerVerdict(req)
+    await checksSaving
+    const res = await api.testerVerdict(req)
     await loadState()
     loadQueue(true)
-    return msg
+    return res
   } catch (e) {
     fail(e)
-    return ''
+    return null
+  } finally {
+    tester.recording = ''
   }
 }
 
@@ -221,6 +234,10 @@ export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
   const current = session(key)
   if (!current) return true
   if (!verdictMsg && current.verdict) verdictMsg = `${current.key} moved to ${current.verdict.to}`
+  if (tester.recording === key) {
+    fail(`${key}'s result is still being recorded: go back once it finishes`)
+    return false
+  }
   tester.finishing = true
   try {
     const outcome = await api.testerFinish(key)
@@ -229,7 +246,7 @@ export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
     loadQueue(true)
     if (outcome.done) {
       for (const k of Object.keys(tester.builds)) if (current.repos.some((r) => k.startsWith(`${r.name}\u0000`))) delete tester.builds[k]
-      tester.pullNote = ''
+      tester.pullNote = { key: '', text: '' }
       if (tester.statusKey === key) Object.assign(tester, { status: [], buildTargets: [] })
     } else if (tester.statusKey === key) loadStatus(key)
     return outcome.done

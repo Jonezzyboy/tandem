@@ -4,6 +4,7 @@
   import { onDestroy } from 'svelte'
   import { finish, tester } from '@lib/tester.svelte'
   import { ago } from '@lib/format'
+  import { isKey } from '@lib/jira'
   import Icon from './Icon.svelte'
   import Avatar from './Avatar.svelte'
 
@@ -15,7 +16,19 @@
   const clock = setInterval(() => (now = Date.now()), 30_000)
   onDestroy(() => clearInterval(clock))
 
+  // Going back with no result recorded asks by a second click: the ticket stays where it is in Jira.
+  let confirming = $state('')
+  let disarm: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(disarm))
   async function backToMain(key: string) {
+    const s = tester.state.sessions.find((x) => x.key === key)
+    if (s && !s.verdict && s.repos.length && isKey(key) && confirming !== key) {
+      confirming = key
+      clearTimeout(disarm)
+      disarm = setTimeout(() => (confirming = ''), 5000)
+      return
+    }
+    confirming = ''
     if ((await finish(key)) && app.route.name === 'test' && app.route.id === key) navigate({ name: 'ready' })
   }
 </script>
@@ -52,8 +65,8 @@
                 {#if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length}{` · ${checked}/${checks.length} checks`}{/if}
               </span>
             </button>
-            <button class="icon-btn row-back" disabled={tester.finishing} onclick={() => backToMain(current.key)}
-              aria-label="{out ? 'Back to main' : 'Stop testing'}: {current.key}" title={out ? 'Back to main' : 'Stop testing'}>
+            <button class="icon-btn row-back" class:warn={confirming === current.key} disabled={tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}
+              aria-label="{confirming === current.key ? 'No result recorded, go back anyway' : out ? 'Back to main' : 'Stop testing'}: {current.key}" title={confirming === current.key ? 'No result recorded: click again to go back anyway' : out ? 'Back to main' : 'Stop testing'}>
               <Icon name={out ? 'refresh' : 'close'} size={14} spin={tester.finishing} />
             </button>
           </div>
@@ -81,8 +94,8 @@
               <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
             {/if}
           </button>
-          <button class="btn small back" disabled={tester.finishing} onclick={() => backToMain(current.key)}>
-            {#if out}<Icon name="refresh" size={14} spin={tester.finishing} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing} />Stop testing{/if}
+          <button class="btn small back" class:warn={confirming === current.key} disabled={tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
+            {#if confirming === current.key}<Icon name="refresh" size={14} />No result recorded: go back anyway?{:else if out}<Icon name="refresh" size={14} spin={tester.finishing} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing} />Stop testing{/if}
           </button>
         </div>
       {:else}

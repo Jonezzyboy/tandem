@@ -2,7 +2,7 @@ import * as App from '@wailsjs/go/main/App'
 import { EventsOn } from '@wailsjs/runtime/runtime'
 import type {
   BranchInfo, ChangeSummary, ChangeView, CheckEvent, CleanItem, CleanResult, Inbox, JiraAccount, JiraTicket, LegResult, PinItem, PRPreview, PRRequest,
-  BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption,
+  BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption, VerdictResult,
   NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
 
@@ -57,7 +57,9 @@ export const api = {
   testerFinish: (key: string) => App.TesterFinish(key) as unknown as Promise<TestFinish>,
   testerVerdicts: (key: string) => App.TesterVerdicts(key) as unknown as Promise<VerdictOption[]>,
   testerVerdict: (req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }) =>
-    App.TesterVerdict(req as never),
+    App.TesterVerdict(req as never) as unknown as Promise<VerdictResult>,
+  testerDiscard: (key: string, repo: string) => App.TesterDiscard(key, repo),
+  testerForget: (key: string, repo: string) => App.TesterForget(key, repo),
   jiraStatuses: () => App.JiraStatuses() as unknown as Promise<string[]>,
   openURL: (url: string) => App.OpenURL(url),
   openFolder: (path: string) => App.OpenFolder(path),
