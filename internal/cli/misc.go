@@ -176,16 +176,20 @@ func runRemove(ctx context.Context, e *env, args []string) error {
 		flags.Usage()
 		return errReported
 	}
+	var removed []change.Leg
 	for _, name := range rest {
 		l, err := c.RemoveLeg(name)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.out, "  %s %s removed from %s %s\n", e.ui.Green("✓"), l.Repo, c.ID,
-			e.ui.Dim("(branch "+c.BranchOf(&l)+" is left in "+l.Dir()+")"))
+		removed = append(removed, l)
 	}
 	if err := e.store.Save(c); err != nil {
 		return err
+	}
+	for _, l := range removed {
+		fmt.Fprintf(e.out, "  %s %s removed from %s %s\n", e.ui.Green("✓"), l.Repo, c.ID,
+			e.ui.Dim("(branch "+c.BranchOf(&l)+" is left in "+l.Dir()+")"))
 	}
 	if len(c.Legs) > 0 {
 		printEdges(e, c)

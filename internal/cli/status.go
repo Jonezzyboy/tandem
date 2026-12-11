@@ -33,9 +33,13 @@ func runStatus(ctx context.Context, e *env, args []string) error {
 	}
 	core.SortByLevel(states, g.Levels)
 
-	blockers := 0
+	blockers, merged := 0, 0
 	for _, s := range states {
-		if !*offline && len(s.Blockers()) > 0 {
+		switch {
+		case *offline:
+		case s.PR != nil && s.PR.State == "MERGED":
+			merged++
+		case s.PR != nil && s.PR.State == "CLOSED", len(s.Blockers()) > 0:
 			blockers++
 		}
 	}
@@ -43,6 +47,8 @@ func runStatus(ctx context.Context, e *env, args []string) error {
 	switch {
 	case *offline:
 		summary = e.ui.Dim("offline")
+	case len(states) > 0 && merged == len(states):
+		summary = e.ui.Green("merged")
 	case blockers > 0:
 		summary = e.ui.Orange(fmt.Sprintf("%d of %d legs blocked", blockers, len(states)))
 	}
