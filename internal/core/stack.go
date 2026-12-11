@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gh"
@@ -228,6 +230,10 @@ func MoveUp(ctx context.Context, c *change.Change, ancestors []*change.Change, e
 	return out
 }
 
+// conflicted holds the moves (repo, branch tip, old base tip, new base tip)
+// whose rebase conflicted, so a background retry waits for one to change.
+var conflicted sync.Map
+
 func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base, baseRef string, explicit bool) MoveResult {
 	res := MoveResult{Leg: l, From: l.Base, To: base}
 	fail := func(msg string) MoveResult {
@@ -251,6 +257,12 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	if !inStep && !explicit {
 		return fail(c.BranchOf(l) + " has commits not pushed: push them, or sync, to move it onto " + base)
 	}
+	conflictMsg := "conflict moving onto " + base + ": left on " + res.From + ", rebase by hand"
+	baseSHA, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", baseRef)
+	attempt := strings.Join([]string{dir, before, oldTip, baseSHA}, "\x00")
+	if _, failed := conflicted.Load(attempt); failed && !explicit {
+		return fail(conflictMsg)
+	}
 	work, done, err := rebaseDir(ctx, l, c.BranchOf(l))
 	if err != nil {
 		return fail(FirstLine(err.Error()))
@@ -258,7 +270,8 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	defer done()
 	if _, err := gitx.Run(ctx, work, "rebase", "--quiet", "--onto", baseRef, oldTip); err != nil {
 		gitx.Run(context.WithoutCancel(ctx), work, "rebase", "--abort")
-		return fail("conflict moving onto " + base + ": left on " + res.From + ", rebase by hand")
+		conflicted.Store(attempt, true)
+		return fail(conflictMsg)
 	}
 	l.Base, l.BaseRef, res.Moved = base, baseRef, true
 	res.Message = "moved onto " + base

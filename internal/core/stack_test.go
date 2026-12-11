@@ -311,6 +311,15 @@ func TestMoveUpConflictLeavesThePartUnchanged(t *testing.T) {
 	if pl.Base != "DEV-1" {
 		t.Errorf("base now %s", pl.Base)
 	}
+
+	// Uncommitted work would stop a second attempt early, so the conflict message shows it wasn't retried.
+	write(t, filepath.Join(pl.Dir(), "work.txt"), "edited", 0o644)
+	if again := MoveUp(ctx, part, []*change.Change{c}, false); len(again) != 1 || !strings.Contains(again[0].Message, "conflict") {
+		t.Errorf("background retry of the same conflict: %+v", again)
+	}
+	if again := MoveUp(ctx, part, []*change.Change{c}, true); len(again) != 1 || !strings.Contains(again[0].Message, "uncommitted") {
+		t.Errorf("a sync asked for should try again: %+v", again)
+	}
 }
 
 func TestPartNamedAfterAnotherChangeIsRefused(t *testing.T) {

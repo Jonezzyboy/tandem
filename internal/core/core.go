@@ -83,8 +83,9 @@ func Snapshot(ctx context.Context, c *change.Change, withPR bool) []LegState {
 	return out
 }
 
-// ViewPR is the leg's PR. A recorded PR closed without merging gives way to an
-// open one on the branch, as when a PR is closed and opened again as a new one.
+// ViewPR is the leg's PR. A recorded PR closed without merging, or merged
+// before the branch's latest commits, gives way to an open one on the branch,
+// as when a PR is closed and opened again or follow-up work gets its own PR.
 // With none recorded, a finished PR on the branch counts only if the local
 // branch is part of it: a reused branch name can find an older change's PR.
 func ViewPR(ctx context.Context, c *change.Change, l *change.Leg) (*gh.PR, error) {
@@ -96,7 +97,7 @@ func ViewPR(ctx context.Context, c *change.Change, l *change.Leg) (*gh.PR, error
 		return nil, nil
 	}
 	pr, err := gh.View(ctx, l.Dir(), strconv.Itoa(l.PR))
-	if err != nil || pr == nil || pr.State != "CLOSED" {
+	if err != nil || pr == nil || pr.State == "OPEN" || (pr.State == "MERGED" && landed(ctx, l, c.BranchOf(l), pr.HeadRefOid)) {
 		return pr, err
 	}
 	if open, err := gh.View(ctx, l.Dir(), c.BranchOf(l)); err == nil && open != nil && open.State == "OPEN" {

@@ -511,6 +511,31 @@ func TestDiscard(t *testing.T) {
 	}
 }
 
+func TestDiscardStopsBeforeRemovingWorktreesWhenASwitchFails(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	cc, err := DiscardCandidate(context.Background(), f.store, "DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt := filepath.Join(t.TempDir(), "wt")
+	run(t, api.Dir(), "git", "worktree", "add", "--quiet", "-b", "legacy", wt)
+	cc.Worktrees = append(cc.Worktrees, WorktreeRef{Path: wt, Source: api.Dir()})
+	write(t, filepath.Join(proto.Dir(), "work.txt"), "unsaved", 0o644)
+
+	if err := Clean(context.Background(), cc); err == nil {
+		t.Fatal("discard went ahead past a refused switch")
+	}
+	if _, err := os.Stat(wt); err != nil {
+		t.Errorf("worktree removed after the discard stopped: %v", err)
+	}
+	if !f.store.Exists("DEV-1") {
+		t.Error("change removed after the discard stopped")
+	}
+}
+
 func TestStartLeavesDirtyRepoOnItsBranch(t *testing.T) {
 	f := newFixture(t)
 	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
@@ -687,6 +712,23 @@ func TestCommitPinsRefusesOtherGoModEdits(t *testing.T) {
 	err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: mergeSHA}})
 	if err == nil || !strings.Contains(err.Error(), "other uncommitted go.mod/go.sum changes") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestCommitPinsAppliesTwoPinsInOneGoMod(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	write(t, filepath.Join(api.Dir(), "go.mod"), "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\nrequire example.com/other v1.0.0\n", 0o644)
+	run(t, api.Dir(), "git", "commit", "--quiet", "-am", "require other")
+	sha := run(t, proto.Dir(), "git", "rev-parse", "main")
+
+	if err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: sha}, {Module: "example.com/other", Dir: ".", Rev: sha}}); err != nil {
+		t.Fatal(err)
+	}
+	if gomod := run(t, api.Dir(), "git", "show", "origin/DEV-1:go.mod"); strings.Count(gomod, "-"+sha[:12]) != 2 {
+		t.Errorf("pushed go.mod:\n%s", gomod)
 	}
 }
 
@@ -991,5 +1033,80 @@ func TestCleanAfterAWorktreeWasDeletedByHand(t *testing.T) {
 	}
 	if gitx.RefExists(context.Background(), proto.Path, "refs/heads/DEV-3") {
 		t.Error("the branch of a deleted worktree was kept")
+	}
+}
+
+func TestTrainRefusesUnpushedWorkOnALegItRepins(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	api, _ := c.Leg("api")
+	f.commit(*api, "wip.txt", "debug")
+	g, _ := BuildGraph(c)
+	var events []TrainEvent
+	if err := RunTrain(context.Background(), c, g, fastTrain(&events)); err == nil || !strings.Contains(err.Error(), "unpushed commits change wip.txt") {
+		t.Fatalf("train = %v", err)
+	}
+	if log := run(t, api.Dir(), "git", "log", "--format=%s", "origin/DEV-1"); strings.Contains(log, "wip.txt") {
+		t.Errorf("pushed unreviewed work:\n%s", log)
+	}
+}
+
+func TestWaitReadyCountsSettleFromThePushedHead(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	prJSON := func(head string) string {
+		return fmt.Sprintf(`{"number":2,"url":"u","state":"OPEN","body":"","isDraft":false,"reviewDecision":"APPROVED","headRefOid":"%s","statusCheckRollup":[],"mergeCommit":null}`, head)
+	}
+	write(t, filepath.Join(f.ghDir, "api.json"), prJSON("old"), 0o644)
+	pushed := make(chan time.Time, 1)
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		pushed <- time.Now()
+		_ = os.WriteFile(filepath.Join(f.ghDir, "api.json"), []byte(prJSON("new")), 0o644)
+	}()
+	var events []TrainEvent
+	o := fastTrain(&events)
+	o.Settle = 200 * time.Millisecond
+	if _, err := waitReady(context.Background(), c, api, 1, "new", o); err != nil {
+		t.Fatal(err)
+	}
+	if waited := time.Since(<-pushed); waited < o.Settle {
+		t.Errorf("took the new head as having no CI after %s, under Settle", waited)
+	}
+}
+
+func TestViewPRMovesPastAMergedPROnToFollowUpWork(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	api.PR = 2
+	f.mergedPR("api", 2, "abc")
+	os.Rename(filepath.Join(f.ghDir, "api.json"), filepath.Join(f.ghDir, "api.2.json"))
+	if pr, err := ViewPR(context.Background(), c, api); err != nil || pr == nil || pr.Number != 2 {
+		t.Fatalf("merged PR the branch is part of: %+v, %v", pr, err)
+	}
+	f.commit(*api, "followup.txt", "more")
+	f.pr("api", 5, "OPEN", "", green)
+	os.Rename(filepath.Join(f.ghDir, "api.json"), filepath.Join(f.ghDir, "api.DEV-1.json"))
+	if pr, err := ViewPR(context.Background(), c, api); err != nil || pr == nil || pr.Number != 5 {
+		t.Errorf("follow-up PR wasn't found: %+v, %v", pr, err)
+	}
+}
+
+func TestTrainNamesALocalRebaseRatherThanItsFiles(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	api, _ := c.Leg("api")
+	run(t, api.Dir(), "git", "commit", "--quiet", "--amend", "-m", "reworded")
+	g, _ := BuildGraph(c)
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		if tc.Leg.Repo == api.Repo && !slices.ContainsFunc(tc.Problems, func(p string) bool { return strings.Contains(p, "rebased locally") }) {
+			t.Errorf("api problems: %v", tc.Problems)
+		}
 	}
 }
