@@ -347,11 +347,11 @@ func OpenPRs(ctx context.Context, owner string) ([]OpenPR, error) {
 		}
 		page := body.Data.Search.PageInfo
 		if !page.HasNextPage {
-			break
+			return out, nil
 		}
 		after = page.EndCursor
 	}
-	return out, nil
+	return out, fmt.Errorf("%s has more than %d open PRs: tickets whose PRs are past those may show none", owner, len(out))
 }
 
 type User struct {

@@ -121,9 +121,13 @@ func Run(args []string, stdout, stderr io.Writer) int {
 
 func newFlags(name, usageLine string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+	// Run reports the parse error itself, so the flag package mustn't print it too.
+	fs.SetOutput(io.Discard)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: "+usageLine)
+		fmt.Fprintln(os.Stderr, "usage: "+usageLine)
+		fs.SetOutput(os.Stderr)
 		fs.PrintDefaults()
+		fs.SetOutput(io.Discard)
 	}
 	return fs
 }

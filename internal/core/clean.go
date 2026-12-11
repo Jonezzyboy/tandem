@@ -291,6 +291,9 @@ func Clean(ctx context.Context, cc CleanCandidate) error {
 			errs = append(errs, fmt.Errorf("%s: switching to %s: %w", s.Repo, s.Base, err))
 		}
 	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
 	for _, w := range cc.Worktrees {
 		if _, err := os.Stat(w.Path); errors.Is(err, os.ErrNotExist) {
 			gitx.Run(ctx, w.Source, "worktree", "prune")

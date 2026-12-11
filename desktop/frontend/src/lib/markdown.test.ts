@@ -25,3 +25,7 @@ test('renderMarkdown shows links the app cannot open as text', () => {
 test('renderMarkdown keeps safe links and formatting', () => {
   assert.equal(renderMarkdown('**b** [x](https://example.com)'), '<p><strong>b</strong> <a href="https://example.com">x</a></p>\n')
 })
+
+test('renderMarkdown shows an uppercase scheme as text, as OpenURL refuses it', () => {
+  assert.equal(renderMarkdown('[a](HTTPS://example.com)'), '<p>a</p>\n')
+})

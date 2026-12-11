@@ -276,12 +276,19 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 	if err := requireBranch(ctx, c, l); err != nil {
 		return err
 	}
+	// A dir holding an applied pin is dirty with that pin's own edit.
+	applied := map[string]bool{}
+	for _, p := range pins {
+		applied[p.Dir] = applied[p.Dir] || p.Applied
+	}
+	for _, p := range pins {
+		if !applied[p.Dir] && !ManifestsClean(ctx, l, p.Dir) {
+			return fmt.Errorf("%s has other uncommitted go.mod/go.sum changes: commit or discard them first", l.Name())
+		}
+	}
 	var dirs, msgs []string
 	for _, p := range pins {
 		if !p.Applied {
-			if !ManifestsClean(ctx, l, p.Dir) {
-				return fmt.Errorf("%s has other uncommitted go.mod/go.sum changes: commit or discard them first", l.Name())
-			}
 			if _, _, err := PinTo(ctx, c, l, p.Dir, p.Module, p.Rev, false, ""); err != nil {
 				return err
 			}

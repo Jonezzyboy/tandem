@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -277,6 +278,30 @@ func TestActionsFailFastWhileTheChangeIsHeld(t *testing.T) {
 	if err := a.Rename("DEV-1", "held"); !errors.Is(err, errBusy) {
 		t.Fatalf("rename while held: %v, want errBusy", err)
 	}
+	if _, err := a.Check("DEV-1", "", false); !errors.Is(err, errBusy) {
+		t.Fatalf("checks while held: %v, want errBusy", err)
+	}
+	lock.Unlock()
+	a.ctx = context.Background()
+	t.Cleanup(func() { waitIdle(a) })
+	done, err := a.startChecks("DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Rename("DEV-1", "while checking"); err != nil {
+		t.Errorf("rename while checks run: %v", err)
+	}
+	for name, call := range map[string]func() error{
+		"sync":   func() error { _, err := a.Sync("DEV-1"); return err },
+		"switch": func() error { _, err := a.Switch("DEV-1", true); return err },
+		"checks": func() error { _, err := a.Check("DEV-1", "", false); return err },
+	} {
+		if err := call(); !errors.Is(err, errChecking) {
+			t.Errorf("%s while checks run: %v, want errChecking", name, err)
+		}
+	}
+	done()
+	lock.Lock()
 	lock.Unlock()
 	unlock, err := a.claim("DEV-1")
 	if err != nil {

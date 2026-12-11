@@ -53,6 +53,9 @@ export function navigate(route: Route) {
 // Change ids with a switch in flight, so every button for them shows it.
 export const switching = $state<Record<string, boolean>>({})
 
+// The leg ('*' for all) whose checks are running, per change id, kept across view switches.
+export const checkingLegs = $state<Record<string, string | null>>({})
+
 // checkOut puts every repo of a branch-based change onto its branch (toBase:
 // back onto each repo's base), logging each repo's outcome.
 export async function checkOut(id: string, toBase = false) {

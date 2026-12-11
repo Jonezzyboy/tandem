@@ -3,7 +3,7 @@
   import { ClipboardSetText } from '@wailsjs/runtime/runtime'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
-  import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds } from '@lib/state.svelte'
+  import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds, checkingLegs } from '@lib/state.svelte'
   import { editorLabel, keycaps, shortcutFor } from '@lib/settings.svelte'
   import type { CILog, CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
   import Description from './Description.svelte'
@@ -233,7 +233,7 @@
   let syncing = $state(false)
   let pinning = $state(false)
   let committingPins = $state(false)
-  let checking = $state<string | null>(null)
+  const checking = $derived(checkingLegs[id] ?? null)
   let now = $state(Date.now())
   const tick = setInterval(() => (now = Date.now()), 1000)
   onDestroy(() => clearInterval(tick))
@@ -393,7 +393,7 @@
   // Run checks skips legs unchanged since they last passed; one leg's run, and
   // Run all, always run everything.
   async function runChecks(leg = '', all = false) {
-    checking = leg || '*'
+    checkingLegs[id] = leg || '*'
     tab = 'checks'
     app.checks[id] = leg ? checks.filter((c) => c.leg !== leg) : []
     try {
@@ -405,7 +405,7 @@
     } catch (e) {
       fail(e)
     } finally {
-      checking = null
+      checkingLegs[id] = null
     }
   }
 
@@ -449,7 +449,7 @@
 
   const keys = (action: string) => keycaps(shortcutFor(action)).join('')
   const legsBehind = $derived((view?.legs ?? []).filter((l) => l.behind).length)
-  const busy = $derived(syncing || refreshing || planningDiscard || checking === '*' || trainRunning)
+  const busy = $derived(syncing || refreshing || planningDiscard || checking !== null || trainRunning)
   const attention = $derived((view ? [landed, offBranch.length > 0, pinLegs.length > 0, !!view.graphError] : []).filter(Boolean).length)
 
   let copied = $state(false)

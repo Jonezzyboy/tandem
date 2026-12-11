@@ -66,9 +66,11 @@ func (a *App) SaveJira(email, token string) (JiraAccount, error) {
 			return a.JiraAccount(), err
 		}
 	}
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
 	s := a.Settings()
 	s.Jira.Email = email
-	if _, err := a.SaveSettings(s); err != nil {
+	if _, err := a.storeSettings(s); err != nil {
 		return a.JiraAccount(), err
 	}
 	return a.JiraAccount(), nil

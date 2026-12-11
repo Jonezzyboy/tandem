@@ -296,6 +296,12 @@ func (a *App) Settings() Settings {
 }
 
 func (a *App) SaveSettings(s Settings) (Settings, error) {
+	a.settingsMu.Lock()
+	defer a.settingsMu.Unlock()
+	return a.storeSettings(s)
+}
+
+func (a *App) storeSettings(s Settings) (Settings, error) {
 	s = normalize(s)
 	for _, r := range s.Roots {
 		if fi, err := os.Stat(r); err != nil || !fi.IsDir() {

@@ -135,3 +135,22 @@ func TestUndoSyncLeavesPushedLegs(t *testing.T) {
 		t.Error("undo reset a leg whose synced commits are on origin")
 	}
 }
+
+func TestSyncConflictLeavesTheLegAsItWas(t *testing.T) {
+	a, clone := syncFixture(t)
+	commitFile(t, clone, "c.txt", "mine")
+	before := gitIn(t, clone, "rev-parse", "HEAD")
+	res, err := a.Sync("X-1")
+	if err != nil || len(res) != 1 || res[0].OK || !strings.Contains(res[0].Message, "conflict") {
+		t.Fatalf("sync = %+v, %v", res, err)
+	}
+	if got := gitIn(t, clone, "rev-parse", "HEAD"); got != before {
+		t.Errorf("HEAD = %s, want %s", got, before)
+	}
+	if st := gitIn(t, clone, "status", "--porcelain"); st != "" {
+		t.Errorf("rebase left behind:\n%s", st)
+	}
+	if len(a.CanUndoSync("X-1")) != 0 {
+		t.Error("undo offered for a sync that changed nothing")
+	}
+}

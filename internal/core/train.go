@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"sort"
 	"strconv"
@@ -134,6 +135,11 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 			if dirty[s.Leg.Repo] {
 				tc.Problems = append(tc.Problems, "uncommitted go.mod/go.sum changes: commit or discard them so it can be re-pinned")
 			}
+			if repinned[s.Leg.Repo] {
+				if p := unpushedWork(ctx, c, s.Leg); p != "" {
+					tc.Problems = append(tc.Problems, p)
+				}
+			}
 			if repinned[s.Leg.Repo] && !s.OnBranch() {
 				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+s.Branch+": switch so it can be re-pinned")
 			} else if !s.OnBranch() {
@@ -146,6 +152,41 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 		out = append(out, tc)
 	}
 	return out
+}
+
+// unpushedWork says what the local branch holds beyond origin's, other than
+// go.mod and go.sum (which a re-pin may commit itself), since the re-pin
+// pushes the branch with it. "" when there is nothing.
+func unpushedWork(ctx context.Context, c *change.Change, l *change.Leg) string {
+	br := c.BranchOf(l)
+	remote, local := "refs/remotes/origin/"+br, "refs/heads/"+br
+	if !gitx.RefExists(ctx, l.Dir(), remote) {
+		return ""
+	}
+	if _, err := gitx.Run(ctx, l.Dir(), "merge-base", "--is-ancestor", local, remote); err == nil {
+		return ""
+	}
+	if _, err := gitx.Run(ctx, l.Dir(), "merge-base", "--is-ancestor", remote, local); err != nil {
+		return br + " was rebased locally: publish it so the PR has what will merge"
+	}
+	out, err := gitx.Run(ctx, l.Dir(), "diff", "--name-only", remote, local)
+	if err != nil {
+		return ""
+	}
+	var files []string
+	for f := range strings.Lines(out) {
+		f = strings.TrimSpace(f)
+		if base := path.Base(f); f != "" && base != "go.mod" && base != "go.sum" {
+			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		return ""
+	}
+	if more := len(files) - 3; more > 0 {
+		files = append(files[:3], fmt.Sprintf("and %d more", more))
+	}
+	return "unpushed commits change " + strings.Join(files, ", ") + ": push them for review first, since the re-pin pushes the branch"
 }
 
 // stackedBase is the parent branch a part's leg still sits on, or "" for a
@@ -301,6 +342,7 @@ func sleep(ctx context.Context, d time.Duration) error {
 // was just pushed, CI finished and green, approved (or no review required).
 func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, expectHead string, o TrainOptions) (*gh.PR, error) {
 	start := time.Now()
+	var onHeadAt time.Time
 	announced := false
 	retries := 0
 	var rerunAt time.Time
@@ -318,6 +360,9 @@ func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, ex
 			return nil, fmt.Errorf("%s: PR #%d was closed", l.Name(), pr.Number)
 		}
 		onHead := expectHead == "" || pr.HeadRefOid == expectHead
+		if onHead && onHeadAt.IsZero() {
+			onHeadAt = time.Now()
+		}
 		r := pr.Rollup()
 		// GitHub keeps reporting the old failure until a rerun's new job appears.
 		awaitingRerun := time.Since(rerunAt) < o.Settle && allRerun(r.FailedChecks, rerun)
@@ -339,7 +384,8 @@ func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, ex
 			}
 			return nil, fmt.Errorf("%s: checks failed on #%d: %s%s", l.Name(), pr.Number, strings.Join(r.Failing, ", "), note)
 		}
-		settled := r.Pass+r.Pending > 0 || time.Since(start) > o.Settle
+		// Settle counts from when GitHub shows the pushed head, or a slow push would eat it.
+		settled := r.Pass+r.Pending > 0 || (!onHeadAt.IsZero() && time.Since(onHeadAt) > o.Settle)
 		if onHead && r.Pending == 0 && settled {
 			if p := readiness(pr, true); len(p) > 0 {
 				return nil, fmt.Errorf("%s: #%d is not ready: %s", l.Name(), pr.Number, strings.Join(p, ", "))

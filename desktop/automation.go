@@ -27,7 +27,7 @@ type PinItem struct {
 // Pin re-points downstream Go legs at their upstream's merge commit (or pushed
 // HEAD before it merges), commits and pushes.
 func (a *App) Pin(id string) ([]PinItem, error) {
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return nil, err
 	}
@@ -49,11 +49,11 @@ func (a *App) Pin(id string) ([]PinItem, error) {
 		case r.Err != nil:
 			it.Status, it.Message = "failed", core.FirstLine(r.Err.Error())
 		case !r.Changed:
-			it.Status, it.Message = "already", "already at "+short(r.Rev)
+			it.Status, it.Message = "already", "already at "+core.ShortSHA(r.Rev)
 		default:
-			it.Status, it.Message = "pinned", "pinned to "+short(r.Rev)+", pushed"
+			it.Status, it.Message = "pinned", "pinned to "+core.ShortSHA(r.Rev)+", pushed"
 			if r.Merged {
-				it.Message = "pinned to merged " + short(r.Rev) + ", pushed"
+				it.Message = "pinned to merged " + core.ShortSHA(r.Rev) + ", pushed"
 			}
 		}
 		out = append(out, it)
@@ -65,7 +65,7 @@ func (a *App) Pin(id string) ([]PinItem, error) {
 // CommitPins commits and pushes the go.mod/go.sum updates for merged upstreams
 // in every leg that has them, running any go get still outstanding first.
 func (a *App) CommitPins(id string) ([]LegResult, error) {
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +99,6 @@ func (a *App) CommitPins(id string) ([]LegResult, error) {
 	}
 	go a.refresh(id, true)
 	return out, nil
-}
-
-func short(s string) string {
-	if len(s) > 12 {
-		return s[:12]
-	}
-	return s
 }
 
 type TrainLeg struct {
@@ -180,7 +173,7 @@ func (a *App) StartTrain(id, method string) error {
 		a.mu.Unlock()
 	}()
 
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return err
 	}
@@ -322,7 +315,7 @@ func (a *App) Clean(ids []string) ([]CleanResult, error) {
 }
 
 func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
-	unlock, err := a.claim(cc.Change.ID)
+	unlock, err := a.claimFiles(cc.Change.ID)
 	if err == nil {
 		err = core.Clean(a.ctx, cc)
 		unlock()
@@ -365,7 +358,7 @@ func (a *App) Discard(id string) (CleanResult, error) {
 // Switch checks out the change's branch in every leg (toBase: each leg's base
 // branch), leaving legs with uncommitted work where they are.
 func (a *App) Switch(id string, toBase bool) ([]LegResult, error) {
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return nil, err
 	}

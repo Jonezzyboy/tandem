@@ -418,6 +418,9 @@ func TestAddRepoToChange(t *testing.T) {
 	if got := git(t, web, "branch", "--show-current"); got != "feature/x" {
 		t.Errorf("web on %q", got)
 	}
+	if out, code := td(t, "remove", "DEV-9", "web", "typo"); code == 0 || strings.Contains(out, "removed") {
+		t.Errorf("remove with a typo exited %d:\n%s", code, out)
+	}
 	mustTD(t, "remove", "DEV-9", "web")
 
 	// A dependency no manifest shows yet is declared, and can be taken back.
