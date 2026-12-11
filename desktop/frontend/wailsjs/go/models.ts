@@ -1998,6 +1998,20 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class VerdictResult {
+	    message: string;
+	    problems: string[];
+	
+	    static createFrom(source: any = {}) {
+	        return new VerdictResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.message = source["message"];
+	        this.problems = source["problems"];
+	    }
+	}
 
 }
 
@@ -2145,6 +2159,8 @@ export namespace testrun {
 	    dir: string;
 	    branch?: string;
 	    stash?: string;
+	    earlier?: string;
+	    from?: string;
 	    tested?: string;
 	    workspaces?: string[];
 	    goClean?: string[];
@@ -2159,6 +2175,8 @@ export namespace testrun {
 	        this.dir = source["dir"];
 	        this.branch = source["branch"];
 	        this.stash = source["stash"];
+	        this.earlier = source["earlier"];
+	        this.from = source["from"];
 	        this.tested = source["tested"];
 	        this.workspaces = source["workspaces"];
 	        this.goClean = source["goClean"];
@@ -2293,6 +2311,7 @@ export namespace testrun {
 	    ok: boolean;
 	    message: string;
 	    sha: string;
+	    reason?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new Step(source);
@@ -2305,6 +2324,7 @@ export namespace testrun {
 	        this.ok = source["ok"];
 	        this.message = source["message"];
 	        this.sha = source["sha"];
+	        this.reason = source["reason"];
 	    }
 	}
 	

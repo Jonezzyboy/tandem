@@ -148,7 +148,7 @@ func (a *App) OpenShare(text string) (SharedChange, error) {
 	for _, r := range s.Repos {
 		owner, _, _ := strings.Cut(r.Name, "/")
 		if !slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, owner) }) {
-			return SharedChange{}, fmt.Errorf("the link names %s, but you have no repos from %s in your code folders", r.Name, owner)
+			return SharedChange{}, fmt.Errorf("the link names %s, but you have no repos from %s in your code folders: clone one of %s's repos there, then open the link again", r.Name, owner, owner)
 		}
 	}
 	// A ticket on another Jira site, or any site before one is set, is dropped,

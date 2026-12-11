@@ -89,3 +89,21 @@ func TestOrderBuildsPutsDependenciesFirst(t *testing.T) {
 		t.Errorf("order = %q", got)
 	}
 }
+
+func TestManagerFollowsTheRepoLockfile(t *testing.T) {
+	root := t.TempDir()
+	os.Mkdir(filepath.Join(root, ".git"), 0o755)
+	pkg := filepath.Join(root, "packages", "ui")
+	os.MkdirAll(pkg, 0o755)
+	if got := manager(pkg); got != "npm" {
+		t.Errorf("no lockfile: %s", got)
+	}
+	os.WriteFile(filepath.Join(root, "pnpm-lock.yaml"), nil, 0o644)
+	if got := manager(pkg); got != "pnpm" {
+		t.Errorf("pnpm lockfile at the root: %s", got)
+	}
+	os.WriteFile(filepath.Join(pkg, "yarn.lock"), nil, 0o644)
+	if got := manager(pkg); got != "yarn" {
+		t.Errorf("yarn lockfile beside the package: %s", got)
+	}
+}

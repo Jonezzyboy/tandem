@@ -403,6 +403,8 @@ export interface TestStep {
   ok: boolean
   message: string
   sha: string
+  // Why a repo couldn't go back, when the app offers a fix.
+  reason?: 'dirty' | 'missing'
 }
 
 export interface TestSession {
@@ -460,6 +462,11 @@ export interface BuildEvent {
   done: boolean
   ok: boolean
   error: string
+}
+
+export interface VerdictResult {
+  message: string
+  problems: string[]
 }
 
 export interface TestFinish {

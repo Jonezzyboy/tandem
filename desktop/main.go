@@ -32,7 +32,7 @@ func main() {
 		OnStartup:        app.startup,
 		StartHidden:      true,
 		OnDomReady:       app.restoreWindow,
-		OnBeforeClose:    app.rememberWindow,
+		OnBeforeClose:    app.beforeClose,
 		Bind:             []any{app},
 		Mac: &mac.Options{
 			TitleBar:   mac.TitleBarHiddenInset(),

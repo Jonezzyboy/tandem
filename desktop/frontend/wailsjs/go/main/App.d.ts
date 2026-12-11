@@ -180,7 +180,11 @@ export function TesterBuilds(arg1:string):Promise<Array<testrun.BuildTarget>>;
 
 export function TesterChecks(arg1:string,arg2:Array<testrun.Check>):Promise<void>;
 
+export function TesterDiscard(arg1:string,arg2:string):Promise<void>;
+
 export function TesterFinish(arg1:string):Promise<main.TestFinish>;
+
+export function TesterForget(arg1:string,arg2:string):Promise<void>;
 
 export function TesterPlan(arg1:string):Promise<main.TesterPlan>;
 
@@ -194,7 +198,7 @@ export function TesterState():Promise<testrun.State>;
 
 export function TesterStatus(arg1:string):Promise<Array<testrun.RepoStatus>>;
 
-export function TesterVerdict(arg1:main.VerdictRequest):Promise<string>;
+export function TesterVerdict(arg1:main.VerdictRequest):Promise<main.VerdictResult>;
 
 export function TesterVerdicts(arg1:string):Promise<Array<main.VerdictOption>>;
 

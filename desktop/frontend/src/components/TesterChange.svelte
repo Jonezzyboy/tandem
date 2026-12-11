@@ -4,6 +4,8 @@
   import { app, navigate } from '@lib/state.svelte'
   import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, session as sessionOf, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
   import { ago, shortRepo } from '@lib/format'
+  import { isKey } from '@lib/jira'
+  import { fail } from '@lib/state.svelte'
   import type { BuildTarget, PlanRepo, TestCheck, TesterPlan, TestPR, TestStep, VerdictOption } from '@lib/types'
   import Description from './Description.svelte'
   import Icon from './Icon.svelte'
@@ -36,8 +38,11 @@
   // Repos another change under test holds, which testing this one switches.
   const held = $derived(usable.filter((r) => r.testing))
   const heldBy = $derived([...new Set(held.map((r) => r.testing))].map((key) => ({ key, repos: held.filter((r) => r.testing === key) })))
-  // While testing, repos of this change since taken by another one.
-  const away = $derived(session ? usable.filter((r) => !session.repos.some((s) => s.name === r.name)) : [])
+  // While testing, repos of this change not under test: taken by another
+  // change since, or never switched.
+  const notUnderTest = $derived(session ? usable.filter((r) => !session.repos.some((s) => s.name === r.name)) : [])
+  const away = $derived(notUnderTest.filter((r) => r.testing))
+  const unswitched = $derived(notUnderTest.filter((r) => !r.testing))
   let setAside = $state(true)
 
   const title = $derived(plan?.ticket.summary || session?.title || '')
@@ -52,7 +57,8 @@
   }
 
   // While testing, origin is checked for new commits every minute.
-  const tick = setInterval(() => { if (session) loadStatus(id) }, 60_000)
+  // Skipped while another git operation runs in the repos: two fetches at once fight over git's ref lock.
+  const tick = setInterval(() => { if (session && !tester.pulling && !tester.finishing && !tester.starting && !tester.recording) loadStatus(id) }, 60_000)
   onDestroy(() => clearInterval(tick))
   $effect(() => {
     if (session) {
@@ -80,17 +86,51 @@
   const status = $derived(Object.fromEntries(tester.status.map((s) => [s.name, s])))
   const behind = $derived(tester.status.filter((s) => s.behind > 0))
 
-  async function backToMain(verdictMsg = '') {
+  // Going back without a verdict asks first once: the ticket stays where it is in Jira.
+  let confirmNoVerdict = $state(false)
+  async function backToMain(verdictMsg = '', force = false) {
+    if (!force && !verdictMsg && !recorded && ticketed && session?.repos.length && !confirmNoVerdict) {
+      confirmNoVerdict = true
+      return
+    }
+    confirmNoVerdict = false
     if ((await finish(id, verdictMsg)) && app.route.name === 'test' && app.route.id === id) navigate({ name: 'ready' })
   }
+  const recordingHere = $derived(tester.recording === id)
+  let unsticking = $state('')
+  // Discarding asks first by a second click, as removing a leg does elsewhere.
+  let confirmDiscard = $state('')
+  async function unstick(repo: string, how: 'discard' | 'forget') {
+    if (how === 'discard' && confirmDiscard !== repo) {
+      confirmDiscard = repo
+      return
+    }
+    confirmDiscard = ''
+    unsticking = repo
+    try {
+      await (how === 'discard' ? api.testerDiscard(id, repo) : api.testerForget(id, repo))
+      await backToMain(recorded, true)
+    } catch (e) {
+      fail(e)
+    } finally {
+      unsticking = ''
+    }
+  }
+  // A share without a Jira ticket has nothing to move: its result goes to the developer.
+  const ticketed = $derived(isKey(id))
 
   // The ticket's own transitions, offered as the test result.
   let verdicts = $state<VerdictOption[] | null>(null)
   let verdictsError = $state('')
   $effect(() => {
-    if (!session || verdicts) return
+    if (!session || !ticketed || verdicts || verdictsError) return
     api.testerVerdicts(id).then((v) => (verdicts = v)).catch((e) => (verdictsError = errorText(e)))
   })
+  function reloadVerdicts() {
+    verdicts = null
+    verdictsError = ''
+    choice = null
+  }
   const checks = $derived(session?.checks ?? [])
   const checked = $derived(checks.filter((c) => c.done).length)
   function toggleCheck(i: number) {
@@ -126,16 +166,28 @@
   const mainVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome !== 'moved'))
   const otherVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome === 'moved'))
   let withChecks = $state(true)
-  let files = $state<{ name: string; data: string; url: string }[]>([])
+  let files = $state<{ name: string; data: string; url: string; image: boolean }[]>([])
   let dropping = $state(false)
+  // Files still being read, which recording must wait for.
+  let reading = $state(0)
+  let pasted = 0
+  // Every file crosses to Go as base64 in one call, held several times over on the way.
+  const MAX_FILE_MB = 25
   function addFiles(list: FileList | File[] | null | undefined) {
     for (const file of list ?? []) {
+      if (file.size > MAX_FILE_MB * 1024 * 1024) {
+        fail(`${file.name} is ${Math.round(file.size / 1024 / 1024)} MB: attach files up to ${MAX_FILE_MB} MB, and put longer recordings somewhere shared and link them in the note`)
+        continue
+      }
       const reader = new FileReader()
+      reading++
       reader.onload = () => {
         const url = String(reader.result)
-        const name = file.name && file.name !== 'image.png' ? file.name : `screenshot-${files.length + 1}.png`
-        files = [...files, { name, data: url.slice(url.indexOf(',') + 1), url }]
+        const name = file.name && file.name !== 'image.png' ? file.name : `screenshot-${++pasted}.png`
+        files = [...files, { name, data: url.slice(url.indexOf(',') + 1), url, image: file.type.startsWith('image/') }]
       }
+      reader.onerror = () => fail(`Couldn't read ${file.name || 'that file'}: ${reader.error?.message ?? 'unknown error'}`)
+      reader.onloadend = () => reading--
       reader.readAsDataURL(file)
     }
   }
@@ -148,22 +200,26 @@
   }
   let note = $state('')
   let thenBack = $state(true)
-  let recording = $state(false)
   let justRecorded = $state('')
+  let problems = $state<string[]>([])
   const recorded = $derived(justRecorded || (session?.verdict ? `${id} moved to ${session.verdict.to}` : ''))
   // A back to main that left repos behind, kept on this page so it isn't missed.
   const stuck = $derived(session && tester.finished?.key === id && !tester.finished.outcome.done ? tester.finished.outcome.steps.filter((s) => !s.ok) : [])
   const noteLabel = $derived(choice?.outcome === 'failed' ? 'What went wrong?' : choice?.outcome === 'passed' ? 'What did you check? (optional)' : 'Note (optional)')
-  const canRecord = $derived(!!choice && (choice.outcome !== 'failed' || note.trim() !== ''))
+  const canRecord = $derived(!!choice && (choice.outcome !== 'failed' || note.trim() !== '') && reading === 0)
   const commenting = $derived(note.trim() !== '' || files.length > 0 || (withChecks && checks.length > 0))
   async function record() {
-    if (!choice || !canRecord) return
-    recording = true
-    const msg = await verdict({ key: id, id: choice.id, note, withChecks: withChecks && checks.length > 0, files: files.map(({ name, data }) => ({ name, data })) })
-    recording = false
-    if (!msg) return
-    justRecorded = msg
-    if (thenBack) await backToMain(msg)
+    if (!choice || !canRecord || reading) return
+    const res = await verdict({ key: id, id: choice.id, note, withChecks: withChecks && checks.length > 0, files: files.map(({ name, data }) => ({ name, data })) })
+    if (!res) {
+      // The ticket's moves may have changed under the tester; offer the current ones.
+      reloadVerdicts()
+      return
+    }
+    justRecorded = res.message
+    problems = res.problems ?? []
+    // With a problem the tester stays here to see it, and the files stay to retry in Jira.
+    if (thenBack && !problems.length) await backToMain(res.message)
   }
 
   function prText(pr: TestPR | null): { text: string; tone: string } {
@@ -215,7 +271,7 @@
           {#if url}<button class="link" style="--wails-draggable: no-drag" onclick={() => api.openURL(url)}>{id}<Icon name="external" size={11} /></button>{:else}<span>{id}</span>{/if}
           {#if session}
             <span>·</span><span class="ok-text">testing for {elapsed}</span>
-            {#if tester.pullNote}<span>·</span><span>{tester.pullNote}</span>{/if}
+            {#if tester.pullNote.key === id && tester.pullNote.text}<span>·</span><span>{tester.pullNote.text}</span>{/if}
           {:else if plan?.ticket.status}
             <span>·</span><span class="ok-text">{plan.ticket.status}</span>
             {#if plan.ticket.type || plan.ticket.priority}<span>·</span><span>{[plan.ticket.type, plan.ticket.priority].filter(Boolean).join(' · ')}</span>{/if}
@@ -229,8 +285,12 @@
       </div>
       <div class="actions" style="--wails-draggable: no-drag">
         {#if session && !switching}
-          <button class="btn" disabled={tester.finishing} onclick={() => backToMain(recorded)}>
-            {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
+          {#if confirmNoVerdict}
+            <span class="small warn" role="status">No result recorded: {id} stays where it is in Jira.</span>
+            <button class="btn" onclick={() => (confirmNoVerdict = false)}>Keep testing</button>
+          {/if}
+          <button class="btn" class:warn={confirmNoVerdict} disabled={tester.finishing || recordingHere} title={recordingHere ? 'Waiting for the result to finish recording' : undefined} onclick={() => backToMain(recorded)}>
+            {#if confirmNoVerdict}<Icon name="refresh" />Go back anyway{:else if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
           </button>
         {:else if !session && !switching}
           <button class="btn primary big" disabled={!plan || usable.length === 0 || !!tester.starting} onclick={() => test()}>
@@ -306,7 +366,7 @@
         <div class="row-actions">
           {#if session}
             <button class="btn primary" onclick={() => (lastSteps = null)}>Test with the repos that switched</button>
-            <button class="btn" disabled={tester.finishing} onclick={() => { lastSteps = null; backToMain() }}>Back to main</button>
+            <button class="btn" disabled={tester.finishing || recordingHere} onclick={() => { lastSteps = null; backToMain('', true) }}>Back to main</button>
           {:else}
             <button class="btn primary" onclick={() => (lastSteps = null)}>Back to the plan</button>
           {/if}
@@ -320,12 +380,28 @@
           <button class="btn small" disabled={starting} onclick={() => test(away)}>Check out again</button>
         </div>
       {/if}
+      {#if unswitched.length}
+        <div class="banner">
+          <Icon name="branch" />
+          <span class="grow">{unswitched.map((r) => shortRepo(r.name)).join(', ')} didn't switch to {id}'s branch, so {unswitched.length === 1 ? 'it is' : 'they are'} not part of this test.</span>
+          <button class="btn small" disabled={starting} onclick={() => test(unswitched)}>Try again</button>
+        </div>
+      {/if}
       {#if stuck.length}
         <div class="banner">
           <Icon name="alert" />
           <span class="grow selectable">
             {#each stuck as s, i (s.repo)}{i ? ' · ' : ''}<span class="mono">{shortRepo(s.repo)}</span> couldn't go back: {s.message}{/each}
           </span>
+        </div>
+        <div class="row-actions">
+          {#each stuck as s (s.repo)}
+            {#if s.reason === 'dirty'}
+              <button class="btn small" disabled={unsticking === s.repo} class:warn={confirmDiscard === s.repo} onclick={() => unstick(s.repo, 'discard')}>{confirmDiscard === s.repo ? `Throw away ${shortRepo(s.repo)}'s changes from testing?` : `Discard testing changes in ${shortRepo(s.repo)}`}</button>
+            {:else if s.reason === 'missing'}
+              <button class="btn small" disabled={unsticking === s.repo} onclick={() => unstick(s.repo, 'forget')}>Forget {shortRepo(s.repo)}</button>
+            {/if}
+          {/each}
         </div>
       {/if}
 
@@ -412,7 +488,8 @@
                     <button class="link small" onclick={() => (openLog = openLog === buildKey(t) ? '' : buildKey(t))}>{openLog === buildKey(t) ? 'Hide output' : 'Output'}</button>
                   {/if}
                   {#if b?.running}
-                    <button class="btn small" onclick={() => stopBuild(t)}><Icon name="close" size={14} />Stop</button>
+                    <!-- A double-click on Build lands on Stop, which takes its place: ignore Stop for a moment. -->
+                    <button class="btn small" onclick={() => { if (Date.now() - b.at > 600) stopBuild(t) }}><Icon name="close" size={14} />Stop</button>
                   {:else}
                     <button class="btn small" onclick={() => { openLog = buildKey(t); runBuild(id, t) }}><Icon name="play" size={14} />Build</button>
                   {/if}
@@ -499,19 +576,31 @@
              ondragleave={() => (dropping = false)}
              ondrop={(e) => { e.preventDefault(); dropping = false; addFiles(e.dataTransfer?.files) }}>
       {#if recorded}
+        {#if problems.length}
+          <div class="dock-row">
+            <Icon name="alert" color="var(--warn)" />
+            <span class="grow small warn selectable">The ticket moved, but {problems.join('; ')}. Add {problems.length === 1 ? 'it' : 'them'} in Jira before going back.</span>
+          </div>
+        {/if}
         <div class="dock-row">
           <span class="eyebrow">Verdict</span>
           <Icon name="check" color="var(--ok)" />
           <span class="grow">{recorded}.</span>
-          <button class="btn primary" disabled={tester.finishing} onclick={() => backToMain(recorded)}>
+          <button class="btn primary" disabled={tester.finishing || recordingHere} onclick={() => backToMain(recorded)}>
             {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
           </button>
+        </div>
+      {:else if !ticketed}
+        <div class="dock-row">
+          <span class="eyebrow">Verdict</span>
+          <span class="small muted">This change has no Jira ticket: tell {plan?.share?.from ? `@${plan.share.from}` : 'the developer'} how it went, then go back to main.</span>
         </div>
       {:else if verdictsError}
         <div class="dock-row">
           <span class="eyebrow">Verdict</span>
           <span class="small warn">Couldn't read the ticket's workflow: {verdictsError}</span>
-          <span class="small muted">Record the result in Jira, then go back to main.</span>
+          <button class="btn small" onclick={reloadVerdicts}>Try again</button>
+          <span class="small muted">Or record the result in Jira, then go back to main.</span>
         </div>
       {:else if !verdicts}
         <div class="dock-row"><span class="eyebrow">Verdict</span><span class="small muted">Reading {id}'s workflow…</span></div>
@@ -533,7 +622,7 @@
           </label>
           <div class="choices" role="group" aria-label="How did {id} go? Each choice is a move in its Jira workflow.">
             {#each moreMoves || !mainVerdicts.length ? verdicts : mainVerdicts as v (v.id)}
-              <button class="btn small choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} onclick={() => (choice = choice?.id === v.id ? null : v)}>
+              <button class="btn small choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} disabled={recordingHere} onclick={() => (choice = choice?.id === v.id ? null : v)}>
                 <Icon name={v.outcome === 'passed' ? 'check' : v.outcome === 'failed' ? 'x' : 'send'} size={14} />{v.name} → {v.to}
               </button>
             {/each}
@@ -546,7 +635,7 @@
           <div class="dock-row files">
             {#each files as file, i (i)}
               <div class="file">
-                <img src={file.url} alt="" />
+                {#if file.image}<img src={file.url} alt="" />{:else}<Icon name="code" />{/if}
                 <span class="mono small">{file.name}</span>
                 <button class="icon-btn" aria-label="Remove {file.name}" onclick={() => (files = files.filter((_, j) => j !== i))}><Icon name="close" size={14} /></button>
               </div>
@@ -559,14 +648,14 @@
               <label class="then"><input type="checkbox" bind:checked={withChecks} />Add the checklist to the comment</label>
             {/if}
             <label class="then"><input type="checkbox" bind:checked={thenBack} />Then put every repo back on main</label>
-            <span class="grow small muted">{choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Added to the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
-            <button class="btn record {choice.outcome}" disabled={!canRecord || recording || tester.finishing} onclick={record}>
-              <Icon name={recording || tester.finishing ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recording || tester.finishing} />
+            <span class="grow small muted">{reading ? 'Reading attachments…' : choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Added to the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
+            <button class="btn record {choice.outcome}" disabled={!canRecord || recordingHere || tester.finishing} onclick={record}>
+              <Icon name={recordingHere || tester.finishing || reading ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing || reading > 0} />
               {choice.name}: move to {choice.to}{thenBack ? ' and go back' : ''}
             </button>
           </div>
         {:else}
-          <span class="small muted hint">Paste or drop screenshots anywhere here.</span>
+          <span class="small muted hint">Paste screenshots into the note, or drop files here.</span>
         {/if}
       {/if}
     </section>
@@ -733,6 +822,7 @@
   .file img { width: 44px; height: 32px; object-fit: cover; border-radius: 4px; background: var(--line); }
   .pick { position: relative; }
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   @media (prefers-reduced-motion: reduce) {
     .bar > div { transition: none; }
