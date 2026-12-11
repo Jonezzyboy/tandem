@@ -62,7 +62,7 @@
               <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
               {#if current.title}<span class="row-title">{current.title}</span>{/if}
               <span class="small muted">
-                {#if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length}{` · ${checked}/${checks.length} checks`}{/if}
+                {#if confirming === current.key}<span class="warn">No result recorded · click again</span>{:else if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length && confirming !== current.key}{` · ${checked}/${checks.length} checks`}{/if}
               </span>
             </button>
             <button class="icon-btn row-back" class:warn={confirming === current.key} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}
@@ -91,7 +91,7 @@
             {/if}
             {#if checks.length}
               <span class="small muted">{checked} of {checks.length} checks</span>
-              <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
+              <span class="progress" aria-hidden="true"><span style:transform="scaleX({checked / checks.length})"></span></span>
             {/if}
           </button>
           <button class="btn small back" class:warn={confirming === current.key} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
@@ -167,7 +167,10 @@
   .row-back:hover:not(:disabled) { color: var(--text); }
   .elapsed { color: var(--muted); font-size: 11px; }
   .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
-  .progress > span { display: block; height: 100%; background: var(--ok); }
+  .progress > span { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
+  @media (prefers-reduced-motion: reduce) {
+    .progress > span { transition: none; }
+  }
   .account {
     margin: auto -12px -16px; padding: 10px 12px 12px; display: flex; align-items: center; gap: 4px;
     border-top: 1px solid var(--line); background: var(--nav);
