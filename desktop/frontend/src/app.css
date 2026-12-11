@@ -146,6 +146,7 @@ input[type='checkbox']:not(.switch):checked, input[type='radio']:checked { backg
 input[type='checkbox']:not(.switch):checked::after { opacity: 1; transform: translateY(-1px) rotate(-45deg) scale(1); }
 input[type='radio']:checked::after { opacity: 1; transform: scale(1); }
 input[type='checkbox']:not(.switch):disabled, input[type='radio']:disabled { opacity: 0.45; cursor: default; }
+label:has(> input:is([type='checkbox'], [type='radio']):not(:disabled)) { cursor: pointer; }
 @media (hover: hover) and (pointer: fine) {
   input[type='checkbox']:not(.switch):not(:checked):not(:disabled):hover,
   input[type='radio']:not(:checked):not(:disabled):hover { border-color: var(--muted); }

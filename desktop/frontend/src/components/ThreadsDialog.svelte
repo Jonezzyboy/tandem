@@ -33,6 +33,12 @@
   const unresolved = $derived(withPR.reduce((n, l) => n + l.threads.filter((t) => !t.resolved).length, 0))
   const resolved = $derived(withPR.reduce((n, l) => n + l.threads.filter((t) => t.resolved).length, 0))
   const shown = (l: LegThreads) => l.threads.filter((t) => showResolved || !t.resolved)
+  function legState(l: LegThreads): { text: string; tone: string } {
+    if (l.error) return { text: l.error, tone: 'warn' }
+    const open = l.threads.filter((t) => !t.resolved).length
+    if (open) return { text: `${open} unresolved`, tone: 'warn' }
+    return { text: l.threads.length ? 'all resolved' : 'no threads', tone: 'ok' }
+  }
 
   // The commented line is the hunk's last; a few above it give the context.
   const hunkTail = (h: string) => h.split('\n').slice(-3).join('\n')
@@ -100,18 +106,16 @@
         <button class="btn small" onclick={() => (showResolved = !showResolved)}>{showResolved ? 'Hide' : 'Show'} resolved ({resolved})</button>
       {/if}
     </div>
+    <div class="leg-list">
     {#each withPR as l (l.leg)}
       {@const list = shown(l)}
-      <section class="leg">
+      {@const st = legState(l)}
+      <section class="leg" aria-label={l.leg}>
         <div class="leg-head">
-          <span class="mono strong">{l.leg}</span>
-          {#if l.pr}<a href={l.url} class="small title" onclick={openLink}>#{l.pr} {l.title}</a>{/if}
+          <span class="mono strong repo">{l.leg}</span>
+          {#if l.pr}<a href={l.url} class="small title" title={l.title} onclick={openLink}><span class="mono num">#{l.pr}</span> {l.title}</a>{/if}
           <span class="spacer"></span>
-          {#if l.error}
-            <span class="small warn">{l.error}</span>
-          {:else if !list.length}
-            <span class="small ok"><Icon name="tick" size={12} /> no unresolved threads</span>
-          {/if}
+          <span class="small state {st.tone}" class:selectable={!!l.error}>{#if st.tone === 'ok'}<Icon name="tick" size={12} />{/if}{st.text}</span>
         </div>
         {#each list as t (t.id)}
           {@const first = t.comments[0]}
@@ -154,6 +158,7 @@
         {/each}
       </section>
     {/each}
+    </div>
     {#if noPR.length}<p class="small muted">No PR yet: {noPR.join(', ')}</p>{/if}
   {/if}
 </div>
@@ -171,12 +176,18 @@
   .loading { display: flex; align-items: center; gap: 8px; margin: 0; }
   p { margin: 0; }
   .summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .leg { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+  .leg-list { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; flex-shrink: 0; }
+  .leg { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; }
+  .leg + .leg { border-top: 1px solid var(--line); }
   .leg-head { display: flex; gap: 12px; align-items: baseline; min-width: 0; }
-  .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .repo { flex: none; white-space: nowrap; }
+  .title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); text-decoration: none; }
+  .title:hover { color: var(--link-hover); }
+  .num { color: var(--accent-text); }
+  .state { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .state.warn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .strong { font-weight: 500; }
   .spacer { flex: 1; }
-  .ok { display: inline-flex; align-items: center; gap: 4px; }
   .thread { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
   .thread.done { opacity: 0.7; }
   .meta { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
