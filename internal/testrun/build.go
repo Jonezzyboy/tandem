@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -112,23 +113,51 @@ func OrderBuilds(ts []BuildTarget) []BuildTarget {
 
 // Build installs the package in dir's dependencies and runs its build script,
 // sending each line of output to onLine as it comes. npm is the command run;
-// the zero value is "npm".
+// the zero value picks npm, pnpm or yarn by the lockfile the repo keeps.
 func Build(ctx context.Context, dir, npm string, onLine func(string)) error {
-	if npm == "" {
-		npm = "npm"
+	tool := npm
+	if tool == "" {
+		tool = manager(dir)
 	}
 	install := []string{"install", "--no-audit", "--no-fund"}
-	// ci never rewrites the lockfile, which would leave the repo dirty and block going back to main.
-	if _, err := os.Stat(filepath.Join(dir, "package-lock.json")); err == nil {
+	// Installs never rewrite the lockfile, which would leave the repo dirty and block going back to main.
+	switch {
+	case tool == "pnpm" || tool == "yarn":
+		install = []string{"install", "--frozen-lockfile"}
+	// npm ci needs the lockfile beside package.json, not one in a folder above.
+	case exists(filepath.Join(dir, "package-lock.json")):
 		install[0] = "ci"
 	}
+	if _, err := exec.LookPath(tool); err != nil {
+		return fmt.Errorf("this package uses %s, which isn't installed on this Mac: ask a developer to set it up", filepath.Base(tool))
+	}
 	for _, args := range [][]string{install, {"run", "build"}} {
-		onLine("$ npm " + strings.Join(args, " "))
-		if err := stream(ctx, dir, npm, args, onLine); err != nil {
+		onLine("$ " + filepath.Base(tool) + " " + strings.Join(args, " "))
+		if err := stream(ctx, dir, tool, args, onLine); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// manager is the package manager whose lockfile sits in dir or the nearest
+// folder above it, up to the repo's root: npm when there is none.
+func manager(dir string) string {
+	for d := dir; ; d = filepath.Dir(d) {
+		for _, m := range []struct{ file, tool string }{{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}, {"package-lock.json", "npm"}} {
+			if exists(filepath.Join(d, m.file)) {
+				return m.tool
+			}
+		}
+		if exists(filepath.Join(d, ".git")) || filepath.Dir(d) == d {
+			return "npm"
+		}
+	}
+}
+
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func stream(ctx context.Context, dir, name string, args []string, onLine func(string)) error {
