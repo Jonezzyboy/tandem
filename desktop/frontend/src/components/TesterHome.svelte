@@ -134,6 +134,13 @@
 
   const busy = $derived(tester.queueLoading || !!tester.queue?.loading)
   const done = $derived(tester.finished)
+  // Success needs nothing from the tester, so it clears itself; repos left behind stay until dismissed.
+  $effect(() => {
+    const d = done
+    if (!d?.outcome.done) return
+    const t = setTimeout(() => { if (tester.finished === d) tester.finished = null }, 8000)
+    return () => clearTimeout(t)
+  })
 </script>
 
 <div class="page">
@@ -152,10 +159,16 @@
     </div>
     <form class="find" style="--wails-draggable: no-drag" onsubmit={(e) => { e.preventDefault(); open() }}>
       <Icon name="link" />
-      <input class="input mono" bind:value={find} placeholder="Paste a tester or Jira link" aria-label="Find a change to test" />
+      <input class="input mono"
+             bind:value={find}
+             oninput={() => (findError = '')}
+             placeholder="Paste a tester or Jira link"
+             aria-label="Find a change to test"
+             aria-invalid={!!findError}
+             aria-describedby={findError ? 'find-error' : undefined} />
     </form>
   </header>
-  {#if findError}<div class="small warn">{findError}</div>{/if}
+  {#if findError}<div class="small warn" id="find-error">{findError}</div>{/if}
   <div class="bar" class:on={busy} aria-hidden="true"><div></div></div>
 
   {#if items.length}
@@ -247,7 +260,7 @@
         <article class="cells row" class:testing>
           <button class="link mono key" onclick={() => api.openURL(item.url)}>{item.key}</button>
           <div class="stack">
-            <div class="title">{item.summary}</div>
+            <button class="title" onclick={() => navigate({ name: 'test', id: item.key })}>{item.summary}</button>
             {#if item.priority || item.type || retest}
               <div class="meta small">
                 {#if item.priority}<span class:urgent={URGENT.includes(item.priority.toLowerCase())} class:muted={!URGENT.includes(item.priority.toLowerCase())}>{item.priority}</span>{/if}
@@ -302,7 +315,7 @@
   .bar { height: 2px; margin: -8px 0 -6px; border-radius: 1px; overflow: hidden; background: transparent; }
   .bar.on { background: var(--line); }
   .bar > div { width: 30%; height: 100%; background: var(--accent-text); transform: translateX(-100%); }
-  .bar.on > div { animation: sweep 1.1s ease-in-out infinite; }
+  .bar.on > div { animation: sweep 1.1s linear infinite; }
   @keyframes sweep { to { transform: translateX(340%); } }
   @media (prefers-reduced-motion: reduce) {
     .bar.on > div { animation: pulse 1.4s ease-in-out infinite; width: 100%; transform: none; }
@@ -347,7 +360,8 @@
   .urgent { color: var(--warn-text); }
   .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
   .warn-tag { color: var(--warn-text); background: var(--warn-bg); border: 1px solid var(--warn-border); }
-  .title { font-size: 14px; font-weight: 500; }
+  .title { border: 0; background: none; padding: 0; color: var(--text); font: inherit; font-size: 14px; font-weight: 500; text-align: left; cursor: pointer; }
+  .title:hover { color: var(--accent-text); }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
   .chip { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line-2); background: var(--raised); font-size: 11.5px; color: var(--text-2); cursor: pointer; }
   .chip:hover { color: var(--text); }

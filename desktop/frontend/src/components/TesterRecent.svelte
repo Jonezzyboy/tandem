@@ -113,7 +113,7 @@
               {#if r.url}<button class="link mono" onclick={() => api.openURL(r.url)}>{r.key}</button>{:else}<span class="mono">{r.key}</span>{/if}
               <span class="sub">{r.title}</span>
             </span>
-            {#if r.note}<span class="small note-text selectable">“{r.note}”</span>{/if}
+            {#if r.note}<span class="small note-text selectable" title={r.note}>“{r.note}”</span>{/if}
             <span class="small muted">{detail(r)}</span>
           </div>
           {#if r.to}<span class="small" class:muted={!retest} class:warn={retest}>{retest ? 'Back to test' : r.to}</span>{/if}
