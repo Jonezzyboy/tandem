@@ -65,9 +65,9 @@
                 {#if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length}{` · ${checked}/${checks.length} checks`}{/if}
               </span>
             </button>
-            <button class="icon-btn row-back" class:warn={confirming === current.key} disabled={tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}
+            <button class="icon-btn row-back" class:warn={confirming === current.key} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}
               aria-label="{confirming === current.key ? 'No result recorded, go back anyway' : out ? 'Back to main' : 'Stop testing'}: {current.key}" title={confirming === current.key ? 'No result recorded: click again to go back anyway' : out ? 'Back to main' : 'Stop testing'}>
-              <Icon name={out ? 'refresh' : 'close'} size={14} spin={tester.finishing} />
+              <Icon name={out ? 'refresh' : 'close'} size={14} spin={tester.finishing === current.key} />
             </button>
           </div>
         {/each}
@@ -94,8 +94,8 @@
               <span class="progress" aria-hidden="true"><span style:width="{(checked / checks.length) * 100}%"></span></span>
             {/if}
           </button>
-          <button class="btn small back" class:warn={confirming === current.key} disabled={tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
-            {#if confirming === current.key}<Icon name="refresh" size={14} />No result recorded: go back anyway?{:else if out}<Icon name="refresh" size={14} spin={tester.finishing} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing} />Stop testing{/if}
+          <button class="btn small back" class:warn={confirming === current.key} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
+            {#if confirming === current.key}<Icon name="refresh" size={14} />No result recorded: go back anyway?{:else if out}<Icon name="refresh" size={14} spin={tester.finishing === current.key} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing === current.key} />Stop testing{/if}
           </button>
         </div>
       {:else}

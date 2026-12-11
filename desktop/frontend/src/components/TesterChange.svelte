@@ -289,8 +289,8 @@
             <span class="small warn" role="status">No result recorded: {id} stays where it is in Jira.</span>
             <button class="btn" onclick={() => (confirmNoVerdict = false)}>Keep testing</button>
           {/if}
-          <button class="btn" class:warn={confirmNoVerdict} disabled={tester.finishing || recordingHere} title={recordingHere ? 'Waiting for the result to finish recording' : undefined} onclick={() => backToMain(recorded)}>
-            {#if confirmNoVerdict}<Icon name="refresh" />Go back anyway{:else if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
+          <button class="btn" class:warn={confirmNoVerdict} disabled={!!tester.finishing || recordingHere} title={recordingHere ? 'Waiting for the result to finish recording' : undefined} onclick={() => backToMain(recorded)}>
+            {#if confirmNoVerdict}<Icon name="refresh" />Go back anyway{:else if session?.repos.length}<Icon name="refresh" spin={tester.finishing === id} />Back to main{:else}<Icon name="close" spin={tester.finishing === id} />Stop testing{/if}
           </button>
         {:else if !session && !switching}
           <button class="btn primary big" disabled={!plan || usable.length === 0 || !!tester.starting} onclick={() => test()}>
@@ -366,7 +366,7 @@
         <div class="row-actions">
           {#if session}
             <button class="btn primary" onclick={() => (lastSteps = null)}>Test with the repos that switched</button>
-            <button class="btn" disabled={tester.finishing || recordingHere} onclick={() => { lastSteps = null; backToMain('', true) }}>Back to main</button>
+            <button class="btn" disabled={!!tester.finishing || recordingHere} onclick={() => { lastSteps = null; backToMain('', true) }}>Back to main</button>
           {:else}
             <button class="btn primary" onclick={() => (lastSteps = null)}>Back to the plan</button>
           {/if}
@@ -586,8 +586,8 @@
           <span class="eyebrow">Verdict</span>
           <Icon name="check" color="var(--ok)" />
           <span class="grow">{recorded}.</span>
-          <button class="btn primary" disabled={tester.finishing || recordingHere} onclick={() => backToMain(recorded)}>
-            {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing} />Back to main{:else}<Icon name="close" spin={tester.finishing} />Stop testing{/if}
+          <button class="btn primary" disabled={!!tester.finishing || recordingHere} onclick={() => backToMain(recorded)}>
+            {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing === id} />Back to main{:else}<Icon name="close" spin={tester.finishing === id} />Stop testing{/if}
           </button>
         </div>
       {:else if !ticketed}
@@ -649,8 +649,8 @@
             {/if}
             <label class="then"><input type="checkbox" bind:checked={thenBack} />Then put every repo back on main</label>
             <span class="grow small muted">{reading ? 'Reading attachments…' : choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Added to the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
-            <button class="btn record {choice.outcome}" disabled={!canRecord || recordingHere || tester.finishing} onclick={record}>
-              <Icon name={recordingHere || tester.finishing || reading ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing || reading > 0} />
+            <button class="btn record {choice.outcome}" disabled={!canRecord || recordingHere || !!tester.finishing} onclick={record}>
+              <Icon name={recordingHere || tester.finishing === id || reading ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing === id || reading > 0} />
               {choice.name}: move to {choice.to}{thenBack ? ' and go back' : ''}
             </button>
           </div>
