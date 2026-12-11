@@ -359,11 +359,15 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 	var prErr error
 	var local []core.BranchRepo
 	var wg sync.WaitGroup
-	wg.Go(func() {
-		all, err := a.openPRs(ctx)
-		prs, prErr = prsFor(all, key), err
-	})
-	wg.Go(func() { local = core.FindBranch(ctx, workspace.List(a.codeRoots()), key) })
+	// A share without a ticket is keyed by its change name, which can be an
+	// ordinary word in unrelated PRs and branches: its own repos are the plan.
+	if jira.IsKey(key) || !shared {
+		wg.Go(func() {
+			all, err := a.openPRs(ctx)
+			prs, prErr = prsFor(all, key), err
+		})
+		wg.Go(func() { local = core.FindBranch(ctx, workspace.List(a.codeRoots()), key) })
+	}
 	var merged []TestPR
 	if jira.IsKey(key) {
 		wg.Go(func() { merged = a.mergedPRs(ctx, key) })
@@ -593,6 +597,8 @@ type StartRepo struct {
 // "tester-step" as each repo progresses. A repo another change under test
 // holds is taken from it, along with any work it set aside.
 func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
+	a.testBusy.Add(1)
+	defer a.testBusy.Add(-1)
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
 	st, err := a.testStore().Load()
@@ -645,12 +651,17 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 			continue
 		}
 		steps[i].Message += " · taken from " + tk.from.Key
+		// What the repo goes back to is what it was before the first test took it.
+		s.Repos[j].From = tk.repo.From
 		switch {
 		case tk.repo.Stash == "":
 		case s.Repos[j].Stash == "":
-			s.Repos[j].Stash = tk.repo.Stash
+			s.Repos[j].Stash, s.Repos[j].Earlier = tk.repo.Stash, tk.repo.Earlier
+		case tk.repo.Earlier == "":
+			s.Repos[j].Earlier = tk.repo.Stash
 		default:
-			steps[i].Message += " · work set aside for " + tk.from.Key + " is still in git stash"
+			steps[i].Message += " · older work set aside for " + tk.from.Key + " is still in git stash"
+			s.Repos[j].Earlier = tk.repo.Stash
 		}
 		a.emit("tester-step", steps[i])
 	}
@@ -692,6 +703,33 @@ func (a *App) TesterChecks(key string, checks []testrun.Check) error {
 		return err
 	}
 	s.Checks = checks
+	return a.testStore().Save(st)
+}
+
+// TesterDiscard throws away testing's uncommitted changes in repo, so it can go back.
+func (a *App) TesterDiscard(key, repo string) error {
+	a.testMu.Lock()
+	defer a.testMu.Unlock()
+	_, s, err := a.session(key)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
+	defer cancel()
+	return testrun.Discard(ctx, s, repo)
+}
+
+// TesterForget drops a repo whose folder is gone from key's test.
+func (a *App) TesterForget(key, repo string) error {
+	a.testMu.Lock()
+	defer a.testMu.Unlock()
+	st, s, err := a.session(key)
+	if err != nil {
+		return err
+	}
+	if err := testrun.Forget(s, repo); err != nil {
+		return err
+	}
 	return a.testStore().Save(st)
 }
 
@@ -817,14 +855,24 @@ func verdictComment(note string, checks []testrun.Check, files []string) string 
 		parts = append(parts, strings.Join(lines, "\n"))
 	}
 	if len(files) > 0 {
-		parts = append(parts, "Attached: "+strings.Join(files, ", "))
+		parts = append(parts, "Attaching: "+strings.Join(files, ", "))
 	}
 	return strings.Join(parts, "\n\n")
 }
 
+// VerdictResult is what recording a verdict did. Problems are the parts that
+// failed after the ticket moved, such as an attachment Jira refused.
+type VerdictResult struct {
+	Message  string   `json:"message"`
+	Problems []string `json:"problems"`
+}
+
 // TesterVerdict moves the ticket under test along the chosen transition,
-// attaches the files, comments, and records the verdict for the history.
-func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
+// comments, attaches the files, and records the verdict for the history.
+
+func (a *App) TesterVerdict(req VerdictRequest) (VerdictResult, error) {
+	a.testBusy.Add(1)
+	defer a.testBusy.Add(-1)
 	id, note := req.ID, req.Note
 	a.testMu.Lock()
 	locked := true
@@ -835,35 +883,35 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 	}()
 	st, s, err := a.session(req.Key)
 	if err != nil {
-		return "", err
+		return VerdictResult{}, err
 	}
 	ref, err := a.ticketRef(s.Key, s.URL)
 	if err != nil {
-		return "", err
+		return VerdictResult{}, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 	defer cancel()
 	c := a.jiraClient()
 	ts, err := c.Transitions(ctx, ref)
 	if err != nil {
-		return "", err
+		return VerdictResult{}, err
 	}
 	i := slices.IndexFunc(ts, func(t jira.Transition) bool { return t.ID == id })
 	if i < 0 {
-		return "", fmt.Errorf("%s can't make that move any more: its status may have changed", s.Key)
+		return VerdictResult{}, fmt.Errorf("%s can't make that move any more: its status may have changed", s.Key)
 	}
 	t := ts[i]
 	files := make([][]byte, len(req.Files))
 	for i, f := range req.Files {
 		if files[i], err = base64.StdEncoding.DecodeString(f.Data); err != nil {
-			return "", fmt.Errorf("reading %s: %w", f.Name, err)
+			return VerdictResult{}, fmt.Errorf("reading %s: %w", f.Name, err)
 		}
 	}
 	if err := c.Transition(ctx, ref, id); err != nil {
-		return "", err
+		return VerdictResult{}, err
 	}
 	s.Verdict = &testrun.Verdict{Name: t.Name, To: t.To, Outcome: outcomeOf(t), Note: strings.TrimSpace(note)}
-	var attached, problems []string
+	problems := []string{}
 	if err := a.testStore().Save(st); err != nil {
 		problems = append(problems, "the verdict wasn't saved: "+err.Error())
 	}
@@ -874,36 +922,36 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 	// The verdict is recorded; uploads can take minutes and mustn't hold up builds or a finish.
 	a.testMu.Unlock()
 	locked = false
-	msg := s.Key + " moved to " + t.To
-	// Each upload and the comment get their own deadline: a large recording mustn't use up the comment's.
+	out := VerdictResult{Message: s.Key + " moved to " + t.To}
+	out.Problems = problems
+	var checks []testrun.Check
+	if req.WithChecks {
+		checks = s.Checks
+	}
+	names := make([]string, len(req.Files))
+	for i, f := range req.Files {
+		names[i] = f.Name
+	}
+	// The comment goes first: it carries the tester's reason, which mustn't wait on, or be lost to, a slow upload.
+	if text := verdictComment(note, checks, names); text != "" {
+		cctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		err := c.Comment(cctx, ref, text)
+		cancel()
+		if err != nil {
+			out.Problems = append(out.Problems, "the comment wasn't added: "+err.Error())
+		} else {
+			out.Message += ", with a comment"
+		}
+	}
 	for i, f := range req.Files {
 		actx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
 		err := c.Attach(actx, ref, f.Name, files[i])
 		cancel()
 		if err != nil {
-			problems = append(problems, f.Name+" wasn't attached: "+err.Error())
-		} else {
-			attached = append(attached, f.Name)
+			out.Problems = append(out.Problems, f.Name+" wasn't attached: "+err.Error())
 		}
 	}
-	var checks []testrun.Check
-	if req.WithChecks {
-		checks = s.Checks
-	}
-	if text := verdictComment(note, checks, attached); text != "" {
-		cctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
-		err := c.Comment(cctx, ref, text)
-		cancel()
-		if err != nil {
-			problems = append(problems, "the comment wasn't added: "+err.Error())
-		} else {
-			msg += ", with a comment"
-		}
-	}
-	if len(problems) > 0 {
-		msg += ", but " + strings.Join(problems, "; ")
-	}
-	return msg, nil
+	return out, nil
 }
 
 type TestFinish struct {
@@ -914,6 +962,8 @@ type TestFinish struct {
 // TesterFinish puts key's repos under test back on their base. Repos that
 // can't go back stay in the session for another try.
 func (a *App) TesterFinish(key string) (TestFinish, error) {
+	a.testBusy.Add(1)
+	defer a.testBusy.Add(-1)
 	a.testMu.Lock()
 	defer a.testMu.Unlock()
 	st, s, err := a.session(key)

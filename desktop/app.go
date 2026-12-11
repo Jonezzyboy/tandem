@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jonezzyboy/tandem/internal/change"
@@ -84,7 +85,9 @@ type App struct {
 
 	restoreOnce sync.Once
 	// testMu serialises tester-mode switches, so two can't race on the repos.
-	testMu   sync.Mutex
+	testMu sync.Mutex
+	// testBusy counts tester starts, finishes and verdicts running, which quitting would cut short.
+	testBusy atomic.Int32
 	queue    *TesterQueue
 	queueAt  time.Time
 	queueGen int

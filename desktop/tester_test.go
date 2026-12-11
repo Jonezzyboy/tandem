@@ -116,7 +116,7 @@ func TestChecklist(t *testing.T) {
 
 func TestVerdictComment(t *testing.T) {
 	checks := []testrun.Check{{Text: "MM/YY", Done: true}, {Group: "Confirmation", Text: "badge"}}
-	want := "Badge wrong.\n\nChecked:\n[x] MM/YY\n\nConfirmation:\n[ ] badge\n\nAttached: a.png"
+	want := "Badge wrong.\n\nChecked:\n[x] MM/YY\n\nConfirmation:\n[ ] badge\n\nAttaching: a.png"
 	if got := verdictComment(" Badge wrong. ", checks, []string{"a.png"}); got != want {
 		t.Errorf("comment = %q", got)
 	}
@@ -170,7 +170,10 @@ func TestAlsoBuildAddsOtherReposWhenUnderTest(t *testing.T) {
 	}
 }
 
-func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
+// testerFixture is an app with root holding a tester's clone of acme/api,
+// whose origin has DEV-1 and DEV-2 branches.
+func testerFixture(t *testing.T) (*App, string) {
+	t.Helper()
 	base := t.TempDir()
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(base, "gitconfig"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -200,6 +203,37 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	a := NewApp(change.Store{Home: filepath.Join(base, "home")}, []string{root})
 	a.ctx = context.Background()
 	a.emit = func(string, any) {}
+	return a, api
+}
+
+func startTesting(t *testing.T, a *App, key string) []testrun.Step {
+	t.Helper()
+	steps, err := a.TesterStart(TestStartRequest{Key: key, Repos: []StartRepo{{Name: "acme/api", Branch: key}}, SetAside: true})
+	if err != nil || len(steps) != 1 || !steps[0].OK {
+		t.Fatalf("start %s: %+v %v", key, steps, err)
+	}
+	return steps
+}
+
+func TestTesterTakeoverReturnsTheRepoToTheTestersBranchWithTheirWork(t *testing.T) {
+	a, api := testerFixture(t)
+	sh(t, api, "git", "switch", "--quiet", "-c", "mine")
+	put(t, filepath.Join(api, "app.txt"), "mine\n", 0o644)
+	startTesting(t, a, "DEV-1")
+	put(t, filepath.Join(api, "DEV-1.txt"), "left by testing\n", 0o644)
+	startTesting(t, a, "DEV-2")
+	for _, key := range []string{"DEV-2", "DEV-1"} {
+		if fin, err := a.TesterFinish(key); err != nil || !fin.Done {
+			t.Fatalf("finish %s: %+v %v", key, fin, err)
+		}
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || sh(t, api, "git", "branch", "--show-current") != "mine" {
+		t.Errorf("app.txt %q on %s", got, sh(t, api, "git", "branch", "--show-current"))
+	}
+}
+
+func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
+	a, api := testerFixture(t)
 	start := func(key string) []testrun.Step {
 		t.Helper()
 		steps, err := a.TesterStart(TestStartRequest{Key: key, Repos: []StartRepo{{Name: "acme/api", Branch: key}}, SetAside: true})
