@@ -63,6 +63,12 @@ type Repo struct {
 	Branch string `json:"branch,omitempty"`
 	// Stash is the commit of the stash holding work set aside to switch.
 	Stash string `json:"stash,omitempty"`
+	// Earlier is a stash set aside by a change this repo was taken from, put
+	// back after Stash.
+	Earlier string `json:"earlier,omitempty"`
+	// From is the branch checked out before testing, which End returns to;
+	// empty means the repo's default branch.
+	From string `json:"from,omitempty"`
 	// Tested is the commit that was checked out when testing ended.
 	Tested string `json:"tested,omitempty"`
 	// Workspaces are the module directories, relative to Dir, where LinkGo
@@ -238,6 +244,9 @@ type Step struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message"`
 	SHA     string `json:"sha"`
+	// Reason says why a repo couldn't go back, when it has a fix: "dirty" for
+	// changes from testing, "missing" for a folder that's gone.
+	Reason string `json:"reason,omitempty"`
 }
 
 type Options struct {
@@ -302,6 +311,9 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 		}
 		notes = append(notes, "fetched")
 	}
+	if cur := gitx.CurrentBranch(ctx, r.Dir); cur != branch {
+		r.From = cur
+	}
 	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && gitx.CurrentBranch(ctx, r.Dir) != branch {
 		if !o.SetAside {
 			return fail(fmt.Sprintf("%d uncommitted files: commit or set them aside first", dirty))
@@ -316,10 +328,14 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 	}
 	warning, err := switchTo(ctx, r.Dir, branch)
 	if err != nil {
+		msg := core.FirstLine(err.Error())
+		// Its own context: the switch may have failed because ctx ran out.
 		if r.Stash != "" {
-			restore(ctx, r.Dir, r.Stash)
+			if rerr := restore(context.WithoutCancel(ctx), r.Dir, r.Stash); rerr != nil {
+				msg += " · your uncommitted work is still in git stash: " + core.FirstLine(rerr.Error())
+			}
 		}
-		return fail(core.FirstLine(err.Error()))
+		return fail(msg)
 	}
 	notes = append(notes, "switched to "+branch)
 	if warning != "" {
@@ -482,7 +498,7 @@ func End(ctx context.Context, s *Session) ([]Step, []Repo) {
 			if gitx.CurrentBranch(ctx, r.Dir) == r.branch(s.Key) {
 				s.Repos[i].Tested, _ = gitx.Run(ctx, r.Dir, "rev-parse", "HEAD")
 			}
-			steps[i] = end(ctx, r)
+			steps[i] = end(ctx, r, r.branch(s.Key))
 		})
 	}
 	wg.Wait()
@@ -498,8 +514,18 @@ func End(ctx context.Context, s *Session) ([]Step, []Repo) {
 	return steps, left
 }
 
-func end(ctx context.Context, r Repo) Step {
+func end(ctx context.Context, r Repo, branch string) Step {
 	st := Step{Repo: r.Name, Done: true}
+	if _, err := os.Stat(r.Dir); errors.Is(err, fs.ErrNotExist) {
+		st.Message, st.Reason = r.Dir+" no longer exists: forget it to finish", "missing"
+		return st
+	}
+	// An earlier end that restored the work but stopped before the session was
+	// saved (the app quit) left the repo back and its stash gone.
+	if r.Stash != "" && gitx.CurrentBranch(ctx, r.Dir) != branch && !stashed(ctx, r.Dir, r.Stash) {
+		st.OK, st.Message, st.SHA = true, "already back, with your uncommitted work", short(ctx, r.Dir, "HEAD")
+		return st
+	}
 	// go.mod and go.sum that unlinkGo stashes don't count, but it waits for
 	// this check so a repo that stays under test keeps its go.work.
 	var putBack []string
@@ -509,7 +535,7 @@ func end(ctx context.Context, r Repo) Step {
 		}
 	}
 	if dirty := uncommitted(ctx, r.Dir, putBack...); dirty > 0 {
-		st.Message = fmt.Sprintf("%d uncommitted files from testing: commit or discard them, then try again", dirty)
+		st.Message, st.Reason = fmt.Sprintf("%d uncommitted files from testing: commit or discard them, then try again", dirty), "dirty"
 		return st
 	}
 	restored, err := unlinkGo(ctx, r)
@@ -527,28 +553,80 @@ func end(ctx context.Context, r Repo) Step {
 		st.Message = core.FirstLine(err.Error())
 		return st
 	}
-	if err := gitx.Switch(ctx, r.Dir, base.Branch); err != nil {
+	target := base.Branch
+	if r.From != "" && r.From != branch && gitx.RefExists(ctx, r.Dir, "refs/heads/"+r.From) {
+		target = r.From
+	}
+	if err := gitx.Switch(ctx, r.Dir, target); err != nil {
 		st.Message = core.FirstLine(err.Error())
 		return st
 	}
-	notes = append([]string{"on " + base.Branch}, notes...)
-	if base.Ref != base.Branch {
-		before := short(ctx, r.Dir, "HEAD")
-		if _, err := gitx.Run(ctx, r.Dir, "merge", "--ff-only", "--quiet", base.Ref); err != nil {
-			notes = append(notes, "local "+base.Branch+" has its own commits, so it wasn't updated")
-		} else if n, err := gitx.Run(ctx, r.Dir, "rev-list", "--count", before+"..HEAD"); err == nil && n != "0" {
-			notes = append(notes, "pulled "+n+" new commits")
+	notes = append([]string{"on " + target}, notes...)
+	// Work goes back before the branch moves on: the stash was made against
+	// what's checked out now, so it applies cleanly, and a catch-up that would
+	// touch it is refused rather than conflicting.
+	back := true
+	// Earlier is the tester's own work; Stash, after a takeover, is what the
+	// other test left, which is likelier to clash.
+	for _, sha := range []string{r.Earlier, r.Stash} {
+		if sha == "" {
+			continue
 		}
-	}
-	if r.Stash != "" {
-		if err := restore(ctx, r.Dir, r.Stash); err != nil {
-			notes = append(notes, "your set-aside work is still stashed: "+core.FirstLine(err.Error()))
+		if !back {
+			notes = append(notes, "more set-aside work is still in git stash")
+			break
+		}
+		if err := restore(ctx, r.Dir, sha); err != nil {
+			back = false
+			notes = append(notes, "your set-aside work is still in git stash: "+core.FirstLine(err.Error()))
 		} else {
 			notes = append(notes, "your uncommitted work is back")
 		}
 	}
+	if target == base.Branch && base.Ref != base.Branch {
+		before := short(ctx, r.Dir, "HEAD")
+		if _, err := gitx.Run(ctx, r.Dir, "merge", "--ff-only", "--quiet", base.Ref); err != nil {
+			notes = append(notes, "local "+base.Branch+" wasn't updated, as it has its own commits or your work is in the way")
+		} else if n, err := gitx.Run(ctx, r.Dir, "rev-list", "--count", before+"..HEAD"); err == nil && n != "0" {
+			notes = append(notes, "pulled "+n+" new commits")
+		}
+	}
 	st.OK, st.Message, st.SHA = true, strings.Join(notes, " · "), short(ctx, r.Dir, "HEAD")
 	return st
+}
+
+// Discard throws away the uncommitted changes to tracked files in repo name
+// of s, such as build output a repo commits, so it can go back. Work set aside
+// when testing began is in its stash and unaffected.
+func Discard(ctx context.Context, s *Session, name string) error {
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	if i < 0 {
+		return fmt.Errorf("%s isn't under test for %s", name, s.Key)
+	}
+	r := s.Repos[i]
+	if gitx.CurrentBranch(ctx, r.Dir) != r.branch(s.Key) {
+		return fmt.Errorf("%s isn't on %s, so its changes may not be from testing", name, r.branch(s.Key))
+	}
+	// Testing began on this branch, so nothing was set aside and the changes may predate it.
+	if r.From == "" {
+		return fmt.Errorf("%s was already on %s when testing began, so these changes may be yours: commit or stash them yourself", name, r.branch(s.Key))
+	}
+	_, err := gitx.Run(ctx, r.Dir, "restore", "--staged", "--worktree", "--source=HEAD", "--", ".")
+	return err
+}
+
+// Forget drops repo name from s when its folder no longer exists, so testing
+// can end without it.
+func Forget(s *Session, name string) error {
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	if i < 0 {
+		return fmt.Errorf("%s isn't under test for %s", name, s.Key)
+	}
+	if _, err := os.Stat(s.Repos[i].Dir); !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s is still at %s: go back to main instead", name, s.Repos[i].Dir)
+	}
+	s.Repos = slices.Delete(s.Repos, i, i+1)
+	return nil
 }
 
 // Commit is one commit on a change's branch.
@@ -611,6 +689,12 @@ func stash(ctx context.Context, dir, message string, paths ...string) (string, e
 		return after, nil
 	}
 	return "", nil
+}
+
+// stashed reports whether the stash whose commit is sha is still in the list.
+func stashed(ctx context.Context, dir, sha string) bool {
+	list, err := gitx.Run(ctx, dir, "stash", "list", "--format=%H")
+	return err != nil || slices.Contains(strings.Split(list, "\n"), sha)
 }
 
 // restore pops the stash whose commit is sha, wherever later stashes have

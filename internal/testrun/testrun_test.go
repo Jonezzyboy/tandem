@@ -222,7 +222,7 @@ func TestReleaseHandsARepoToAnotherChange(t *testing.T) {
 	if !steps[0].OK || git(t, api, "branch", "--show-current") != "DEV-2" {
 		t.Fatalf("steps = %+v", steps)
 	}
-	b.Repos[0].Stash = r.Stash
+	b.Repos[0].Stash, b.Repos[0].From = r.Stash, r.From
 	if _, left := End(ctx, b); len(left) != 0 {
 		t.Fatalf("left = %+v", left)
 	}
@@ -388,5 +388,99 @@ func TestStashSavingNothingIgnoresAnOlderStash(t *testing.T) {
 	write(t, filepath.Join(dir, "app.txt"), "new\n")
 	if sha, err := stash(ctx, dir, "work"); err != nil || sha != git(t, dir, "rev-parse", "refs/stash") {
 		t.Fatalf("stash = %q, %v; want the new stash", sha, err)
+	}
+}
+
+func TestEndReturnsToTheTestersOwnBranchWithTheirWork(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	git(t, api, "switch", "--quiet", "-c", "mine")
+	write(t, filepath.Join(api, "app.txt"), "wip\n")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
+	if _, left := End(ctx, s); len(left) != 0 {
+		t.Fatalf("left = %+v", left)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" || git(t, api, "branch", "--show-current") != "mine" {
+		t.Errorf("app.txt %q on %s", got, git(t, api, "branch", "--show-current"))
+	}
+}
+
+func TestEndPutsWorkBackBeforeCatchingUpWithMain(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, dev, api := f.repo("api")
+	write(t, filepath.Join(api, "app.txt"), "wip\n")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
+	git(t, dev, "switch", "--quiet", "main")
+	f.commit(dev, "app.txt", "v2\n", "main moves on")
+	git(t, dev, "push", "--quiet", "origin", "main")
+
+	steps, left := End(ctx, s)
+	if len(left) != 0 || !strings.Contains(steps[0].Message, "your uncommitted work is back") {
+		t.Fatalf("steps = %+v", steps)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" {
+		t.Errorf("app.txt = %q, want the tester's work without conflict markers", got)
+	}
+}
+
+func TestEndAfterAQuitMidwayCountsTheRepoAsBack(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	write(t, filepath.Join(api, "app.txt"), "wip\n")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
+	git(t, api, "switch", "--quiet", "main")
+	git(t, api, "stash", "pop", "--quiet")
+
+	steps, left := End(ctx, s)
+	if len(left) != 0 || !strings.Contains(steps[0].Message, "already back") {
+		t.Fatalf("steps = %+v", steps)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" {
+		t.Errorf("app.txt = %q", got)
+	}
+}
+
+func TestDiscardAndForgetUnstickATest(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	_, _, web := f.repo("web")
+	write(t, filepath.Join(api, "app.txt"), "wip\n")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}, {Name: "acme/web", Dir: web}}, Options{SetAside: true})
+	write(t, filepath.Join(api, "feature.txt"), "built\n")
+	if err := Forget(s, "acme/api"); err == nil {
+		t.Error("forgot a repo whose folder is still there")
+	}
+	if err := Discard(ctx, s, "acme/api"); err != nil {
+		t.Fatal(err)
+	}
+	os.RemoveAll(web)
+	if err := Forget(s, "acme/web"); err != nil {
+		t.Fatal(err)
+	}
+	if _, left := End(ctx, s); len(left) != 0 {
+		t.Fatalf("left = %+v", left)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" {
+		t.Errorf("discard reached the set-aside work: app.txt = %q", got)
+	}
+}
+
+func TestDiscardRefusesChangesFromBeforeTestingBegan(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	git(t, api, "fetch", "--quiet")
+	git(t, api, "switch", "--quiet", "DEV-1")
+	write(t, filepath.Join(api, "feature.txt"), "mine\n")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
+	if err := Discard(ctx, s, "acme/api"); err == nil || !strings.Contains(err.Error(), "may be yours") {
+		t.Fatalf("discard = %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "feature.txt")); string(got) != "mine\n" {
+		t.Errorf("feature.txt = %q", got)
 	}
 }
