@@ -506,6 +506,12 @@ html[data-theme='brutal'] .sheet {
   border-radius: 10px;
   box-shadow: 8px 8px 0 var(--line);
 }
+html[data-theme='brutal'] .viewed-bar {
+  height: 10px;
+  border: 2px solid var(--line);
+  border-radius: 0;
+  background: #fff;
+}
 /* Review threads: one outlined list, each PR's threads as flat outlined cards inside it. */
 html[data-theme='brutal'] .leg-list {
   border: 2px solid var(--line);

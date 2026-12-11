@@ -96,8 +96,11 @@
     </div>
     <div class="top-end">
       {#if legs}
-        <button class="btn small" aria-pressed={grouped} onclick={toggleGrouped} title="Fold folders with several changed files into one row">{grouped ? 'Grouped by folder' : 'Group by folder'}</button>
-        <span class="small muted">{viewedCount} of {entries.length} files viewed · <span class="ok">+{added}</span> <span class="warn">−{deleted}</span> across {legs.length} {legs.length === 1 ? 'leg' : 'legs'}</span>
+        <span class="small progress" class:all={entries.length > 0 && viewedCount === entries.length}>
+          <span class="viewed-bar" aria-hidden="true"><span style:transform="scaleX({entries.length ? viewedCount / entries.length : 0})"></span></span>
+          <span><span class="mono">{viewedCount}</span> of <span class="mono">{entries.length}</span> viewed</span>
+        </span>
+        <span class="small muted"><span class="mono ok">+{added}</span> <span class="mono warn">−{deleted}</span> · {legs.length} {legs.length === 1 ? 'leg' : 'legs'}</span>
       {/if}
       <button class="icon-btn" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
     </div>
@@ -107,6 +110,7 @@
   {:else}
     <div class="body">
       <nav class="files" aria-label="Changed files">
+        <label class="small group-toggle" title="Fold folders with several changed files into one row"><input type="checkbox" checked={grouped} onchange={toggleGrouped} />Group by folder</label>
         {#each legs as l (l.leg)}
           <div class="leg">
             <div class="eyebrow leg-name">{step(l.level)} · {l.leg}</div>
@@ -168,7 +172,11 @@
   }
   .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .top-end { display: flex; align-items: center; gap: 12px; }
-  .top-end .btn[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent-text); }
+  .progress { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
+  .progress.all { color: var(--ok-text); }
+  .viewed-bar { width: 96px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  .viewed-bar > span { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
+  .group-toggle { display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--text-2); }
   h2 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 24px; }
   .small { font-size: 12.5px; }
   .loading { display: flex; align-items: center; gap: 8px; margin: 0; }
@@ -196,6 +204,9 @@
   .viewed { display: flex; align-items: center; gap: 6px; color: var(--text-2); }
   .viewed input { margin: 0; }
   .pane p { margin: 0; }
+  @media (prefers-reduced-motion: reduce) {
+    .viewed-bar > span { transition: none; }
+  }
   .code { flex: none; border: 1px solid var(--line); border-radius: 8px; background: var(--log-bg); font-size: 12.5px; line-height: 20px; overflow-x: auto; }
   .row { display: flex; padding: 0 12px; white-space: pre; min-width: max-content; }
   .row.add { background: var(--ok-bg); }
