@@ -100,9 +100,13 @@
   let unsticking = $state('')
   // Discarding asks first by a second click, as removing a leg does elsewhere.
   let confirmDiscard = $state('')
+  let disarm: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(disarm))
   async function unstick(repo: string, how: 'discard' | 'forget') {
+    clearTimeout(disarm)
     if (how === 'discard' && confirmDiscard !== repo) {
       confirmDiscard = repo
+      disarm = setTimeout(() => (confirmDiscard = ''), 5000)
       return
     }
     confirmDiscard = ''
@@ -162,6 +166,11 @@
   const newCommits = $derived((plan?.changes ?? []).reduce((n, c) => n + c.commits.length, 0))
 
   let choice = $state<VerdictOption | null>(null)
+  let noteEl = $state<HTMLTextAreaElement>()
+  function pick(v: VerdictOption) {
+    choice = choice?.id === v.id ? null : v
+    if (choice?.outcome === 'failed') noteEl?.focus()
+  }
   let moreMoves = $state(false)
   const mainVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome !== 'moved'))
   const otherVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome === 'moved'))
@@ -284,7 +293,7 @@
         <h1>{switching ? `Switching to ${id}` : title || id}</h1>
       </div>
       <div class="actions" style="--wails-draggable: no-drag">
-        {#if session && !switching}
+        {#if session && !switching && !recorded}
           {#if confirmNoVerdict}
             <span class="small warn" role="status">No result recorded: {id} stays where it is in Jira.</span>
             <button class="btn" onclick={() => (confirmNoVerdict = false)}>Keep testing</button>
@@ -304,7 +313,7 @@
       {#each STEPS as label, i (label)}
         <li class:done={i < step} class:current={i === step} aria-current={i === step ? 'step' : undefined}>
           {#if i}<span class="line" aria-hidden="true"></span>{/if}
-          <span class="num">{i < step ? '✓' : i + 1}</span>{label}
+          <span class="num">{#if i < step}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{label}
         </li>
       {/each}
     </ol>
@@ -388,27 +397,27 @@
         </div>
       {/if}
       {#if stuck.length}
-        <div class="banner">
+        <div class="banner stuck">
           <Icon name="alert" />
-          <span class="grow selectable">
-            {#each stuck as s, i (s.repo)}{i ? ' · ' : ''}<span class="mono">{shortRepo(s.repo)}</span> couldn't go back: {s.message}{/each}
-          </span>
-        </div>
-        <div class="row-actions">
-          {#each stuck as s (s.repo)}
-            {#if s.reason === 'dirty'}
-              <button class="btn small" disabled={unsticking === s.repo} class:warn={confirmDiscard === s.repo} onclick={() => unstick(s.repo, 'discard')}>{confirmDiscard === s.repo ? `Throw away ${shortRepo(s.repo)}'s changes from testing?` : `Discard testing changes in ${shortRepo(s.repo)}`}</button>
-            {:else if s.reason === 'missing'}
-              <button class="btn small" disabled={unsticking === s.repo} onclick={() => unstick(s.repo, 'forget')}>Forget {shortRepo(s.repo)}</button>
-            {/if}
-          {/each}
+          <div class="grow stuck-list">
+            {#each stuck as s (s.repo)}
+              <div class="stuck-row">
+                <span class="grow selectable"><span class="mono">{shortRepo(s.repo)}</span> couldn't go back: {s.message}</span>
+                {#if s.reason === 'dirty'}
+                  <button class="btn small" disabled={unsticking === s.repo} class:warn={confirmDiscard === s.repo} onclick={() => unstick(s.repo, 'discard')}>{confirmDiscard === s.repo ? 'Throw these changes away?' : 'Discard testing changes'}</button>
+                {:else if s.reason === 'missing'}
+                  <button class="btn small" disabled={unsticking === s.repo} onclick={() => unstick(s.repo, 'forget')}>Forget it</button>
+                {/if}
+              </div>
+            {/each}
+          </div>
         </div>
       {/if}
 
       {#if session.repos.length}
         <section class="repo-card" aria-label="Repos">
           <div class="summary">
-            <span class="dot" class:bad={trouble.length > 0}></span>
+            <span class="dot" class:bad={trouble.length > 0} class:unknown={!tester.status.length}></span>
             <span>{session.repos.length} repo{session.repos.length === 1 ? '' : 's'} on <span class="mono">{id}</span></span>
             <span class="mono small muted prs">{session.repos.map((r) => { const pr = plan?.repos.find((p) => p.name === r.name)?.pr; return `${shortRepo(r.name)}${pr ? ` #${pr.number}` : ''}` }).join(' · ')}</span>
             {#if trouble.length}<span class="small warn-text">{trouble.join(' · ')}{checked && behind.length ? ' · ticked checks may need redoing' : ''}</span>{:else if tester.statusLoading}<span class="small muted">checking…</span>{/if}
@@ -573,7 +582,7 @@
   {#if session && !switching}
     <section class="dock" class:dropping aria-label="Your verdict"
              ondragover={(e) => { e.preventDefault(); dropping = true }}
-             ondragleave={() => (dropping = false)}
+             ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) dropping = false }}
              ondrop={(e) => { e.preventDefault(); dropping = false; addFiles(e.dataTransfer?.files) }}>
       {#if recorded}
         {#if problems.length}
@@ -611,18 +620,19 @@
           <span class="eyebrow">Verdict</span>
           <label class="visually-hidden" for="t-note">{noteLabel}</label>
           <textarea id="t-note"
+                    bind:this={noteEl}
                     class="input note-input"
-                    rows={choice ? 3 : 1}
+                    rows={2}
                     bind:value={note}
                     onpaste={onPaste}
                     placeholder={choice?.outcome === 'failed' ? 'Steps to reproduce, what you expected, what happened' : choice?.outcome === 'passed' ? 'Browsers, pages or cases you covered' : 'What did you see? (needed for a fail)'}></textarea>
           <label class="btn small pick">
             <input type="file" accept="image/*,video/*,.log,.txt,.har" multiple onchange={(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
-            Attach screenshots{files.length ? ` (${files.length})` : ''}
+            Attach files{files.length ? ` (${files.length})` : ''}
           </label>
           <div class="choices" role="group" aria-label="How did {id} go? Each choice is a move in its Jira workflow.">
             {#each moreMoves || !mainVerdicts.length ? verdicts : mainVerdicts as v (v.id)}
-              <button class="btn small choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} disabled={recordingHere} onclick={() => (choice = choice?.id === v.id ? null : v)}>
+              <button class="btn small choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} disabled={recordingHere} onclick={() => pick(v)}>
                 <Icon name={v.outcome === 'passed' ? 'check' : v.outcome === 'failed' ? 'x' : 'send'} size={14} />{v.name} → {v.to}
               </button>
             {/each}
@@ -632,7 +642,7 @@
           </div>
         </div>
         {#if files.length}
-          <div class="dock-row files">
+          <div class="dock-row files appear">
             {#each files as file, i (i)}
               <div class="file">
                 {#if file.image}<img src={file.url} alt="" />{:else}<Icon name="code" />{/if}
@@ -643,7 +653,7 @@
           </div>
         {/if}
         {#if choice}
-          <div class="dock-row">
+          <div class="dock-row appear">
             {#if checks.length}
               <label class="then"><input type="checkbox" bind:checked={withChecks} />Add the checklist to the comment</label>
             {/if}
@@ -651,10 +661,11 @@
             <span class="grow small muted">{reading ? 'Reading attachments…' : choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Added to the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
             <button class="btn record {choice.outcome}" disabled={!canRecord || recordingHere || !!tester.finishing} onclick={record}>
               <Icon name={recordingHere || tester.finishing === id || reading ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing === id || reading > 0} />
-              {choice.name}: move to {choice.to}{thenBack ? ' and go back' : ''}
+              {choice.name} → {choice.to}
             </button>
           </div>
-        {:else}
+        {/if}
+        {#if !files.length}
           <span class="small muted hint">Paste screenshots into the note, or drop files here.</span>
         {/if}
       {/if}
@@ -753,6 +764,7 @@
   .summary .prs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
   .dot.bad { background: var(--warn); }
+  .dot.unknown { background: var(--muted); }
   .repos { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .repos.inset { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: var(--bg); }
   .row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1.5fr); gap: 14px; padding: 12px 16px; align-items: center; border-top: 1px solid var(--line); font-size: 13px; }
@@ -779,6 +791,10 @@
   .panel .bar { width: 120px; }
   .step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); font-size: 13px; }
   .row-actions { display: flex; gap: 8px; }
+  .banner.stuck { align-items: flex-start; }
+  .banner.stuck > :global(svg) { margin-top: 7px; }
+  .stuck-row { display: flex; gap: 12px; align-items: center; }
+  .stuck-list { display: flex; flex-direction: column; gap: 6px; }
 
   .items { display: flex; flex-direction: column; }
   .check { display: flex; gap: 12px; align-items: flex-start; padding: 9px 2px; border-top: 1px solid var(--line); font-size: 13.5px; line-height: 1.45; color: var(--text-2); }
@@ -824,7 +840,16 @@
   .pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .pick:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  .appear { transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out); }
+  @starting-style {
+    .appear { opacity: 0; transform: translateY(4px); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .bar > div { transition: none; }
+    .appear { transition: opacity 150ms var(--ease-out); }
+    @starting-style {
+      .appear { transform: none; }
+    }
   }
 </style>
