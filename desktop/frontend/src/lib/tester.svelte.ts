@@ -15,7 +15,8 @@ export const tester = $state({
   starting: '',
   steps: {} as Record<string, TestStep>,
   pulling: false,
-  finishing: false,
+  // The change whose repos are going back to main.
+  finishing: '',
   // The change whose verdict is being recorded; its uploads can take minutes.
   recording: '',
   // The last finished test, shown on the home page until dismissed: the
@@ -238,7 +239,7 @@ export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
     fail(`${key}'s result is still being recorded: go back once it finishes`)
     return false
   }
-  tester.finishing = true
+  tester.finishing = key
   try {
     const outcome = await api.testerFinish(key)
     tester.finished = { key: current.key, verdict: verdictMsg, outcome }
@@ -254,7 +255,7 @@ export async function finish(key: string, verdictMsg = ''): Promise<boolean> {
     fail(e)
     return false
   } finally {
-    tester.finishing = false
+    tester.finishing = ''
   }
 }
 
