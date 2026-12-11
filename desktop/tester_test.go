@@ -228,8 +228,11 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || sh(t, api, "git", "branch", "--show-current") != "main" {
 		t.Errorf("after DEV-2: app.txt %q", got)
 	}
-	if fin, err := a.TesterFinish("DEV-1"); err != nil || !fin.Done {
-		t.Fatalf("finish DEV-1: %+v %v", fin, err)
+	// A shares file that can't be written mustn't keep the finished session, whose stash is already restored.
+	os.Remove(filepath.Join(a.store.Home, sharesFile))
+	put(t, filepath.Join(a.store.Home, sharesFile, "block"), "", 0o644)
+	if fin, err := a.TesterFinish("DEV-1"); err == nil || !fin.Done {
+		t.Fatalf("finish DEV-1 with an unwritable shares file: %+v %v", fin, err)
 	}
 	if st, _ := a.TesterState(); len(st.Sessions) != 0 || len(st.History) != 2 || len(st.Last("DEV-1").Repos) != 1 {
 		t.Errorf("state after both: %+v", st)

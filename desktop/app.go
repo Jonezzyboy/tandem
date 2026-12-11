@@ -59,7 +59,9 @@ type App struct {
 	builds map[string]*runningBuild
 	// goup records each automatic go get by change, leg, dir, module and rev,
 	// with its error ("" on success), so one merge commit is tried once.
-	goup     map[string]string
+	goup map[string]string
+	// checking holds the ids of changes whose local checks are running.
+	checking map[string]bool
 	settings Settings
 	account  *Account
 	// active is whether the window has focus; send delivers a notification.
@@ -75,6 +77,8 @@ type App struct {
 	// histMu serialises history files, sharesMu the shared-changes file.
 	histMu   sync.Mutex
 	sharesMu sync.Mutex
+	// settingsMu keeps each settings save's file write and in-memory copy together.
+	settingsMu sync.Mutex
 	// reviewers are suggestions by the change's sorted repos.
 	reviewers map[string]reviewerCache
 
@@ -100,6 +104,7 @@ func NewApp(store change.Store, roots []string) *App {
 		trains:    map[string]context.CancelFunc{},
 		builds:    map[string]*runningBuild{},
 		goup:      map[string]string{},
+		checking:  map[string]bool{},
 		reviewers: map[string]reviewerCache{},
 		settings:  defaultSettings(),
 	}
@@ -231,6 +236,46 @@ func (a *App) claim(id string) (func(), error) {
 	return lock.Unlock, nil
 }
 
+var errChecking = errors.New("local checks are running in this change: try again once they finish")
+
+// claimFiles is claim for actions that rewrite the repos' files, which
+// running checks would read half-changed.
+func (a *App) claimFiles(id string) (func(), error) {
+	unlock, err := a.claim(id)
+	if err != nil {
+		return nil, err
+	}
+	if a.isChecking(id) {
+		unlock()
+		return nil, errChecking
+	}
+	return unlock, nil
+}
+
+func (a *App) isChecking(id string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.checking[id]
+}
+
+// startChecks marks id's checks as running. Checks don't hold the change's
+// lock, so publishing and editing go on meanwhile; claimFiles refuses instead.
+func (a *App) startChecks(id string) (func(), error) {
+	unlock, err := a.claimFiles(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	a.mu.Lock()
+	a.checking[id] = true
+	a.mu.Unlock()
+	return func() {
+		a.mu.Lock()
+		delete(a.checking, id)
+		a.mu.Unlock()
+	}, nil
+}
+
 func (a *App) refresh(id string, remote bool) {
 	key := id + ":local"
 	if remote {
@@ -336,25 +381,36 @@ func (a *App) savePRs(id string, found *change.Change) error {
 // goUp runs go get for pins whose upstream has merged, leaving go.mod and
 // go.sum for the user to commit. It skips legs off their branch or with
 // go.mod/go.sum edits of their own, and anything while an operation or train
-// holds the change.
+// holds the change or checks run.
 func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.ChangeView) bool {
 	lock := a.opLock(id)
 	if !lock.TryLock() {
 		return false
 	}
 	defer lock.Unlock()
+	if a.isChecking(id) {
+		return false
+	}
 	ran := false
 	for _, lv := range v.Legs {
 		l, err := c.Leg(lv.Repo)
 		if err != nil || !lv.OnBranch {
 			continue
 		}
+		// Decided before any go get, so the first pin's edit doesn't block a second in the same go.mod.
+		clean := map[string]bool{}
+		for _, p := range lv.Pins {
+			if _, ok := clean[p.Dir]; !ok {
+				clean[p.Dir] = core.ManifestsClean(ctx, l, p.Dir)
+			}
+			clean[p.Dir] = clean[p.Dir] || p.Applied
+		}
 		for _, p := range lv.Pins {
 			key := goupKey(id, lv.Repo, p)
 			a.mu.Lock()
 			_, tried := a.goup[key]
 			a.mu.Unlock()
-			if p.Applied || tried || !core.ManifestsClean(ctx, l, p.Dir) {
+			if p.Applied || tried || !clean[p.Dir] {
 				continue
 			}
 			_, _, err := core.PinTo(ctx, c, l, p.Dir, p.Module, p.Rev, false, "")
@@ -363,7 +419,7 @@ func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.Cha
 				msg = core.FirstLine(err.Error())
 				a.activity(id, lv.Name+": "+msg, "warn")
 			} else {
-				a.activity(id, fmt.Sprintf("%s: %s merged, so %s is now at %s (uncommitted)", lv.Name, p.Upstream, p.Module, short(p.Rev)), "ok")
+				a.activity(id, fmt.Sprintf("%s: %s merged, so %s is now at %s (uncommitted)", lv.Name, p.Upstream, p.Module, core.ShortSHA(p.Rev)), "ok")
 				a.notify(Note{Kind: notifyPins, Change: id, Body: fmt.Sprintf("%s merged, so %s now requires it. Commit & push to update the PR.", p.Upstream, lv.Name)})
 			}
 			a.mu.Lock()
@@ -377,13 +433,16 @@ func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.Cha
 
 // moveUp moves a part's legs off its parent once the parent's PRs merge,
 // reporting each outcome once. It skips while an operation or train holds the
-// change.
+// change or checks run.
 func (a *App) moveUp(ctx context.Context, id string) {
 	lock := a.opLock(id)
 	if !lock.TryLock() {
 		return
 	}
 	defer lock.Unlock()
+	if a.isChecking(id) {
+		return
+	}
 	c, err := a.store.Load(id)
 	if err != nil || c.Parent == "" {
 		return
@@ -600,7 +659,7 @@ type LegResult struct {
 }
 
 func (a *App) Sync(id string) ([]LegResult, error) {
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return nil, err
 	}
@@ -646,6 +705,11 @@ type CheckEvent struct {
 // streams each check's progress as "check" events. With changedOnly, a leg
 // still as it was when its checks last all passed is skipped.
 func (a *App) Check(id, leg string, changedOnly bool) ([]CheckEvent, error) {
+	unlock, err := a.startChecks(id)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	c, err := a.store.Load(id)
 	if err != nil {
 		return nil, err

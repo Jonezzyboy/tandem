@@ -279,6 +279,11 @@ func WriteFile(path string, data []byte) error {
 		tmp.Close()
 		return err
 	}
+	// Without it a crash soon after the rename can leave an empty file.
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}

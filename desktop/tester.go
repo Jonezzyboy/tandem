@@ -827,7 +827,12 @@ func verdictComment(note string, checks []testrun.Check, files []string) string 
 func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 	id, note := req.ID, req.Note
 	a.testMu.Lock()
-	defer a.testMu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			a.testMu.Unlock()
+		}
+	}()
 	st, s, err := a.session(req.Key)
 	if err != nil {
 		return "", err
@@ -866,9 +871,16 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 	a.queue = nil
 	a.queueGen++
 	a.mu.Unlock()
+	// The verdict is recorded; uploads can take minutes and mustn't hold up builds or a finish.
+	a.testMu.Unlock()
+	locked = false
 	msg := s.Key + " moved to " + t.To
+	// Each upload and the comment get their own deadline: a large recording mustn't use up the comment's.
 	for i, f := range req.Files {
-		if err := c.Attach(ctx, ref, f.Name, files[i]); err != nil {
+		actx, cancel := context.WithTimeout(a.ctx, 5*time.Minute)
+		err := c.Attach(actx, ref, f.Name, files[i])
+		cancel()
+		if err != nil {
 			problems = append(problems, f.Name+" wasn't attached: "+err.Error())
 		} else {
 			attached = append(attached, f.Name)
@@ -879,7 +891,10 @@ func (a *App) TesterVerdict(req VerdictRequest) (string, error) {
 		checks = s.Checks
 	}
 	if text := verdictComment(note, checks, attached); text != "" {
-		if err := c.Comment(ctx, ref, text); err != nil {
+		cctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+		err := c.Comment(cctx, ref, text)
+		cancel()
+		if err != nil {
 			problems = append(problems, "the comment wasn't added: "+err.Error())
 		} else {
 			msg += ", with a comment"
@@ -915,12 +930,10 @@ func (a *App) TesterFinish(key string) (TestFinish, error) {
 	if out.Done {
 		st.History = append([]testrun.Record{s.Record()}, st.History...)
 		st.Sessions = slices.DeleteFunc(st.Sessions, func(x *testrun.Session) bool { return x == s })
-		if err := a.dropShare(key); err != nil {
-			return out, err
-		}
 	} else {
 		s.Repos = left
 	}
+	// Saved first: the session's stashes are already restored, so it must not outlive a failed share drop.
 	if err := a.testStore().Save(st); err != nil {
 		return out, err
 	}
@@ -928,6 +941,11 @@ func (a *App) TesterFinish(key string) (TestFinish, error) {
 	a.queue = nil
 	a.queueGen++
 	a.mu.Unlock()
+	if out.Done {
+		if err := a.dropShare(key); err != nil {
+			return out, err
+		}
+	}
 	return out, nil
 }
 
@@ -1066,6 +1084,9 @@ type BuildEvent struct {
 // repos under test, emitting "tester-build" for each line of output and when
 // it ends.
 func (a *App) TesterBuild(key, repo, dir string) error {
+	// Held until the build is registered, so a finish switching the repos runs before or after it, never during.
+	a.testMu.Lock()
+	defer a.testMu.Unlock()
 	_, s, err := a.session(key)
 	if err != nil {
 		return err

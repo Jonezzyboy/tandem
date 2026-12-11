@@ -89,7 +89,7 @@ func (a *App) CanUndoSync(id string) []string {
 // git reset --keep so nothing uncommitted is lost. A leg that has moved on
 // since, by a new commit or a switch, is left alone.
 func (a *App) UndoSync(id string) ([]LegResult, error) {
-	unlock, err := a.claim(id)
+	unlock, err := a.claimFiles(id)
 	if err != nil {
 		return nil, err
 	}
@@ -130,5 +130,5 @@ func (a *App) undoLeg(c *change.Change, r rebased) LegResult {
 	if _, err := gitx.Run(a.ctx, dir, "reset", "--keep", r.Before); err != nil {
 		return LegResult{Leg: r.Leg, Message: core.FirstLine(err.Error())}
 	}
-	return LegResult{Leg: r.Leg, OK: true, Message: "back on " + short(r.Before) + ", as before the sync"}
+	return LegResult{Leg: r.Leg, OK: true, Message: "back on " + core.ShortSHA(r.Before) + ", as before the sync"}
 }
