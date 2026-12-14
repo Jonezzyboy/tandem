@@ -121,8 +121,8 @@
   }
   .picker.focused .box { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
   .box input { flex: 1; min-width: 120px; border: 0; background: none; outline: none; padding: 4px; font-size: 13.5px; color: var(--text); }
-  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 4px 2px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); font-size: 12.5px; }
-  .chip button { display: grid; place-items: center; width: 18px; height: 18px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+  .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 2px 2px 8px; border-radius: 6px; background: var(--raised); border: 1px solid var(--line); font-size: 12.5px; }
+  .chip button { display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
   .chip button:hover { background: var(--hover); color: var(--text); }
   .menu {
     position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5; padding: 4px; overflow-y: auto;

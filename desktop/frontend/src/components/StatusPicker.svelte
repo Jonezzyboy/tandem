@@ -82,11 +82,11 @@
   }
   .box.focused { border-color: var(--accent); }
   .chip {
-    display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 9px; border-radius: 6px; font-size: 13px;
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 2px 2px 9px; border-radius: 6px; font-size: 13px;
     border: 1px solid var(--accent); background: var(--accent-bg); color: var(--accent-text);
   }
   .chip.missing { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-text); padding-left: 7px; }
-  .remove { display: grid; place-items: center; width: 20px; height: 20px; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+  .remove { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
   .remove:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
   input { flex: 1; min-width: 120px; border: 0; outline: none; background: transparent; color: var(--text); font: inherit; font-size: 13px; padding: 4px 2px; }
   .menu {
