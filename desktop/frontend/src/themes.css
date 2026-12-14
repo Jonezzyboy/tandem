@@ -512,6 +512,23 @@ html[data-theme='brutal'] .viewed-bar {
   border-radius: 0;
   background: #fff;
 }
+/* Inbox rows: boxed like the rest of the theme, pressing into their shadow. */
+html[data-theme='brutal'] .inbox .row:not(.empty, .dashed) {
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--line);
+}
+html[data-theme='brutal'] .inbox .row:is(.empty, .dashed) {
+  border: 2px dashed var(--line);
+  border-radius: 8px;
+}
+html[data-theme='brutal'] .inbox .row.link {
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+html[data-theme='brutal'] .inbox .row.link:active {
+  transform: translate(3px, 3px);
+  box-shadow: none;
+}
 /* Review threads: one outlined list, each PR's threads as flat outlined cards inside it. */
 html[data-theme='brutal'] .leg-list {
   border: 2px solid var(--line);
@@ -725,6 +742,9 @@ html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
     transition: box-shadow 120ms ease;
   }
   html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+    transform: none;
+  }
+  html[data-theme='brutal'] .inbox .row.link:active {
     transform: none;
   }
 }
