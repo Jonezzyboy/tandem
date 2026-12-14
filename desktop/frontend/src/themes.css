@@ -536,6 +536,23 @@ html[data-theme='brutal'] .inbox .row.link:active {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
+/* Settings' section links: an outlined tray of bold tabs. */
+html[data-theme='brutal'] .jump {
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--line);
+}
+html[data-theme='brutal'] .jump button {
+  font-weight: 700;
+  color: var(--line);
+}
+html[data-theme='brutal'] .jump button:hover {
+  background: var(--hover);
+}
+html[data-theme='brutal'] .jump button[aria-current] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
 /* Review threads: one outlined list, each PR's threads as flat outlined cards inside it. */
 html[data-theme='brutal'] .leg-list {
   border: 2px solid var(--line);
