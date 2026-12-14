@@ -208,9 +208,13 @@
     const next = stackDraft.trim()
     stackDraft = null
     if (next === stackOwnName) return
+    const root = app.changes.find((c) => c.id === stack[0].id)
+    const was = root?.stackTitle ?? ''
+    if (root) root.stackTitle = next
     try {
       await api.renameStack(stack[0].id, next)
     } catch (e) {
+      if (root) root.stackTitle = was
       fail(e)
     }
   }
