@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte'
   import { api } from '@lib/api'
   import { ago } from '@lib/format'
   import { app, loadCleanPlan, loadInbox, navigate } from '@lib/state.svelte'
@@ -6,29 +7,38 @@
   import CleanDialog from './CleanDialog.svelte'
   import Icon from './Icon.svelte'
 
-  const review = $derived(app.inbox?.review ?? [])
-  const mine = $derived(app.inbox?.mine ?? [])
+  // Drafts rarely need a review yet, so they go last.
+  const review = $derived([...(app.inbox?.review ?? [])].sort((a, b) => Number(a.draft) - Number(b.draft)))
+  // PRs that belong to a change are reached through the change, listed above.
+  const others = $derived((app.inbox?.mine ?? []).filter((it) => !it.changeId))
   const needAction = $derived(app.changes.filter((c) => c.remote && c.blocked > 0))
   const ready = $derived(app.changes.filter((c) => c.remote && c.blocked === 0 && c.legs > 0))
 
   const cleanable = $derived((app.cleanPlan ?? []).filter((c) => c.ready))
   let cleaning = $state(false)
 
-  function open(it: InboxItem) {
-    if (it.changeId) navigate({ name: 'change', id: it.changeId })
-    else api.openURL(it.url)
+  let now = $state(Date.now())
+  const clock = setInterval(() => (now = Date.now()), 30_000)
+  onDestroy(() => clearInterval(clock))
+
+  function refresh() {
+    loadInbox(true)
+    loadCleanPlan()
   }
 </script>
 
-<div class="page">
+<div class="page inbox">
   <header style="--wails-draggable: drag">
     <div>
-      <div class="muted mono small">Longest-waiting reviews first</div>
+      <div class="muted mono small">Least recently updated reviews first</div>
       <h1>Inbox</h1>
     </div>
-    <button class="btn" style="--wails-draggable: no-drag" onclick={() => { loadInbox(true); loadCleanPlan() }} disabled={app.inboxLoading}>
-      <Icon name="refresh" spin={app.inboxLoading} />Refresh
-    </button>
+    <div class="head-end" style="--wails-draggable: no-drag">
+      {#if app.inbox?.fetchedAt}<span class="muted small">updated {ago(app.inbox.fetchedAt, now)} ago</span>{/if}
+      <button class="btn" onclick={refresh} disabled={app.inboxLoading}>
+        <Icon name="refresh" spin={app.inboxLoading} />Refresh
+      </button>
+    </div>
   </header>
   <div class="scroll">
 
@@ -46,43 +56,49 @@
     </section>
   {/if}
 
-  <section>
-    <div class="eyebrow warnlabel">Waiting on your review · {review.length}</div>
-    {#if app.inbox?.reviewError}<div class="row muted">GitHub: {app.inbox.reviewError}</div>{/if}
-    {#each review as it (it.url)}
-      <div class="row">
-        <div class="repo mono">{it.repo}#{it.number}</div>
-        <div class="stack">
-          <span class="title">{it.title}</span>
-          <span class="muted small">by {it.author}{it.draft ? ' · draft' : ''}</span>
-        </div>
-        <div class="age mono muted">{ago(it.updatedAt)}</div>
-        <button class="btn primary small" onclick={() => api.openURL(it.url)}>Review <Icon name="external" size={14} /></button>
-      </div>
+  <section aria-label="Waiting on your review">
+    <div class="eyebrow" class:warnlabel={review.length > 0}>Waiting on your review{app.inbox ? ` · ${review.length}` : ''}</div>
+    {#if !app.inbox}
+      {#each [0, 1, 2] as i (i)}<div class="row skeleton"></div>{/each}
     {:else}
-      {#if app.inbox && !app.inbox.reviewError}<div class="row empty muted">Nobody is waiting on you.</div>{/if}
-    {/each}
+      {#if app.inbox.reviewError}{@render failed(app.inbox.reviewError)}{/if}
+      {#each review as it (it.url)}
+        <button class="row link" onclick={() => api.openURL(it.url)}>
+          <div class="repo mono">{it.repo}#{it.number}</div>
+          <div class="stack">
+            <span class="title" class:draft={it.draft}>{it.title}</span>
+            <span class="muted small">by {it.author}{#if it.draft} <span class="tag">draft</span>{/if}</span>
+          </div>
+          {@render age(it)}
+          <span class="go small">Review<Icon name="external" size={12} /></span>
+        </button>
+      {:else}
+        {#if !app.inbox.reviewError}<div class="row empty muted">Nobody is waiting on you.</div>{/if}
+      {/each}
+    {/if}
   </section>
 
-  {#if needAction.length || ready.length}
-    <section>
-      <div class="eyebrow">Your changes</div>
-      {#each [...needAction, ...ready] as c (c.id)}
-        <button class="row link" onclick={() => navigate({ name: 'change', id: c.id })}>
-          <div class="repo mono accent">{c.id}</div>
-          <div class="stack">
-            <span class="title">{c.title || 'Untitled change'}</span>
-            <span class="small {c.tone}">{c.headline}</span>
-          </div>
-          <div class="age"></div>
-          <span class="muted small">Open →</span>
-        </button>
-      {/each}
-    </section>
-  {/if}
+  {#each [{ label: 'Needs you', list: needAction }, { label: 'Ready', list: ready }] as g (g.label)}
+    {#if g.list.length}
+      <section aria-label={g.label}>
+        <div class="eyebrow">{g.label} · {g.list.length}</div>
+        {#each g.list as c (c.id)}
+          <button class="row link" onclick={() => navigate({ name: 'change', id: c.id })}>
+            <div class="repo mono accent">{c.id}</div>
+            <div class="stack">
+              <span class="title">{c.title || 'Untitled change'}</span>
+              <span class="small {c.tone}">{c.headline}</span>
+            </div>
+            <div class="age"></div>
+            <span class="go small">Open</span>
+          </button>
+        {/each}
+      </section>
+    {/if}
+  {/each}
 
   {#if cleanable.length}
-    <section>
+    <section aria-label="Housekeeping">
       <div class="eyebrow">Housekeeping</div>
       <div class="row dashed">
         <div class="repo mono">{cleanable.length} landed change{cleanable.length === 1 ? '' : 's'}</div>
@@ -96,23 +112,43 @@
     </section>
   {/if}
 
-  <section>
-    <div class="eyebrow">Your open PRs · {mine.length}</div>
-    {#if app.inbox?.mineError}<div class="row muted">GitHub: {app.inbox.mineError}</div>{/if}
-    {#each mine as it (it.url)}
-      <button class="row link" onclick={() => open(it)}>
-        <div class="repo mono">{it.repo}#{it.number}</div>
-        <div class="stack">
-          <span class="title">{it.title}</span>
-          <span class="muted small">{it.draft ? 'draft · ' : ''}{it.changeId ? `part of ${it.changeId}` : 'not tracked by Tandem'}</span>
-        </div>
-        <div class="age mono muted">{ago(it.updatedAt)}</div>
-        <span class="muted small">{it.changeId ? 'Open change →' : 'GitHub ↗'}</span>
-      </button>
-    {/each}
-  </section>
+  {#if !app.inbox}
+    <section aria-label="Loading your PRs">
+      <div class="eyebrow">Other open PRs</div>
+      <div class="row skeleton"></div>
+    </section>
+  {:else if others.length || app.inbox.mineError}
+    <section aria-label="Other open PRs">
+      <div class="eyebrow">Other open PRs · {others.length}</div>
+      {#if app.inbox.mineError}{@render failed(app.inbox.mineError)}{/if}
+      {#each others as it (it.url)}
+        <button class="row link" onclick={() => api.openURL(it.url)}>
+          <div class="repo mono">{it.repo}#{it.number}</div>
+          <div class="stack">
+            <span class="title" class:draft={it.draft}>{it.title}</span>
+            <span class="muted small">{#if it.draft}<span class="tag">draft</span> {/if}not tracked by Tandem</span>
+          </div>
+          {@render age(it)}
+          <span class="go small">GitHub<Icon name="external" size={12} /></span>
+        </button>
+      {/each}
+    </section>
+  {/if}
   </div>
 </div>
+
+{#snippet age(it: InboxItem)}
+  <div class="age mono muted" title={it.updatedAt ? `Updated ${ago(it.updatedAt, now)} ago` : undefined}>{ago(it.updatedAt, now)}</div>
+{/snippet}
+
+{#snippet failed(error: string)}
+  <div class="row error">
+    <Icon name="alert" color="var(--warn)" />
+    <span class="warn small selectable">Couldn't read GitHub: {error}</span>
+    <span></span>
+    <button class="btn small" disabled={app.inboxLoading} onclick={refresh}>Try again</button>
+  </div>
+{/snippet}
 
 {#if cleaning}
   <CleanDialog items={cleanable} onclose={() => (cleaning = false)} />
@@ -124,6 +160,7 @@
   .page > :not(.scroll) { flex-shrink: 0; }
   .scroll { flex: 1; min-height: 0; overflow-y: scroll; margin: 0 -32px; padding: 0 calc(32px - var(--scrollbar)) 32px 32px; display: flex; flex-direction: column; gap: 26px; }
   header { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 28px; }
+  .head-end { display: flex; align-items: center; gap: 12px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   .small { font-size: 12px; }
   section { display: flex; flex-direction: column; gap: 8px; }
@@ -139,8 +176,15 @@
   .welcome ol { padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
   .row.empty { display: block; background: transparent; border-style: dashed; }
   .row.dashed { background: transparent; border-style: dashed; }
-  .row.link { cursor: pointer; }
+  .row.link { cursor: pointer; transition: transform 160ms var(--ease-out); }
   .row.link:hover { background: var(--raised); }
+  .row.link:active { transform: scale(0.99); }
+  .row.error { grid-template-columns: 16px minmax(0, 1fr) 0 auto; }
+  .row.skeleton { height: 64px; padding: 0; animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  .go { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+  .title.draft { color: var(--text-2); font-weight: 400; }
+  .tag { padding: 0 6px; border-radius: 5px; background: var(--raised); color: var(--muted); font-size: 11px; }
   .repo { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
   .accent { color: var(--accent-text); }
   .stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
