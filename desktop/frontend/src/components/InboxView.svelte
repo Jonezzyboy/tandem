@@ -67,7 +67,7 @@
           <div class="repo mono">{it.repo}#{it.number}</div>
           <div class="stack">
             <span class="title" class:draft={it.draft}>{it.title}</span>
-            <span class="muted small">by {it.author}{#if it.draft} <span class="tag">draft</span>{/if}</span>
+            <span class="muted small meta"><span>by {it.author}</span>{#if it.draft}<span class="tag">draft</span>{/if}</span>
           </div>
           {@render age(it)}
           <span class="go small">Review<Icon name="external" size={12} /></span>
@@ -126,7 +126,7 @@
           <div class="repo mono">{it.repo}#{it.number}</div>
           <div class="stack">
             <span class="title" class:draft={it.draft}>{it.title}</span>
-            <span class="muted small">{#if it.draft}<span class="tag">draft</span> {/if}not tracked by Tandem</span>
+            <span class="muted small meta">{#if it.draft}<span class="tag">draft</span>{/if}<span>not tracked by Tandem</span></span>
           </div>
           {@render age(it)}
           <span class="go small">GitHub<Icon name="external" size={12} /></span>
@@ -184,7 +184,8 @@
   @keyframes pulse { 50% { opacity: 0.5; } }
   .go { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
   .title.draft { color: var(--text-2); font-weight: 400; }
-  .tag { padding: 0 6px; border-radius: 5px; background: var(--raised); color: var(--muted); font-size: 11px; }
+  .meta { display: flex; align-items: center; gap: 6px; }
+  .tag { padding: 0 6px; border-radius: 5px; background: var(--raised); color: var(--muted); font-size: 11px; line-height: 16px; }
   .repo { font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
   .accent { color: var(--accent-text); }
   .stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
