@@ -221,21 +221,24 @@ export function applyTheme() {
 
 let saveSeq = 0
 
-export async function saveSettings(next: Partial<Settings>) {
+// saveSettings returns whether the settings were written.
+export async function saveSettings(next: Partial<Settings>): Promise<boolean> {
   const merged = { ...prefs.settings, ...next }
   prefs.settings = merged
   applyTheme()
   const seq = ++saveSeq
   try {
     const saved = (await App.SaveSettings(merged as never)) as unknown as Settings
-    if (seq !== saveSeq) return
+    if (seq !== saveSeq) return true
     prefs.settings = saved
     prefs.error = ''
+    return true
   } catch (e) {
     prefs.error = errorText(e)
-    if (seq !== saveSeq) return
+    if (seq !== saveSeq) return false
     prefs.settings = (await App.Settings()) as unknown as Settings
     applyTheme()
+    return false
   }
 }
 
