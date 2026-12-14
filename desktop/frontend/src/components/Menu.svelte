@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
 
-  let { label, buttonLabel, triggerClass = 'btn', align = 'end', up = false, disabled = false, trigger, children }: {
+  let { label, buttonLabel, title, triggerClass = 'btn', align = 'end', up = false, disabled = false, trigger, children }: {
     label: string
     buttonLabel?: string
+    title?: string
     triggerClass?: string
     align?: 'start' | 'end'
     up?: boolean
@@ -62,7 +63,7 @@
 <svelte:window onpointerdown={outside} />
 
 <div class="menu-root" bind:this={root}>
-  <button bind:this={button} class={triggerClass} {disabled} aria-haspopup="menu" aria-expanded={open} aria-label={buttonLabel}
+  <button bind:this={button} class={triggerClass} {disabled} aria-haspopup="menu" aria-expanded={open} aria-label={buttonLabel} {title}
     onclick={() => (open = !open)} onkeydown={triggerKey}>{@render trigger()}</button>
   {#if open}
     <!-- svelte-ignore a11y_interactive_supports_focus -->
