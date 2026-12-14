@@ -1,6 +1,6 @@
 import { api, on } from './api'
 import { fail } from './state.svelte'
-import { shortRepo } from './format'
+import { plainLine, shortRepo } from './format'
 import type { BuildEvent, BuildTarget, QueueItem, TestCheck, TestFinish, TesterQueue, TesterState, TestRecord, TestRepoStatus, TestStep, VerdictResult } from './types'
 
 export const tester = $state({
@@ -271,7 +271,7 @@ export function initTester() {
       Object.assign(b, { running: false, ok: ev.ok, error: ev.error, at: Date.now() })
       return
     }
-    b.lines.push(ev.line)
+    b.lines.push(plainLine(ev.line))
     if (b.lines.length > BUILD_LINES) b.lines.splice(0, b.lines.length - BUILD_LINES)
   })
 }
