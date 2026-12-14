@@ -124,9 +124,9 @@
   {#if app.palette}<CommandPalette {run} onclose={() => (app.palette = false)} />{/if}
   {#if app.error}
     <div class="toast" role="alert">
-      <Icon name="alert" color="var(--warn)" />
-      <span class="selectable">{app.error}</span>
-      <button class="icon-btn" aria-label="Dismiss" onclick={() => (app.error = '')}><Icon name="close" /></button>
+      <span class="toast-icon"><Icon name="alert" color="var(--warn)" /></span>
+      <span class="selectable toast-text">{app.error}</span>
+      <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => (app.error = '')}><Icon name="close" size={14} /></button>
     </div>
   {/if}
 </div>
@@ -142,19 +142,26 @@
     right: 20px;
     bottom: 20px;
     max-width: 520px;
+    z-index: 50;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
-    padding: 10px 8px 10px 14px;
+    padding: 10px 10px 10px 14px;
     background: var(--warn-bg);
     border: 1px solid var(--warn-border);
     border-radius: 10px;
     color: var(--warn-text);
     font-size: 13px;
+    line-height: 1.45;
     box-shadow: 0 8px 24px var(--shadow);
     transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
     @starting-style { opacity: 0; transform: translateY(8px); }
   }
+  /* Icon and close button sit on the first line of text, however many lines it wraps to. */
+  .toast-icon { display: flex; flex-shrink: 0; margin-top: 1px; }
+  .toast-text { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }
+  .toast-close { flex-shrink: 0; width: 24px; height: 24px; margin: -2px 0 -2px 4px; color: var(--warn-text); }
+  .toast-close:hover:not(:disabled) { background: color-mix(in srgb, var(--warn-text) 12%, transparent); color: var(--warn-text); }
   @media (prefers-reduced-motion: reduce) {
     .toast { transition: opacity 200ms var(--ease-out); }
   }
