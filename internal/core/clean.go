@@ -65,7 +65,16 @@ func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]
 	}
 	todo := all
 	if len(ids) > 0 {
-		todo = slices.DeleteFunc(slices.Clone(all), func(c *change.Change) bool { return !slices.Contains(ids, c.ID) })
+		// A part is checked with its whole stack, as the parts above it decide whether it can go.
+		stacked := map[string]bool{}
+		for _, c := range all {
+			if slices.Contains(ids, c.ID) {
+				for _, x := range Stack(all, c) {
+					stacked[x.ID] = true
+				}
+			}
+		}
+		todo = slices.DeleteFunc(slices.Clone(all), func(c *change.Change) bool { return !stacked[c.ID] })
 	}
 	out := make([]CleanCandidate, len(todo))
 	sem := make(chan struct{}, scanLimit)
@@ -78,17 +87,76 @@ func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]
 		})
 	}
 	wg.Wait()
-	for i, c := range todo {
-		if kids := stackedOn(all, c); len(kids) > 0 {
-			why := strings.Join(kids, ", ") + " still stacked on it"
-			if out[i].Ready {
-				out[i].Ready, out[i].Reason = false, why
-			} else {
-				out[i].Reason += "; " + why
+	byID := map[string]*CleanCandidate{}
+	for i := range out {
+		byID[out[i].Change.ID] = &out[i]
+	}
+	// A part stacked on another holds it only while the part itself can't be cleaned too.
+	ownReady := map[string]bool{}
+	for _, cc := range out {
+		ownReady[cc.Change.ID] = cc.Ready
+	}
+	var cleanable func(id string, seen map[string]bool) bool
+	cleanable = func(id string, seen map[string]bool) bool {
+		cc := byID[id]
+		if cc == nil || !ownReady[id] || seen[id] {
+			return false
+		}
+		seen[id] = true
+		for _, kid := range stackedOn(all, cc.Change) {
+			if !cleanable(kid, seen) {
+				return false
 			}
 		}
+		return true
+	}
+	for i, c := range todo {
+		var holding []string
+		for _, kid := range stackedOn(all, c) {
+			if !cleanable(kid, map[string]bool{}) {
+				holding = append(holding, kid)
+			}
+		}
+		if len(holding) == 0 {
+			continue
+		}
+		why := strings.Join(holding, ", ") + " still stacked on it"
+		if out[i].Ready {
+			out[i].Ready, out[i].Reason = false, why
+		} else {
+			out[i].Reason += "; " + why
+		}
+	}
+	// A part going back to the branch of a part cleaned with it goes on to that part's base, as that branch is deleted.
+	for i := range out {
+		if !out[i].Ready {
+			continue
+		}
+		for j, sw := range out[i].Switches {
+			out[i].Switches[j].Base = baseBeyond(out, sw.Repo, sw.Base)
+		}
+	}
+	if len(ids) > 0 {
+		// Parts pulled in with a stack come along only when they can go too.
+		out = slices.DeleteFunc(out, func(cc CleanCandidate) bool { return !cc.Ready && !slices.Contains(ids, cc.Change.ID) })
 	}
 	return out, nil
+}
+
+// baseBeyond follows base past every ready candidate whose branch it is in
+// repo, to the branch that stays.
+func baseBeyond(cands []CleanCandidate, repo, base string) string {
+	for range cands {
+		i := slices.IndexFunc(cands, func(cc CleanCandidate) bool {
+			return cc.Ready && slices.ContainsFunc(cc.Change.Legs, func(l change.Leg) bool { return l.Repo == repo && cc.Change.BranchOf(&l) == base })
+		})
+		if i < 0 {
+			return base
+		}
+		l, _ := cands[i].Change.Leg(repo)
+		base = l.Base
+	}
+	return base
 }
 
 // stackedOn lists the parts with a leg still cut from c's branch.

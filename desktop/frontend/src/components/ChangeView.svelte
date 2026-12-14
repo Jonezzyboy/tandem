@@ -40,8 +40,14 @@
 
   const landed = $derived(!!view?.remote && view.legs.length > 0 && view.legs.every((l) => l.pr && l.pr.state !== 'OPEN'))
   const cleanItem = $derived((app.cleanPlan ?? []).find((c) => c.id === id))
+  // A landed stack is cleaned whole: every part that's ready goes with this one.
+  const cleanItems = $derived.by(() => {
+    if (!cleanItem?.ready) return []
+    const parts = (view?.stack ?? []).map((p) => p.id)
+    return (app.cleanPlan ?? []).filter((c) => c.ready && (c.id === id || parts.includes(c.id)))
+  })
   // Held apart from the plan, which drops the change as soon as it's cleaned.
-  let cleaning = $state<CleanItem | null>(null)
+  let cleaning = $state<CleanItem[] | null>(null)
   let discarding = $state(false)
   $effect(() => {
     if (landed) loadCleanPlan()
@@ -56,7 +62,7 @@
   async function planDiscard() {
     planningDiscard = true
     try {
-      cleaning = await api.discardPlan(id)
+      cleaning = [await api.discardPlan(id)]
       discarding = true
     } catch (e) {
       fail(e)
@@ -738,7 +744,7 @@
             <Icon name="check" color="var(--ok)" />
             <span class="grow-text">
               {#if cleanItem?.ready}
-                Every PR has landed. Clean up deletes this change's branches{cleanItem.switches.length ? ', switches repos back to their base' : ''} and removes it from My changes.
+                Every PR has landed. Clean up deletes {cleanItems.length > 1 ? `the branches of all ${cleanItems.length} parts of this stack` : "this change's branches"}{cleanItems.some((c) => c.switches.length) ? ', switches repos back to their base' : ''} and removes {cleanItems.length > 1 ? 'them' : 'it'} from My changes.
               {:else if cleanItem}
                 Every PR has landed, but it can't be cleaned up yet: <span class="warn">{cleanItem.reason}</span>
               {:else}
@@ -746,7 +752,7 @@
               {/if}
             </span>
             {#if cleanItem?.ready}
-              <button class="btn small" onclick={() => (cleaning = cleanItem ?? null)}><Icon name="close" size={14} />Clean up</button>
+              <button class="btn small" onclick={() => (cleaning = cleanItems)}><Icon name="close" size={14} />{cleanItems.length > 1 ? 'Clean up stack' : 'Clean up'}</button>
             {:else}
               <button class="btn small" disabled={app.cleanLoading} onclick={loadCleanPlan}><Icon name="refresh" size={14} spin={app.cleanLoading} />Recheck</button>
             {/if}
@@ -982,7 +988,7 @@
     <EdgesDialog {view} onclose={() => (edgesOpen = false)} />
   {/if}
   {#if cleaning}
-    <CleanDialog items={[cleaning]} discard={discarding} onclose={closeClean} />
+    <CleanDialog items={cleaning} discard={discarding} onclose={closeClean} />
   {/if}
   {#if app.trainOpen}
     <TrainDialog {view} onclose={() => (app.trainOpen = false)} />
