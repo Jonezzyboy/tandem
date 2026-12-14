@@ -450,7 +450,25 @@
   const keys = (action: string) => keycaps(shortcutFor(action)).join('')
   const legsBehind = $derived((view?.legs ?? []).filter((l) => l.behind).length)
   const busy = $derived(syncing || refreshing || planningDiscard || checking !== null || trainRunning)
-  const attention = $derived((view ? [landed, offBranch.length > 0, pinLegs.length > 0, !!view.graphError] : []).filter(Boolean).length)
+  const busyText = $derived(syncing ? 'Syncing…' : refreshing ? 'Refreshing from GitHub…' : planningDiscard ? 'Preparing to delete…'
+    : checking !== null ? 'Running checks…' : trainRunning ? 'Merge train running…' : undefined)
+  const attention = $derived((view ? [offBranch.length > 0, pinLegs.length > 0, !!view.graphError] : []).filter(Boolean).length)
+  const trainReady = $derived(trainState.short === 'ready' && !trainRunning)
+
+  // Commands that push or switch every repo ask by a second click.
+  let armed = $state('')
+  let armTimer: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(armTimer))
+  function confirmed(key: string): boolean {
+    clearTimeout(armTimer)
+    if (armed === key) {
+      armed = ''
+      return true
+    }
+    armed = key
+    armTimer = setTimeout(() => (armed = ''), 5000)
+    return false
+  }
 
   let copied = $state(false)
   let copiedTimer: ReturnType<typeof setTimeout>
@@ -478,7 +496,18 @@
 </script>
 
 {#if !view}
-  <div class="loading muted">Loading {id}…</div>
+  <div class="page" aria-busy="true" aria-label="Loading {id}">
+    <header>
+      <div class="heading">
+        <span class="sk sk-meta"></span>
+        <span class="sk sk-title"></span>
+      </div>
+    </header>
+    <div class="sk sk-context"></div>
+    <div class="legs">
+      {#each [0, 1, 2] as i (i)}<div class="sk-row"></div>{/each}
+    </div>
+  </div>
 {:else}
   <div class="page">
     <header style="--wails-draggable: drag">
@@ -499,27 +528,23 @@
               title="The change's branch: click to point it at another; one that doesn't exist yet is renamed from {view.branch}.{ownCount ? ` Repos on their own branch keep it; click a repo's branch below to change just that one.` : ''}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
             {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own</span><span>·</span>{/if}
           {/if}
-          <span title="Local git state is watched every few seconds; GitHub is read every minute">
-            {view.remote ? `GitHub ${ago(view.remoteAt, now)} ago` : 'GitHub not read yet'}
-          </span>
-          <span>·</span>
-          <span class={trainState.tone} title={trainState.full}>merge train: {trainState.short}</span>
           {#if view.worktrees}
-            <span>·</span>
             <span title="Each repo has its own worktree under the change, so the clones stay on their branches">worktrees</span>
           {:else if view.legs.length}
-            <span>·</span>
             {#if offBranch.length === 0}
               <span class="ok">checked out</span>
               <span>·</span>
-              <button class="link" disabled={switching} onclick={() => switchTo(true)} style="--wails-draggable: no-drag"
-                title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : `→ ${view.legs[0].base}`}</button>
+              <button class="link" class:warn={armed === 'base'} disabled={switching} style="--wails-draggable: no-drag"
+                onclick={() => confirmed('base') && switchTo(true)}
+                title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
             {:else}
               <span class="warn">not checked out</span>
               <span>·</span>
               <button class="link" disabled={switching} onclick={() => switchTo(false)} style="--wails-draggable: no-drag"
                 title="Check out {ownBranches ? 'its branch' : view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
             {/if}
+          {:else}
+            <span>no repos yet</span>
           {/if}
         </div>
         {#if titleDraft !== null}
@@ -530,11 +555,18 @@
         {/if}
       </div>
       <div class="actions" style="--wails-draggable: no-drag">
-        <Menu label="More actions" buttonLabel="More actions">
-          {#snippet trigger()}{#if busy}<Icon name="running" size={14} spin />{/if}More<span class="caret"><Icon name="chevron-down" size={14} /></span>{/snippet}
+        <span class="small train {trainState.tone}" title={trainState.full}>Merge train: {trainState.short}</span>
+        <Menu label="More actions" buttonLabel="More actions{failingChecks.length ? `, ${failingChecks.length} checks failing` : ''}" title={busyText}>
+          {#snippet trigger()}{#if busy}<Icon name="running" size={14} spin />{/if}More{#if failingChecks.length}<span class="warn">· {failingChecks.length} failing</span>{/if}<span class="caret"><Icon name="chevron-down" size={14} /></span>{/snippet}
           {#snippet children(close)}
             <div role="group" aria-label="Branches">
               <div class="menu-heading eyebrow" aria-hidden="true">Branches</div>
+              {#if !unpublished && trainReady}
+                <button role="menuitem" onclick={() => { close(); app.composer = true }} title="Push branches and update PR descriptions">
+                  <span class="label">Update PRs…</span>
+                  <span class="keys">{keys('publishPRs')}</span>
+                </button>
+              {/if}
               <button role="menuitem" disabled={syncing} onclick={() => { close(); syncOpen = true }} title="Preview, then rebase each clean leg onto its base">
                 <span class="label">{syncing ? 'Syncing…' : 'Sync all…'}</span>
                 {#if legsBehind}<span class="hint">{legsBehind} {legsBehind === 1 ? 'leg' : 'legs'} behind</span>{/if}
@@ -583,7 +615,8 @@
               {/if}
             </div>
             <div role="separator"></div>
-            <button role="menuitem" disabled={refreshing} onclick={() => { close(); refresh() }}>
+            <button role="menuitem" disabled={refreshing} onclick={() => { close(); refresh() }}
+              title={view.remote ? `GitHub last read ${ago(view.remoteAt, now)} ago; local git state is watched every few seconds` : 'GitHub not read yet'}>
               <span class="label">{refreshing ? 'Refreshing…' : 'Refresh from GitHub'}</span>
               <span class="keys">{keys('refresh')}</span>
             </button>
@@ -595,6 +628,10 @@
         {#if unpublished}
           <button class="btn primary" onclick={() => (app.composer = true)} title="Open or publish PRs ({keys('publishPRs')})">
             <Icon name="send" />{view.legs.some((l) => !l.pr) ? 'Open PRs' : 'Mark PRs ready'}
+          </button>
+        {:else if trainReady}
+          <button class="btn primary" onclick={() => (app.trainOpen = true)} title="Every PR is ready to merge ({keys('mergeTrain')})">
+            <Icon name="send" />Merge train
           </button>
         {:else}
           <button class="btn" onclick={() => (app.composer = true)} title="Push branches and update PR descriptions ({keys('publishPRs')})">
@@ -643,7 +680,8 @@
       </div>
       <div class="context-tools">
         {#if goEdges > 0}
-          <button class="link small" onclick={pin} disabled={pinning} title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : 'Re-pin'}</button>
+          <button class="btn small" class:warn={armed === 'pin'} onclick={() => confirmed('pin') && pin()} disabled={pinning}
+                  title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
         {/if}
         <button class="link small" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">Edit order</button>
       </div>
@@ -662,10 +700,8 @@
       {/if}
     </section>
 
-    {#if attention > 0}
-      <section class="tray" aria-label="Needs attention">
-        <div class="tray-head"><span class="tray-dot" aria-hidden="true"></span>{attention} {attention === 1 ? 'thing needs' : 'things need'} you</div>
-        {#if landed}
+    {#if landed}
+      <section class="landed" aria-label="Landed">
           <div class="item">
             <Icon name="check" color="var(--ok)" />
             <span class="grow-text">
@@ -683,7 +719,12 @@
               <button class="btn small" disabled={app.cleanLoading} onclick={loadCleanPlan}><Icon name="refresh" size={14} spin={app.cleanLoading} />Recheck</button>
             {/if}
           </div>
-        {/if}
+      </section>
+    {/if}
+
+    {#if attention > 0}
+      <section class="tray" aria-label="Needs attention">
+        <div class="tray-head"><span class="tray-dot" aria-hidden="true"></span>{attention} {attention === 1 ? 'thing needs' : 'things need'} you</div>
         {#if offBranch.length > 0}
           <div class="item">
             <Icon name="branch" color="var(--warn)" />
@@ -869,7 +910,7 @@
             <div class="day eyebrow">{day.label}</div>
             {#each day.items as a (a.at + a.text)}
               <div class="act">
-                <span class="muted mono" title={new Date(a.at).toLocaleString()}>{day.label === 'Today' ? ago(a.at, now) : new Date(a.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
+                <span class="muted mono" title={new Date(a.at).toLocaleString()}>{day.label === 'Today' ? `${ago(a.at, now)} ago` : new Date(a.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>
                 <span class={a.tone}>{a.text}</span>
               </div>
             {/each}
@@ -917,7 +958,15 @@
 {/if}
 
 <style>
-  .loading { padding: 80px 40px; }
+  .sk { display: block; border-radius: 6px; background: var(--panel); animation: pulse 1.4s ease-in-out infinite; }
+  .sk-meta { width: 40%; height: 12px; }
+  .sk-title { width: 60%; height: 34px; }
+  .sk-context { height: 44px; border-radius: 12px; }
+  .sk-row { height: 58px; border-top: 1px solid var(--line); animation: pulse 1.4s ease-in-out infinite; }
+  .sk-row:first-child { border-top: 0; }
+  @keyframes pulse { 50% { opacity: 0.5; } }
+  .train { white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+  .landed { border: 1px solid var(--ok-border); background: var(--ok-bg); border-radius: 12px; font-size: 13px; }
   .page { padding: 0 calc(32px - var(--scrollbar)) 28px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }
   /* Actions drop below the title when both don't fit, rather than squeezing it. */
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; padding-top: 28px; }
@@ -943,6 +992,7 @@
   .failed { overflow-wrap: anywhere; }
   .failed a { text-decoration: underline; text-decoration-color: var(--warn-border); text-underline-offset: 2px; }
   .rerun { width: 24px; height: 24px; flex-shrink: 0; }
+  .rerun :global(svg) { transition: transform 160ms var(--ease-out); }
   .rerun.flip :global(svg) { transform: rotate(180deg); }
   .ci { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .ci-head { display: flex; gap: 10px; align-items: baseline; margin-top: 4px; }
@@ -952,6 +1002,7 @@
   .link:hover:not(:disabled) { color: var(--link-hover); text-decoration: underline; }
   .link:disabled { color: var(--muted); cursor: default; }
   .link.quiet { color: inherit; }
+  .link.warn { color: var(--warn-text); }
   .grow-text { flex: 1; min-width: 0; line-height: 1.45; }
   .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1000,7 +1051,7 @@
     gap: 14px; padding: 13px 16px; align-items: center; border-top: 1px solid var(--line);
   }
   .row.head { border-top: 0; background: var(--panel); padding: 10px 16px; }
-  .row.warnrow { background: var(--warn-row); }
+  .row.warnrow { box-shadow: inset 3px 0 0 var(--warn); }
   .stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
   .stack > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .strong { font-size: 13.5px; }
@@ -1035,6 +1086,6 @@
     margin: 2px 0 6px 26px; padding: 10px 12px; background: var(--log-bg); border: 1px solid var(--line);
     border-radius: 8px; font: 12px/1.6 var(--mono); color: var(--text-2); white-space: pre-wrap; max-height: 260px; overflow: auto;
   }
-  .act { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
+  .act { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
   .act > :last-child { overflow-wrap: anywhere; }
 </style>
