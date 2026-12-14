@@ -14,7 +14,7 @@ type CILog struct {
 	Total int `json:"total"`
 }
 
-var ansi = regexp.MustCompile(`\x1b\[[0-9;]*[A-Za-z]`)
+var ansi = regexp.MustCompile(`(?:\x1b|\^\[)\[[0-9;]*[A-Za-z]`)
 
 // TailFailedLog keeps the last n lines of `gh run view --log-failed` output,
 // whose lines are "job<TAB>step<TAB>timestamp text", up to its last error:

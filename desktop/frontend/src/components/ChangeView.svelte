@@ -884,13 +884,14 @@
           </div>
           {#if ciOpen[l.name] && l.pr?.state === 'OPEN'}
             <div class="ci">
-              {#each (l.pr.failedChecks ?? []).filter((f) => isActionsJob(f.url)) as fc (fc.url)}
+              {#each (l.pr.failedChecks ?? []).filter((f) => isActionsJob(f.url)) as fc, i (fc.url)}
                 {@const g = ciLogs[fc.url]}
                 <div class="ci-head small">
                   <span class="warn">{fc.name}</span>
                   {#if g && 'step' in g && g.step}<span class="muted">step “{g.step}”</span>{/if}
                   <span class="grow"></span>
                   <a href={fc.url} onclick={(e) => { e.preventDefault(); api.openURL(fc.url) }}>Open job</a>
+                  {#if i === 0}<button class="link small" aria-label="Hide failing output on {l.name}" onclick={() => toggleLog(l)}>Hide</button>{/if}
                 </div>
                 {#if !g}
                   <pre class="log ci-log muted">Loading the failed steps…</pre>
