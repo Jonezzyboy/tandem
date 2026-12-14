@@ -136,4 +136,6 @@
   .link { flex: none; border: 0; background: none; padding: 0; color: var(--accent-text); font-size: 12px; cursor: pointer; }
   .link:hover { color: var(--link-hover); text-decoration: underline; }
   .use-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .consumers > li { border: 2px solid var(--line); }
 </style>

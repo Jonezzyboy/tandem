@@ -1129,4 +1129,7 @@
   }
   .act { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
   .act > :last-child { overflow-wrap: anywhere; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .landed { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .log { border: 2px solid var(--line); }
 </style>

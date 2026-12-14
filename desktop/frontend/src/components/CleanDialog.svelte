@@ -119,4 +119,6 @@
   .foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
   .danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
   .danger:hover:not(:disabled) { background: var(--danger-hover); }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .warnings { border: 2px solid var(--line); }
 </style>

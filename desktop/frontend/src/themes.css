@@ -31,7 +31,7 @@
   --warn-bg: #2a1810;
   --warn-row: #1a1410;
   --warn-border: #8a4a2a;
-  --danger: #8a2f14;
+  --danger: #b83f1b;
   --danger-hover: #a33a1a;
   --log-bg: #08090b;
   --scrim: rgba(5, 6, 8, 0.6);
@@ -66,7 +66,7 @@
   --warn-bg: #2b1a16;
   --warn-row: #1a1519;
   --warn-border: #8a4a2a;
-  --danger: #8a2f14;
+  --danger: #be411c;
   --danger-hover: #a33a1a;
   --log-bg: #080b13;
   --scrim: rgba(4, 6, 12, 0.65);
@@ -101,7 +101,7 @@
   --warn-bg: #2a1c12;
   --warn-row: #1a1612;
   --warn-border: #8a5530;
-  --danger: #8a2f14;
+  --danger: #bd401b;
   --danger-hover: #a33a1a;
   --log-bg: #090c0a;
   --scrim: rgba(5, 8, 6, 0.62);
@@ -206,8 +206,8 @@
   --warn-bg: #2a2108;
   --warn-row: #1c1608;
   --warn-border: #8a6d14;
-  --danger: #c4124f;
-  --danger-hover: #e0185d;
+  --danger: #ea1f65;
+  --danger-hover: #f0447f;
   --log-bg: #05030a;
   --scrim: rgba(6, 2, 14, 0.7);
   --shadow: rgba(255, 43, 214, 0.18);
@@ -279,7 +279,7 @@ html[data-theme='dalmatian'] nav > .top {
   --line-2: #42719c;
   --text: #eaf2ff;
   --text-2: #c9daf0;
-  --muted: #a3bad6;
+  --muted: #afc3db;
   --accent: #4cc3ff;
   --accent-hover: #7ad3ff;
   --accent-bg: #123f63;
@@ -295,8 +295,8 @@ html[data-theme='dalmatian'] nav > .top {
   --warn-bg: #3a3218;
   --warn-row: #1f2f33;
   --warn-border: #9a7d2c;
-  --danger: #d9435a;
-  --danger-hover: #e85c71;
+  --danger: #de5a6e;
+  --danger-hover: #e86f81;
   --log-bg: #0a1d33;
   --scrim: rgba(4, 16, 30, 0.6);
   --shadow: rgba(2, 10, 22, 0.45);
@@ -379,7 +379,7 @@ html[data-theme='riso'] h1 {
   --warn-bg: #3a2018;
   --warn-row: #1d1a17;
   --warn-border: #9a5640;
-  --danger: #e0475f;
+  --danger: #e25269;
   --danger-hover: #ee6177;
   --log-bg: #020c0e;
   --scrim: rgba(1, 8, 9, 0.65);
@@ -423,8 +423,8 @@ html[data-theme='abyss'] h1 {
   --warn-bg: #351711;
   --warn-row: #1d120e;
   --warn-border: #8f3c2a;
-  --danger: #c8322a;
-  --danger-hover: #dc4a41;
+  --danger: #d9534b;
+  --danger-hover: #e26c65;
   --log-bg: #060505;
   --scrim: rgba(4, 3, 2, 0.7);
   --shadow: rgba(0, 0, 0, 0.55);
@@ -542,7 +542,9 @@ html[data-theme='brutal'] .jump {
   border-radius: 8px;
   box-shadow: 3px 3px 0 var(--line);
 }
+/* Bold labels are wider: tighter padding keeps the bar on one line at a normal window size. */
 html[data-theme='brutal'] .jump button {
+  padding: 0 7px;
   font-weight: 700;
   color: var(--line);
 }
@@ -575,6 +577,10 @@ html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear)
   /* The shadow overruns the row gap; raised, a hovered neighbour can't paint over it. */
   position: relative;
   z-index: 1;
+}
+/* Room for that shadow inside an open stack's border too. */
+html[data-theme='brutal'] nav .stack.open {
+  padding: 6px 8px 8px 6px;
 }
 /* Room for that shadow inside the scrolling list, which clips its overflow. */
 html[data-theme='brutal'] nav .grow-list {
@@ -733,6 +739,21 @@ html[data-theme='brutal'] :is(.input, textarea.input):focus {
   outline: none;
   border-color: var(--line);
   box-shadow: 3px 3px 0 var(--accent);
+}
+/* Status and reviewer pickers: the box is the field, so it takes the focus look and its text box none. */
+html[data-theme='brutal'] .picker .box {
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 3px 3px 0 var(--line);
+}
+/* Doubled classes outrank the pickers' own scoped focus rules. */
+html[data-theme='brutal'] .picker.picker:is(:focus-within, .focused) .box.box {
+  outline: none;
+  border-color: var(--line);
+  box-shadow: 3px 3px 0 var(--accent);
+}
+html[data-theme='brutal'] .picker .box input:focus-visible {
+  outline: none;
 }
 html[data-theme='brutal'] :focus-visible:not(.input, textarea) {
   outline: 2px dashed var(--line);

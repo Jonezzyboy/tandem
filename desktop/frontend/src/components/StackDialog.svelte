@@ -167,4 +167,6 @@
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 20px 18px 24px; border-top: 1px solid var(--line); }
   .foot > .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .buttons { display: flex; gap: 8px; flex-shrink: 0; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .num { border: 2px solid var(--line); }
 </style>

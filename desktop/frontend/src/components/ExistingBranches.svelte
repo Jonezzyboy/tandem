@@ -88,4 +88,6 @@
   .row.on { background: var(--selected); }
   .row input { accent-color: var(--accent); }
   .row .muted { margin-left: auto; white-space: nowrap; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .existing { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
 </style>

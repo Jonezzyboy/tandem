@@ -193,4 +193,6 @@
   .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
   .foot > .small { color: var(--text-2); font-size: 13px; }
   .foot :global(.picker-trigger) { width: 130px; min-height: 34px; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .error { border: 2px solid var(--line); }
 </style>

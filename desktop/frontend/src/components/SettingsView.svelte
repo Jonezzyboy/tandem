@@ -841,4 +841,9 @@
   .about-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; }
   .about-row + .about-row { border-top: 1px solid var(--line); }
   .path { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .banner { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .preview { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .p-row { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .roots li { border: 2px solid var(--line); }
 </style>

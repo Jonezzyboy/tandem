@@ -852,4 +852,15 @@
       .appear { transform: none; }
     }
   }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .attention { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .banner { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .shared { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .note { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .repo-card { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .repos:not(.inset) { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .repos.inset { border-top: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .log { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .last-note { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .steps .num { border: 2px solid var(--line); }
 </style>

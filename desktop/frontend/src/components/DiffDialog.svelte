@@ -218,4 +218,7 @@
   .del .sign { color: var(--warn); }
   .text { color: var(--text); }
   .hunk .text, .note .text { color: var(--muted); }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .body { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .code { border: 2px solid var(--line); }
 </style>
