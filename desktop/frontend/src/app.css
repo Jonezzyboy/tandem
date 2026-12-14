@@ -66,6 +66,8 @@ button, input, textarea { font: inherit; color: inherit; }
 svg.icon { display: block; flex-shrink: 0; }
 .btn:hover:not(:disabled) { background: var(--hover); }
 .btn:disabled { opacity: 0.5; cursor: default; }
+/* A button armed for a second click. */
+.btn.warn { color: var(--warn-text); border-color: var(--warn-border); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.small { min-height: 30px; padding: 0 10px; font-size: 13px; }
