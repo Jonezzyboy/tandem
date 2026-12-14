@@ -51,6 +51,8 @@ type Edge struct {
 type Change struct {
 	ID    string `json:"id"`
 	Title string `json:"title,omitempty"`
+	// StackTitle names the stack this change is the first part of; "" uses Title.
+	StackTitle string `json:"stackTitle,omitempty"`
 	// Ticket is the Jira browse link the change was started from.
 	Ticket    string    `json:"ticket,omitempty"`
 	Branch    string    `json:"branch"`

@@ -546,6 +546,7 @@ type ChangeSummary struct {
 	CheckedOut bool   `json:"checkedOut"`
 	Worktrees  bool   `json:"worktrees"`
 	Title      string `json:"title"`
+	StackTitle string `json:"stackTitle"`
 	Legs       int    `json:"legs"`
 	Blocked    int    `json:"blocked"`
 	Failing    int    `json:"failing"`
@@ -573,7 +574,7 @@ func (a *App) Changes() []ChangeSummary {
 	defer a.mu.Unlock()
 	out := make([]ChangeSummary, 0, len(all))
 	for _, c := range all {
-		s := ChangeSummary{ID: c.ID, Title: c.Title, Legs: len(c.Legs), Created: c.Created, Tone: "muted", Worktrees: c.UsesWorktrees(), Parent: c.Parent}
+		s := ChangeSummary{ID: c.ID, Title: c.Title, StackTitle: c.StackTitle, Legs: len(c.Legs), Created: c.Created, Tone: "muted", Worktrees: c.UsesWorktrees(), Parent: c.Parent}
 		if line := core.Stack(all, c); len(line) > 1 {
 			s.Part = slices.Index(line, c) + 1
 		}
@@ -1183,6 +1184,26 @@ func (a *App) Rename(id, title string) error {
 		return err
 	}
 	c.Title = strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(title), core.TitlePrefix(c)))
+	if err := a.store.Save(c); err != nil {
+		return err
+	}
+	go a.refresh(id, false)
+	return nil
+}
+
+// RenameStack names the stack whose first part is change id, apart from
+// that part's own title; "" goes back to the part's title.
+func (a *App) RenameStack(id, title string) error {
+	unlock, err := a.claim(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	c, err := a.store.Load(id)
+	if err != nil {
+		return err
+	}
+	c.StackTitle = strings.TrimSpace(title)
 	if err := a.store.Save(c); err != nil {
 		return err
 	}

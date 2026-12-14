@@ -112,6 +112,8 @@ export function RemoveLeg(arg1:string,arg2:string):Promise<string>;
 
 export function Rename(arg1:string,arg2:string):Promise<void>;
 
+export function RenameStack(arg1:string,arg2:string):Promise<void>;
+
 export function Reorder(arg1:Array<string>):Promise<void>;
 
 export function ReplyThread(arg1:string,arg2:string,arg3:string,arg4:string,arg5:string):Promise<void>;

@@ -540,6 +540,7 @@ export namespace main {
 	    checkedOut: boolean;
 	    worktrees: boolean;
 	    title: string;
+	    stackTitle: string;
 	    legs: number;
 	    blocked: number;
 	    failing: number;
@@ -562,6 +563,7 @@ export namespace main {
 	        this.checkedOut = source["checkedOut"];
 	        this.worktrees = source["worktrees"];
 	        this.title = source["title"];
+	        this.stackTitle = source["stackTitle"];
 	        this.legs = source["legs"];
 	        this.blocked = source["blocked"];
 	        this.failing = source["failing"];

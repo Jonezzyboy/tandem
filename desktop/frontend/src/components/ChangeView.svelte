@@ -200,6 +200,24 @@
   let addOpen = $state(false)
   let stackOpen = $state(false)
   const stack = $derived(view?.stack ?? [])
+  // The stack's own name lives on its first part, apart from that part's title.
+  const stackOwnName = $derived(app.changes.find((c) => c.id === stack[0]?.id)?.stackTitle ?? '')
+  let stackDraft = $state<string | null>(null)
+  async function saveStackName() {
+    if (stackDraft === null || !stack.length) return
+    const next = stackDraft.trim()
+    stackDraft = null
+    if (next === stackOwnName) return
+    try {
+      await api.renameStack(stack[0].id, next)
+    } catch (e) {
+      fail(e)
+    }
+  }
+  function stackNameKey(e: KeyboardEvent) {
+    if (e.key === 'Enter') saveStackName()
+    else if (e.key === 'Escape') stackDraft = null
+  }
   const onTop = $derived(!stack.length || stack[stack.length - 1].id === id)
   let edgesOpen = $state(false)
   let confirmRemove = $state('')
@@ -668,6 +686,13 @@
       {#if stack.length}
         <div class="seg">
           <span class="eyebrow">Stack</span>
+          {#if stackDraft !== null}
+            <input class="input stack-name-input" bind:value={stackDraft} use:selectAll onkeydown={stackNameKey} onblur={saveStackName}
+              placeholder={stack[0].title || 'Untitled change'} aria-label="Stack name" />
+          {:else}
+            <button class="link stack-name" onclick={() => (stackDraft = stackOwnName)}
+              title="Rename the stack. Its first part keeps its own title; leave it empty to use that title">{stackOwnName || stack[0].title || 'Untitled change'}</button>
+          {/if}
           <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
         </div>
       {/if}
@@ -1016,6 +1041,8 @@
   .seg { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
   .seg + .seg { padding-left: 20px; border-left: 1px solid var(--line-2); }
   .seg > .eyebrow { margin-right: 2px; flex-shrink: 0; }
+  .stack-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .stack-name-input { min-height: 0; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; width: 28ch; }
   /* The ticket title gives up its width first, so the row wraps only when nothing else fits. */
   .ticket-seg { flex: 1 1 160px; }
   .ticket-seg.editing { flex: 1 1 420px; }

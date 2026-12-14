@@ -80,6 +80,8 @@ export interface ChangeSummary {
   checkedOut: boolean
   worktrees: boolean
   title: string
+  // On a stack's first part: the stack's name, when it has its own.
+  stackTitle: string
   legs: number
   blocked: number
   failing: number
