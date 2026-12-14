@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
+  import { fade } from 'svelte/transition'
   import {
     actions, addRoot, checkUpdate, installUpdate, keycaps, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, shortcutFromEvent, themes,
     upgradeCommand, type NotifyKind, type ThemeId, type TriageSettings,
@@ -24,24 +25,36 @@
   let commands = $state<Record<string, string>>(untrack(() =>
     Object.fromEntries(Object.entries(prefs.settings.editors).filter(([, v]) => v.startsWith('cmd:')).map(([k, v]) => [k, v.slice(4)])),
   ))
-  let savedLang = $state('')
+  // The field that just saved, ticked briefly: the page saves as you go, so each save confirms itself.
+  let saved = $state('')
+  let savedTimer: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(savedTimer))
+  function flash(key: string) {
+    saved = key
+    clearTimeout(savedTimer)
+    savedTimer = setTimeout(() => (saved = ''), 1500)
+  }
+  async function saveField(key: string, next: Parameters<typeof saveSettings>[0]) {
+    if (await saveSettings(next)) flash(key)
+  }
+  const dev = $derived(prefs.settings.mode === 'developer')
 
   function choiceKind(lang: string): string {
     const c = prefs.settings.editors[lang] ?? ''
     return c.startsWith('cmd:') ? 'cmd' : c
   }
 
-  async function setEditor(lang: string, choice: string) {
-    await saveSettings({ editors: { ...prefs.settings.editors, [lang]: choice } })
-    savedLang = lang
-    setTimeout(() => (savedLang = ''), 1600)
+  function setEditor(lang: string, choice: string) {
+    saveField(`editor-${lang}`, { editors: { ...prefs.settings.editors, [lang]: choice } })
   }
 
   let triageTest = $state<{ running: boolean, ok: boolean, text: string }>({ running: false, ok: false, text: '' })
 
-  function saveTriage(next: Partial<TriageSettings>) {
+  function saveTriage(next: Partial<TriageSettings>, key = '') {
     triageTest = { running: false, ok: false, text: '' }
-    saveSettings({ triage: { ...prefs.settings.triage, ...next } })
+    const patch = { triage: { ...prefs.settings.triage, ...next } }
+    if (key) saveField(key, patch)
+    else saveSettings(patch)
   }
 
   async function testTriage() {
@@ -57,6 +70,12 @@
   function onPick(lang: string, value: string) {
     setEditor(lang, value === 'cmd' ? `cmd:${commands[lang] ?? ''}` : value)
   }
+
+  const MERGE_METHODS = [
+    { id: 'squash', label: 'Squash', note: 'One commit per PR on main' },
+    { id: 'merge', label: 'Merge commit', note: 'Keeps every commit, plus a merge commit' },
+    { id: 'rebase', label: 'Rebase', note: 'Every commit lands on main, no merge commit' },
+  ] as const
 
   const scopes = [
     { id: 'app', label: 'Anywhere' },
@@ -111,8 +130,10 @@
   let jiraAccount = $state<JiraAccount | null>(null)
   let jiraEmail = $state(untrack(() => prefs.settings.jira?.email ?? ''))
   let jiraToken = $state('')
-  let jiraNote = $state<{ ok: boolean; text: string }>({ ok: false, text: '' })
+  let jiraError = $state('')
   api.jiraAccount().then((a) => (jiraAccount = a))
+  // Email and token save together on Save, unlike the rest of the page.
+  const jiraDirty = $derived(jiraEmail.trim() !== (prefs.settings.jira.email ?? '') || jiraToken !== '')
 
   async function saveJira() {
     try {
@@ -120,14 +141,17 @@
       // SaveJira writes settings itself; keep the copy here in step so later saves don't revert it.
       prefs.settings = { ...prefs.settings, jira: { ...prefs.settings.jira, email: jiraAccount.email } }
       jiraToken = ''
-      jiraNote = { ok: true, text: 'Saved' }
+      jiraError = ''
+      flash('jira')
     } catch (e) {
-      jiraNote = { ok: false, text: errorText(e) }
+      jiraError = errorText(e)
     }
   }
 
-  function saveTester(next: Partial<typeof prefs.settings.tester>) {
-    saveSettings({ tester: { ...prefs.settings.tester, ...next } })
+  function saveTester(next: Partial<typeof prefs.settings.tester>, key = '') {
+    const patch = { tester: { ...prefs.settings.tester, ...next } }
+    if (key) saveField(key, patch)
+    else saveSettings(patch)
   }
 
   const parseAlsoBuild = (text: string) => text.split('\n').map((l) => l.trim().split(/\s+/))
@@ -155,6 +179,39 @@
   async function setRoots(next: string[]) {
     await saveSettings({ roots: next })
     loadRoots()
+  }
+  // Dropping every custom folder asks by a second click.
+  let confirmDefault = $state(false)
+  let disarm: ReturnType<typeof setTimeout> | undefined
+  onDestroy(() => clearTimeout(disarm))
+  function useDefault() {
+    clearTimeout(disarm)
+    if (!confirmDefault) {
+      confirmDefault = true
+      disarm = setTimeout(() => (confirmDefault = false), 5000)
+      return
+    }
+    confirmDefault = false
+    setRoots([])
+  }
+
+  const sections = $derived([
+    ['s-mode', 'Mode'], ['s-account', 'Account'], ['s-roots', 'Repositories'], ...(dev ? [['s-general', 'General']] : []),
+    ['s-jira', 'Jira'], ['s-theme', 'Appearance'], ['s-keys', 'Shortcuts'], ...(dev ? [['s-editors', 'Editors']] : []),
+    ['s-notifications', 'Notifications'], ...(dev ? [['s-triage', 'Triage']] : []), ['s-updates', 'Updates'], ['s-about', 'About'],
+  ])
+
+  // Arrow keys move the choice within a radio group, as native radios do.
+  function arrows(e: KeyboardEvent) {
+    const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key]
+    if (!step) return
+    const items = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]')]
+    const i = items.indexOf(document.activeElement as HTMLElement)
+    if (i < 0) return
+    e.preventDefault()
+    const next = items[(i + step + items.length) % items.length]
+    next.focus()
+    next.click()
   }
 
   let notifyStatus = $state<NotifyStatus | null>(null)
@@ -201,7 +258,14 @@
     <h1>Settings</h1>
   </header>
 
-  {#if prefs.error}<div class="banner">{prefs.error}</div>{/if}
+  <div class="pinned">
+    <nav class="jump" aria-label="Sections">
+      {#each sections as [id, label] (id)}
+        <button class="link small" onclick={() => document.getElementById(id)?.closest('section')?.scrollIntoView({ block: 'start' })}>{label}</button>
+      {/each}
+    </nav>
+    {#if prefs.error}<div class="banner" role="alert">{prefs.error}</div>{/if}
+  </div>
 
   <section aria-labelledby="s-mode">
     <h2 id="s-mode">How you use Tandem</h2>
@@ -244,11 +308,11 @@
           Clone a change's repos that aren't on this machine yet
         </label>
         <label class="stack">
-          <span>Also build</span>
+          <span>Also build {@render tick('also-build')}</span>
           <span class="small muted">One rule per line: a repo, then a package to build whenever that repo is under test, e.g. <span class="mono">acme/ui acme/console/web</span>. Packages that depend on others build after them.</span>
           <textarea class="input mono" rows="3" placeholder="acme/ui acme/console/web"
                     value={prefs.settings.tester.alsoBuild.map((b) => `${b.when} ${b.build}`).join('\n')}
-                    onchange={(e) => saveTester({ alsoBuild: parseAlsoBuild(e.currentTarget.value) })}></textarea>
+                    onchange={(e) => saveTester({ alsoBuild: parseAlsoBuild(e.currentTarget.value) }, 'also-build')}></textarea>
         </label>
         {#if !prefs.settings.jira.site}<span class="small warn">Add your Jira site below so Tandem can find tickets to test.</span>{/if}
       </div>
@@ -277,7 +341,7 @@
   <section aria-labelledby="s-roots">
     <div class="section-head">
       <h2 id="s-roots">Repositories</h2>
-      {#if prefs.settings.roots.length}<button class="btn small" onclick={() => setRoots([])}>Use the default</button>{/if}
+      {#if prefs.settings.roots.length}<button class="btn small" class:warn={confirmDefault} onclick={useDefault}>{confirmDefault ? 'Drop these folders and use the default?' : 'Use the default'}</button>{/if}
     </div>
     <div class="card general">
       <p class="muted small intro">Folders holding your clones as <span class="mono">&lt;owner&gt;/&lt;repo&gt;</span>. New changes pick repos from here.{' '}{#if !prefs.settings.roots.length}This is the default; <span class="mono">td</span> uses it too.{:else}<span class="mono">td</span> reads <span class="mono">$TANDEM_ROOT</span> instead.{/if}</p>
@@ -298,14 +362,38 @@
     </div>
   </section>
 
+  {#if dev}
+    <section aria-labelledby="s-general">
+      <h2 id="s-general">General</h2>
+      <div class="card general">
+        <fieldset class="field">
+          <legend>Merge train default</legend>
+          <div class="choices">
+            {#each MERGE_METHODS as m (m.id)}
+              <label class="choice">
+                <input type="radio" name="merge-method" value={m.id} checked={prefs.settings.mergeMethod === m.id}
+                  onchange={() => saveSettings({ mergeMethod: m.id })} />
+                <span class="stack"><span>{m.label}</span><span class="small muted">{m.note}</span></span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
+        <label class="choice">
+          <input type="checkbox" checked={prefs.settings.draftPRs} onchange={(e) => saveSettings({ draftPRs: e.currentTarget.checked })} />
+          Open new PRs as drafts by default
+        </label>
+      </div>
+    </section>
+  {/if}
+
   <section aria-labelledby="s-jira">
     <h2 id="s-jira">Jira</h2>
     <div class="card general">
       <p class="muted small intro">Lets a pasted ticket link fill in the change’s title and show the ticket’s status. Without it, the link is still kept.</p>
       <label class="setting">
-        <span>Jira site</span>
+        <span>Jira site {@render tick('jira-site')}</span>
         <input class="input mono" placeholder="https://acme.atlassian.net" value={prefs.settings.jira.site}
-          onchange={(e) => saveSettings({ jira: { ...prefs.settings.jira, site: e.currentTarget.value } })} />
+          onchange={(e) => saveField('jira-site', { jira: { ...prefs.settings.jira, site: e.currentTarget.value } })} />
       </label>
       <label class="setting">
         <span>Atlassian account email</span>
@@ -317,15 +405,18 @@
           placeholder={jiraAccount?.hasToken ? 'Saved; paste a new one to replace it' : 'Paste a token'} />
       </label>
       <div class="triage-test">
-        <button class="btn small" disabled={!jiraEmail.trim()} onclick={saveJira}>Save</button>
+        <button class="btn small" class:primary={jiraDirty} disabled={!jiraEmail.trim()} onclick={saveJira}>Save</button>
         <button class="link small" onclick={() => api.openURL('https://id.atlassian.com/manage-profile/security/api-tokens')}>Create a token</button>
-        {#if jiraNote.text}
-          <span class="small" class:ok={jiraNote.ok} class:warn={!jiraNote.ok} role="status">{jiraNote.text}</span>
+        {#if jiraError}
+          <span class="small warn" role="status">{jiraError}</span>
+        {:else if jiraDirty}
+          <span class="small muted">Press Save to keep your email and token</span>
         {:else if jiraAccount && !jiraAccount.hasToken}
           <span class="small muted">No token saved</span>
         {/if}
+        {@render tick('jira')}
       </div>
-      {#if prefs.settings.mode === 'developer'}
+      {#if dev}
         {#each [{ key: 'onPRs', label: 'When a change\'s PRs open, move its ticket to' }, { key: 'onMerged', label: 'When the merge train finishes, move it to' }] as f (f.key)}
           {@const current = prefs.settings.jira[f.key as 'onPRs' | 'onMerged']}
           <div class="setting">
@@ -345,7 +436,7 @@
 
   <section aria-labelledby="s-theme">
     <h2 id="s-theme">Appearance</h2>
-    <div class="themes" role="radiogroup" aria-labelledby="s-theme">
+    <div class="themes" role="radiogroup" tabindex="-1" aria-labelledby="s-theme" onkeydown={arrows}>
       {#each themes.filter((t) => !t.hidden || prefs.settings.theme === t.id) as t (t.id)}
         {@const preview = t.id === 'system' ? (prefs.systemDark ? 'graphite' : 'paper') : t.id}
         <button
@@ -353,6 +444,7 @@
           class:on={prefs.settings.theme === t.id}
           role="radio"
           aria-checked={prefs.settings.theme === t.id}
+          tabindex={prefs.settings.theme === t.id ? 0 : -1}
           onclick={() => saveSettings({ theme: t.id as ThemeId })}
         >
           <div class="preview" data-theme={preview}>
@@ -374,13 +466,14 @@
       {/each}
     </div>
     <h3 id="s-icon">App icon</h3>
-    <div class="icons" role="radiogroup" aria-labelledby="s-icon">
+    <div class="icons" role="radiogroup" tabindex="-1" aria-labelledby="s-icon" onkeydown={arrows}>
       {#each appIcons as icon (icon.id)}
         <button
           class="app-icon"
           class:on={prefs.settings.appIcon === icon.id}
           role="radio"
           aria-checked={prefs.settings.appIcon === icon.id}
+          tabindex={prefs.settings.appIcon === icon.id || (!prefs.settings.appIcon && icon === appIcons[0]) ? 0 : -1}
           onclick={() => saveSettings({ appIcon: icon.id })}
         >
           <img src="data:image/svg+xml,{encodeURIComponent(icon.svg)}" alt="" />
@@ -395,7 +488,7 @@
       <h2 id="s-keys">Keyboard shortcuts</h2>
       {#if customised}<button class="btn small" onclick={resetAll}>Reset all to defaults</button>{/if}
     </div>
-    {#each scopes as scope}
+    {#each scopes.filter((sc) => dev || sc.id === 'app') as scope (scope.id)}
       <div class="card keys">
         <div class="eyebrow">{scope.label}</div>
         {#each actions.filter((a) => a.scope === scope.id) as a (a.id)}
@@ -403,17 +496,16 @@
           <div class="key-row" class:recording={recording === a.id}>
             <span class="grow">{a.label}</span>
             {#if recording === a.id}
-              <span class="small" class:warn={recordError} class:muted={!recordError}>
-                {recordError || 'Press the new shortcut · Esc to cancel'}
-              </span>
-              {#if pending}<Kbd keys={keycaps(pending)} />{/if}
-            {:else}
-              <Kbd keys={keycaps(shortcutFor(a.id))} />
+              <span class="small" class:warn={recordError} class:muted={!recordError}>{recordError || 'Press the new shortcut · Esc to cancel'}</span>
+            {:else if custom}
+              <button class="link small" onclick={() => reset(a.id)} aria-label="Reset {a.label} to its default">Reset</button>
             {/if}
-            <button class="btn small" onclick={() => (recording === a.id ? stopRecording() : startRecording(a.id))}>
-              {recording === a.id ? 'Cancel' : 'Change'}
+            <button class="kbd-btn"
+                    aria-label="{recording === a.id ? 'Cancel changing' : 'Change'} the shortcut for {a.label}"
+                    title={recording === a.id ? 'Click or press Esc to cancel' : 'Click to change'}
+                    onclick={() => (recording === a.id ? stopRecording() : startRecording(a.id))}>
+              {#if recording !== a.id}<Kbd keys={keycaps(shortcutFor(a.id))} />{:else if pending}<Kbd keys={keycaps(pending)} />{:else}<span class="small muted">Recording…</span>{/if}
             </button>
-            <button class="btn small" disabled={!custom} onclick={() => reset(a.id)} aria-label="Reset {a.label} to its default">Reset</button>
           </div>
         {/each}
         {#if scope.id === 'app'}
@@ -426,58 +518,40 @@
     {/each}
   </section>
 
-  <section aria-labelledby="s-editors">
-    <h2 id="s-editors">Editors</h2>
-    <div class="card editors">
-      <p class="muted small intro">“Open in editor” picks by the repo’s language: <span class="mono">go.mod</span> is Go, <span class="mono">composer.json</span> PHP, <span class="mono">package.json</span> JavaScript. Files at the repo root win over subfolders.</p>
-      {#each languages as lang (lang.id)}
-        {@const kind = choiceKind(lang.id)}
-        {@const chosen = prefs.editorApps.find((a) => a.id === kind)}
-        <div class="editor-row">
-          <span class="editor-label">{lang.id === 'other' ? 'Other' : lang.label}
-            {#if lang.id === 'other'}<span class="muted small">{lang.label}</span>{/if}
-          </span>
-          <div class="editor-pick">
-            <Picker value={kind} label="{lang.label} editor" placeholder="Choose an editor" mono={false}
-                    options={[
-                      ...prefs.editorApps.filter((a) => a.installed).map((a) => ({ value: a.id, label: a.name })),
-                      ...(chosen && !chosen.installed ? [{ value: chosen.id, label: `${chosen.name} (not installed)` }] : []),
-                      { value: 'cmd', label: 'Custom command…' },
-                    ]}
-                    onchange={(v) => onPick(lang.id, v)} />
-            {#if kind === 'cmd'}
-              <input class="input mono" aria-label="{lang.label} editor command" placeholder={lang.id === 'other' ? 'blank: code' : 'e.g. cursor'}
-                bind:value={commands[lang.id]} onchange={() => setEditor(lang.id, `cmd:${commands[lang.id] ?? ''}`)}
-                onkeydown={(e) => e.key === 'Enter' && setEditor(lang.id, `cmd:${commands[lang.id] ?? ''}`)} />
-            {/if}
-            {#if chosen && !chosen.installed}<span class="warn small">not installed: falls back to Other</span>{/if}
-            {#if savedLang === lang.id}<span class="ok small">Saved</span>{/if}
+  {#if dev}
+    <section aria-labelledby="s-editors">
+      <h2 id="s-editors">Editors</h2>
+      <div class="card editors">
+        <p class="muted small intro">“Open in editor” picks by the repo’s language: <span class="mono">go.mod</span> is Go, <span class="mono">composer.json</span> PHP, <span class="mono">package.json</span> JavaScript. Files at the repo root win over subfolders.</p>
+        {#each languages as lang (lang.id)}
+          {@const kind = choiceKind(lang.id)}
+          {@const chosen = prefs.editorApps.find((a) => a.id === kind)}
+          <div class="editor-row">
+            <span class="editor-label">{lang.id === 'other' ? 'Other' : lang.label}
+              {#if lang.id === 'other'}<span class="muted small">{lang.label}</span>{/if}
+            </span>
+            <div class="editor-pick">
+              <Picker value={kind} label="{lang.label} editor" placeholder="Choose an editor" mono={false}
+                      options={[
+                        ...prefs.editorApps.filter((a) => a.installed).map((a) => ({ value: a.id, label: a.name })),
+                        ...(chosen && !chosen.installed ? [{ value: chosen.id, label: `${chosen.name} (not installed)` }] : []),
+                        { value: 'cmd', label: 'Custom command…' },
+                      ]}
+                      onchange={(v) => onPick(lang.id, v)} />
+              {#if kind === 'cmd'}
+                <input class="input mono" aria-label="{lang.label} editor command" placeholder={lang.id === 'other' ? 'blank: code' : 'e.g. cursor'}
+                  bind:value={commands[lang.id]} onchange={() => setEditor(lang.id, `cmd:${commands[lang.id] ?? ''}`)}
+                  onkeydown={(e) => e.key === 'Enter' && setEditor(lang.id, `cmd:${commands[lang.id] ?? ''}`)} />
+              {/if}
+              {#if chosen && !chosen.installed}<span class="warn small">not installed: falls back to Other</span>{/if}
+              {@render tick(`editor-${lang.id}`)}
+            </div>
           </div>
-        </div>
-      {/each}
-    </div>
-  </section>
+        {/each}
+      </div>
+    </section>
+  {/if}
 
-  <section aria-labelledby="s-general">
-    <h2 id="s-general">General</h2>
-    <div class="card general">
-      <fieldset class="field">
-        <legend>Merge train default</legend>
-        <div class="choices">
-          {#each ['squash', 'merge', 'rebase'] as m}
-            <label class="choice">
-              <input type="radio" name="merge-method" value={m} checked={prefs.settings.mergeMethod === m}
-                onchange={() => saveSettings({ mergeMethod: m as 'squash' | 'merge' | 'rebase' })} />{m}
-            </label>
-          {/each}
-        </div>
-      </fieldset>
-      <label class="choice">
-        <input type="checkbox" checked={prefs.settings.draftPRs} onchange={(e) => saveSettings({ draftPRs: e.currentTarget.checked })} />
-        Open new PRs as drafts by default
-      </label>
-    </div>
-  </section>
 
   <section aria-labelledby="s-notifications">
     <h2 id="s-notifications">Notifications</h2>
@@ -510,42 +584,49 @@
     </div>
   </section>
 
-  <section aria-labelledby="s-triage">
-    <h2 id="s-triage">Merge train triage</h2>
-    <div class="card general">
-      <label class="choice">
-        <input type="checkbox" checked={prefs.settings.triage.enabled} onchange={(e) => saveTriage({ enabled: e.currentTarget.checked })} />
-        When a leg's CI fails, ask a local model whether it's flaky and rerun it if so
-      </label>
-      <label class="setting">
-        <span class="muted">Ollama model</span>
-        <input class="input mono" placeholder="nimble" value={prefs.settings.triage.model}
-          disabled={!prefs.settings.triage.enabled} onchange={(e) => saveTriage({ model: e.currentTarget.value })} />
-      </label>
-      <label class="setting">
-        <span class="muted">Ollama server</span>
-        <input class="input mono" placeholder="http://localhost:11434" value={prefs.settings.triage.url}
-          disabled={!prefs.settings.triage.enabled} onchange={(e) => saveTriage({ url: e.currentTarget.value })} />
-      </label>
-      <label class="setting">
-        <span class="muted">Rerun only when at least this sure</span>
-        <input class="input mono" type="number" min="0.5" max="1" step="0.05" value={prefs.settings.triage.minConfidence}
-          disabled={!prefs.settings.triage.enabled} onchange={(e) => saveTriage({ minConfidence: e.currentTarget.valueAsNumber })} />
-      </label>
-      <label class="setting">
-        <span class="muted">Reruns per leg</span>
-        <input class="input mono" type="number" min="1" max="3" step="1" value={prefs.settings.triage.retries}
-          disabled={!prefs.settings.triage.enabled} onchange={(e) => saveTriage({ retries: e.currentTarget.valueAsNumber })} />
-      </label>
-      <div class="triage-test">
-        <button class="btn small" disabled={!prefs.settings.triage.enabled || triageTest.running} onclick={testTriage}>Test connection</button>
-        {#if triageTest.text}
-          <span class="small" class:ok={triageTest.ok} class:warn={!triageTest.ok && !triageTest.running} class:muted={triageTest.running}
-            role="status">{triageTest.text}</span>
+  {#if dev}
+    <section aria-labelledby="s-triage">
+      <h2 id="s-triage">Merge train triage</h2>
+      <div class="card general">
+        <label class="choice">
+          <input type="checkbox" checked={prefs.settings.triage.enabled} onchange={(e) => saveTriage({ enabled: e.currentTarget.checked })} />
+          When a leg's CI fails, ask a local model whether it's flaky and rerun it if so
+        </label>
+        {#if prefs.settings.triage.enabled}
+          <label class="setting">
+            <span class="muted">Ollama model {@render tick('triage-model')}</span>
+            <input class="input mono" placeholder="nimble" value={prefs.settings.triage.model}
+              onchange={(e) => saveTriage({ model: e.currentTarget.value }, 'triage-model')} />
+          </label>
+          <label class="setting">
+            <span class="muted">Ollama server {@render tick('triage-url')}</span>
+            <input class="input mono" placeholder="http://localhost:11434" value={prefs.settings.triage.url}
+              onchange={(e) => saveTriage({ url: e.currentTarget.value }, 'triage-url')} />
+          </label>
+          <label class="setting">
+            <span class="muted">Rerun only when at least this sure {@render tick('triage-sure')}</span>
+            <span class="unit">
+              <input class="input mono" type="number" min="50" max="100" step="5" value={Math.round(prefs.settings.triage.minConfidence * 100)}
+                onchange={(e) => saveTriage({ minConfidence: e.currentTarget.valueAsNumber / 100 }, 'triage-sure')} />
+              <span class="muted">%</span>
+            </span>
+          </label>
+          <label class="setting">
+            <span class="muted">Reruns per leg {@render tick('triage-retries')}</span>
+            <input class="input mono" type="number" min="1" max="3" step="1" value={prefs.settings.triage.retries}
+              onchange={(e) => saveTriage({ retries: e.currentTarget.valueAsNumber }, 'triage-retries')} />
+          </label>
+          <div class="triage-test">
+            <button class="btn small" disabled={triageTest.running} onclick={testTriage}>Test connection</button>
+            {#if triageTest.text}
+              <span class="small" class:ok={triageTest.ok} class:warn={!triageTest.ok && !triageTest.running} class:muted={triageTest.running}
+                role="status">{triageTest.text}</span>
+            {/if}
+          </div>
         {/if}
       </div>
-    </div>
-  </section>
+    </section>
+  {/if}
 
   <section aria-labelledby="s-updates">
     <h2 id="s-updates">Updates</h2>
@@ -588,12 +669,12 @@
           {/if}
         </div>
       {/if}
-      <label class="toggle-row">
+      <label class="choice auto">
+        <input type="checkbox" checked={prefs.settings.autoUpdate} onchange={(e) => saveSettings({ autoUpdate: e.currentTarget.checked })} />
         <span class="stack">
           <span>Install updates automatically</span>
           <span class="small muted">New versions install in the background and take effect when Tandem restarts.</span>
         </span>
-        <input type="checkbox" class="switch" checked={prefs.settings.autoUpdate} onchange={(e) => saveSettings({ autoUpdate: e.currentTarget.checked })} />
       </label>
     </div>
   </section>
@@ -611,12 +692,20 @@
   </section>
 </div>
 
+{#snippet tick(key: string)}
+  {#if saved === key}<span class="saved small" transition:fade={{ duration: 150 }}><Icon name="tick" size={12} />Saved</span>{/if}
+{/snippet}
+
 <style>
   .page { padding: 0 calc(32px - var(--scrollbar)) 40px 32px; display: flex; flex-direction: column; gap: 28px; max-width: 1000px; }
   header { padding-top: 28px; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
   .small { font-size: 12px; }
+  .pinned { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin: -14px 0; padding: 10px 0; background: var(--bg); }
+  .jump { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  section { scroll-margin-top: 52px; }
+  .saved { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: var(--ok-text); font-weight: 400; }
   .banner { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 13px; }
   .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
   .section-head h2 { margin: 0; }
@@ -632,6 +721,8 @@
     display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 14px; text-align: left;
     background: var(--panel); border: 1px solid var(--line); cursor: pointer; color: var(--text);
   }
+  .theme, .app-icon, .mode { transition: transform 160ms var(--ease-out); }
+  .theme:active, .app-icon:active, .mode:active { transform: scale(0.98); }
   .theme:hover { border-color: var(--line-2); }
   .theme.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .theme-label { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 2px; font-size: 14px; }
@@ -664,6 +755,8 @@
   .key-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 8px; border-radius: 8px; }
   .key-row.recording { background: var(--accent-bg); }
   .key-row.fixed { color: var(--text-2); }
+  .kbd-btn { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 6px; border: 1px dashed transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
+  .kbd-btn:hover, .recording .kbd-btn { border-color: var(--line-2); }
   .grow { flex: 1; }
 
   .general { display: flex; flex-direction: column; gap: 18px; }
@@ -683,7 +776,10 @@
   .setting :global(.picker-trigger) { width: 100%; }
   @media (max-width: 640px) { .setting { grid-template-columns: 1fr; gap: 6px; } }
   .choice { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
-  .choice input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .choice:has(.stack) { align-items: flex-start; }
+  .choice:has(.stack) input { margin-top: 2px; }
+  .unit { display: flex; align-items: center; gap: 8px; }
+  .unit .input { width: 90px; }
 
   .intro { margin: 0; line-height: 1.5; }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
@@ -691,7 +787,7 @@
   .modes { border: 0; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .mode { display: flex; gap: 12px; align-items: flex-start; padding: 16px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); cursor: pointer; }
   .mode.on { background: var(--accent-bg); border-color: var(--accent); }
-  .mode input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
+  .mode input { margin: 3px 0 0; }
   .mode-name { font-weight: 500; font-size: 14px; }
   .mode .small { line-height: 1.5; }
   .statuses { display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
@@ -706,18 +802,7 @@
   .update-actions { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
   .install-line { overflow-wrap: anywhere; padding: 8px 10px; border-radius: 8px; background: var(--nav); }
   .install-error { display: flex; flex-direction: column; gap: 4px; }
-  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; cursor: pointer; }
-  .switch {
-    appearance: none; flex-shrink: 0; width: 34px; height: 20px; border-radius: 999px; position: relative; cursor: pointer;
-    background: var(--line-2); transition: background-color 150ms ease;
-  }
-  .switch::after {
-    content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--text); transition: transform 160ms var(--ease-out);
-  }
-  .switch:checked { background: var(--accent); }
-  .switch:checked::after { transform: translateX(14px); background: var(--on-accent); }
-  .switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .auto { padding-top: 14px; border-top: 1px solid var(--line); }
   .about { display: flex; flex-direction: column; font-size: 13px; padding-top: 6px; padding-bottom: 6px; }
   .about-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; }
   .about-row + .about-row { border-top: 1px solid var(--line); }
