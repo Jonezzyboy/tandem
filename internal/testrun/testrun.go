@@ -66,6 +66,9 @@ type Repo struct {
 	// Earlier is a stash set aside by a change this repo was taken from, put
 	// back after Stash.
 	Earlier string `json:"earlier,omitempty"`
+	// Left is the stash of changes another test left in the repo when this one
+	// took it. It is never put back automatically: it isn't the tester's work.
+	Left string `json:"left,omitempty"`
 	// From is the branch checked out before testing, which End returns to;
 	// empty means the repo's default branch.
 	From string `json:"from,omitempty"`
@@ -108,12 +111,16 @@ func (s *Session) tested(t Tested) {
 	s.Done = append(slices.DeleteFunc(s.Done, func(d Tested) bool { return d.Name == t.Name }), t)
 }
 
+// SameRepo reports whether two names are the same repo: GitHub and a clone's
+// folder can spell one differently, as in Acme/Api and acme/api.
+func SameRepo(a, b string) bool { return strings.EqualFold(a, b) }
+
 // Release takes the repo named name out of s so another change can switch
 // it: the commit tested is kept if s's branch was checked out, and s's go.work
 // is undone. The repo comes back holding any work s set aside, for the taker
 // to restore.
 func Release(ctx context.Context, s *Session, name string) (Repo, error) {
-	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return SameRepo(r.Name, name) })
 	if i < 0 {
 		return Repo{}, fmt.Errorf("%s isn't under test for %s", name, s.Key)
 	}
@@ -566,8 +573,6 @@ func end(ctx context.Context, r Repo, branch string) Step {
 	// what's checked out now, so it applies cleanly, and a catch-up that would
 	// touch it is refused rather than conflicting.
 	back := true
-	// Earlier is the tester's own work; Stash, after a takeover, is what the
-	// other test left, which is likelier to clash.
 	for _, sha := range []string{r.Earlier, r.Stash} {
 		if sha == "" {
 			continue
@@ -582,6 +587,9 @@ func end(ctx context.Context, r Repo, branch string) Step {
 		} else {
 			notes = append(notes, "your uncommitted work is back")
 		}
+	}
+	if r.Left != "" {
+		notes = append(notes, "changes another test left are in git stash at "+short(ctx, r.Dir, r.Left))
 	}
 	if target == base.Branch && base.Ref != base.Branch {
 		before := short(ctx, r.Dir, "HEAD")
@@ -599,7 +607,7 @@ func end(ctx context.Context, r Repo, branch string) Step {
 // of s, such as build output a repo commits, so it can go back. Work set aside
 // when testing began is in its stash and unaffected.
 func Discard(ctx context.Context, s *Session, name string) error {
-	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return SameRepo(r.Name, name) })
 	if i < 0 {
 		return fmt.Errorf("%s isn't under test for %s", name, s.Key)
 	}
@@ -618,7 +626,7 @@ func Discard(ctx context.Context, s *Session, name string) error {
 // Forget drops repo name from s when its folder no longer exists, so testing
 // can end without it.
 func Forget(s *Session, name string) error {
-	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return r.Name == name })
+	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return SameRepo(r.Name, name) })
 	if i < 0 {
 		return fmt.Errorf("%s isn't under test for %s", name, s.Key)
 	}

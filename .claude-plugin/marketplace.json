@@ -1,0 +1,14 @@
+{
+  "name": "tandem",
+  "owner": {
+    "name": "Jonezzyboy"
+  },
+  "description": "Tandem: one change across many repos, with cross-linked PRs and a dependency-ordered merge train.",
+  "plugins": [
+    {
+      "name": "tandem",
+      "source": "./plugin",
+      "description": "Teaches agents to work one change across many repos with the td CLI."
+    }
+  ]
+}

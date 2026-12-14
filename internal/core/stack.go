@@ -263,6 +263,9 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	if _, failed := conflicted.Load(attempt); failed && !explicit {
 		return fail(conflictMsg)
 	}
+	if !haveCommit(ctx, dir, oldTip) {
+		return fail("can't fetch " + ShortSHA(oldTip) + ", the last commit of the merged " + res.From + ": left on it, rebase by hand")
+	}
 	work, done, err := rebaseDir(ctx, l, c.BranchOf(l))
 	if err != nil {
 		return fail(FirstLine(err.Error()))
@@ -270,6 +273,9 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	defer done()
 	if _, err := gitx.Run(ctx, work, "rebase", "--quiet", "--onto", baseRef, oldTip); err != nil {
 		gitx.Run(context.WithoutCancel(ctx), work, "rebase", "--abort")
+		if ctx.Err() != nil {
+			return fail("stopped moving onto " + base)
+		}
 		conflicted.Store(attempt, true)
 		return fail(conflictMsg)
 	}

@@ -139,6 +139,10 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 				if p := unpushedWork(ctx, c, s.Leg); p != "" {
 					tc.Problems = append(tc.Problems, p)
 				}
+				// The re-pin pushes the local branch, which GitHub refuses if the PR moved on without it.
+				if s.PR != nil && s.PR.HeadRefOid != "" && !holdsCommit(ctx, s.Leg.Dir(), s.PR.HeadRefOid, "refs/heads/"+s.Branch) {
+					tc.Problems = append(tc.Problems, fmt.Sprintf("PR #%d has commits the local branch lacks: pull them first", s.PR.Number))
+				}
 			}
 			if repinned[s.Leg.Repo] && !s.OnBranch() {
 				tc.Problems = append(tc.Problems, "on "+orDetached(s.Status.Current)+", not "+s.Branch+": switch so it can be re-pinned")
@@ -152,6 +156,18 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 		out = append(out, tc)
 	}
 	return out
+}
+
+// holdsCommit reports whether ref has commit sha; with no ref there is nothing to push.
+func holdsCommit(ctx context.Context, dir, sha, ref string) bool {
+	if !gitx.RefExists(ctx, dir, ref) {
+		return true
+	}
+	if !haveCommit(ctx, dir, sha) {
+		return false
+	}
+	_, err := gitx.Run(ctx, dir, "merge-base", "--is-ancestor", sha, ref)
+	return err == nil
 }
 
 // unpushedWork says what the local branch holds beyond origin's, other than

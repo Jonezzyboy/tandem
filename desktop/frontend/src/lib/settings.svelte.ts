@@ -220,6 +220,8 @@ export function applyTheme() {
 }
 
 let saveSeq = 0
+// Each save waits for the one before, so the file ends with the newest settings.
+let saving: Promise<unknown> = Promise.resolve()
 
 // saveSettings returns whether the settings were written.
 export async function saveSettings(next: Partial<Settings>): Promise<boolean> {
@@ -228,7 +230,9 @@ export async function saveSettings(next: Partial<Settings>): Promise<boolean> {
   applyTheme()
   const seq = ++saveSeq
   try {
-    const saved = (await App.SaveSettings(merged as never)) as unknown as Settings
+    const write = saving.catch(() => {}).then(() => App.SaveSettings(merged as never))
+    saving = write
+    const saved = (await write) as unknown as Settings
     if (seq !== saveSeq) return true
     prefs.settings = saved
     prefs.error = ''

@@ -103,6 +103,9 @@ func TestLegAdoptsItsOwnBranch(t *testing.T) {
 	if _, _, err := Start(ctx, f.store, "DEV-1", "", []workspace.Repo{api}, StartOptions{Branches: map[string]string{api.Name: "bad..name"}}); err == nil {
 		t.Fatal("want an invalid adopted branch refused")
 	}
+	if _, _, err := Start(ctx, f.store, "HEAD", "", []workspace.Repo{api}, StartOptions{}); err == nil || f.store.Exists("HEAD") {
+		t.Fatalf("want an id git can't branch refused: %v", err)
+	}
 	c, _, err := Start(ctx, f.store, "DEV-1", "Retries", []workspace.Repo{proto, api}, StartOptions{Branches: map[string]string{api.Name: "feature/retry"}})
 	if err != nil {
 		t.Fatal(err)

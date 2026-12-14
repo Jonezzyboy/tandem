@@ -119,14 +119,14 @@ func Build(ctx context.Context, dir, npm string, onLine func(string)) error {
 	if tool == "" {
 		tool = manager(dir)
 	}
-	install := []string{"install", "--no-audit", "--no-fund"}
+	install := []string{"install", "--no-save", "--no-audit", "--no-fund"}
 	// Installs never rewrite the lockfile, which would leave the repo dirty and block going back to main.
 	switch {
 	case tool == "pnpm" || tool == "yarn":
 		install = []string{"install", "--frozen-lockfile"}
 	// npm ci needs the lockfile beside package.json, not one in a folder above.
 	case exists(filepath.Join(dir, "package-lock.json")):
-		install[0] = "ci"
+		install = []string{"ci", "--no-audit", "--no-fund"}
 	}
 	if _, err := exec.LookPath(tool); err != nil {
 		return fmt.Errorf("this package uses %s, which isn't installed on this Mac: ask a developer to set it up", filepath.Base(tool))

@@ -3,7 +3,7 @@
   import { api } from '@lib/api'
   import { activeEntries, app, checkOut, fail, navigate, switching } from '@lib/state.svelte'
   import { keyInBranch } from '@lib/jira'
-  import { group, landed as isLanded, top, type Entry } from '@lib/stacks'
+  import { group, landed as isLanded, stackName, top, type Entry } from '@lib/stacks'
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
   import Avatar from './Avatar.svelte'
@@ -281,6 +281,7 @@
 
 {#snippet stackBody(entry: Entry, n: number, live: boolean, i = -1)}
   {@const root = entry.parts[0]}
+  {@const name = stackName(entry)}
   {@const open = expanded(entry) && folding !== entry.key}
   {@const merged = entry.parts.filter((p) => p.merged && !isLanded(entry))}
   {@const shown = showMerged[entry.key] ? entry.parts : entry.parts.filter((p) => !merged.includes(p))}
@@ -288,7 +289,7 @@
   {@const sum = summary(entry)}
   <div class="stack" class:open>
     <div class="stack-head" class:active={!open && within}>
-      <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {root.title || root.id} stack"
+      <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {name || root.id} stack"
         onclick={() => toggleStack(entry)}>
         <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
@@ -301,7 +302,7 @@
           <span class="id-line"><span class="mono id">{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
           {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
         </span>
-        <span class="title strong">{root.title || 'Untitled change'}</span>
+        <span class="title strong">{name || 'Untitled change'}</span>
         <span class="segments" role="img" aria-label={barLabel(entry)}>
           {#each entry.parts as p (p.id)}<span class="seg {partState(p)}"></span>{/each}
         </span>
@@ -309,7 +310,7 @@
       </button>
     </div>
     {#if open}
-      <div class="parts" role="list" aria-label="Parts of {root.title || root.id}">
+      <div class="parts" role="list" aria-label="Parts of {name || root.id}">
         {#if merged.length}
           <button class="fold merged-fold" onclick={() => (showMerged[entry.key] = !showMerged[entry.key])} aria-expanded={!!showMerged[entry.key]}>
             {merged.length} merged · {showMerged[entry.key] ? 'hide' : 'show'}

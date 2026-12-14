@@ -303,7 +303,12 @@ func (a *App) SaveSettings(s Settings) (Settings, error) {
 
 func (a *App) storeSettings(s Settings) (Settings, error) {
 	s = normalize(s)
+	// Only new roots are checked: one already saved may sit on a drive that's unplugged now.
+	old := a.Settings().Roots
 	for _, r := range s.Roots {
+		if slices.Contains(old, r) {
+			continue
+		}
 		if fi, err := os.Stat(r); err != nil || !fi.IsDir() {
 			return a.Settings(), fmt.Errorf("%s is not a folder", r)
 		}

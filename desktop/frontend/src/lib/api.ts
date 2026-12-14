@@ -35,6 +35,7 @@ export const api = {
   nextPartName: (id: string) => App.NextPartName(id),
   link: (id: string, up: string, down: string) => App.Link(id, up, down),
   rename: (id: string, title: string) => App.Rename(id, title),
+  renameStack: (id: string, title: string) => App.RenameStack(id, title),
   reorder: (ids: string[]) => App.Reorder(ids),
   setBranch: (id: string, branch: string) => App.SetBranch(id, branch),
   setLegBranch: (id: string, leg: string, branch: string) => App.SetLegBranch(id, leg, branch),

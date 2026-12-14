@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jonezzyboy/tandem/internal/core"
+	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -201,7 +202,8 @@ func (a *App) WindowActive(active bool) {
 }
 
 func reviewRequests(prev *Inbox, next Inbox) []Note {
-	if prev == nil || prev.ReviewError != "" || next.ReviewError != "" {
+	// A list cut short at the limit gains PRs that were only pushed off the end.
+	if prev == nil || prev.ReviewError != "" || next.ReviewError != "" || len(prev.Review) >= gh.SearchLimit || len(next.Review) >= gh.SearchLimit {
 		return nil
 	}
 	var notes []Note

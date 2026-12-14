@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { group, landed, top } from './stacks.ts'
+import { group, landed, stackName, top } from './stacks.ts'
 import type { ChangeSummary } from './types.ts'
 
 const c = (id: string, part = 0, parent = '', merged = false) => ({ id, part, parent, merged }) as ChangeSummary
@@ -21,4 +21,11 @@ test('a part whose parent is gone starts its own stack, and a fully merged stack
   assert.equal(e.key, 'X-2')
   assert.equal(landed(e), true)
   assert.equal(top(e).id, 'X-3')
+})
+
+test('a stack is named by its own name, else by its first part title', () => {
+  const [e] = group([{ ...c('S', 1), title: 'First part' }, c('S-2', 2, 'S')])
+  assert.equal(stackName(e), 'First part')
+  e.parts[0].stackTitle = 'Settings UI'
+  assert.equal(stackName(e), 'Settings UI')
 })

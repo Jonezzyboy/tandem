@@ -201,6 +201,22 @@
     ['s-notifications', 'Notifications'], ...(dev ? [['s-triage', 'Triage']] : []), ['s-updates', 'Updates'], ['s-about', 'About'],
   ])
 
+  // The section under the pinned links, marked as the current one.
+  let current = $state('s-mode')
+  let pinnedEl = $state<HTMLElement>()
+  $effect(() => {
+    const scroller = pinnedEl?.closest('main')
+    if (!scroller) return
+    const ids = sections.map(([id]) => id)
+    const onScroll = () => {
+      const line = (pinnedEl?.getBoundingClientRect().bottom ?? 0) + 24
+      current = [...ids].reverse().find((id) => (document.getElementById(id)?.closest('section')?.getBoundingClientRect().top ?? Infinity) <= line) ?? ids[0]
+    }
+    onScroll()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  })
+
   // Arrow keys move the choice within a radio group, as native radios do.
   function arrows(e: KeyboardEvent) {
     const step = ({ ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 } as Record<string, number>)[e.key]
@@ -258,10 +274,10 @@
     <h1>Settings</h1>
   </header>
 
-  <div class="pinned">
+  <div class="pinned" bind:this={pinnedEl}>
     <nav class="jump" aria-label="Sections">
       {#each sections as [id, label] (id)}
-        <button class="link small" onclick={() => document.getElementById(id)?.closest('section')?.scrollIntoView({ block: 'start' })}>{label}</button>
+        <button aria-current={current === id ? 'location' : undefined} onclick={() => document.getElementById(id)?.closest('section')?.scrollIntoView({ block: 'start' })}>{label}</button>
       {/each}
     </nav>
     {#if prefs.error}<div class="banner" role="alert">{prefs.error}</div>{/if}
@@ -702,9 +718,25 @@
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
   .small { font-size: 12px; }
-  .pinned { position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; margin: -14px 0; padding: 10px 0; background: var(--bg); }
-  .jump { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-  section { scroll-margin-top: 52px; }
+  /* A band of page colour that fades at its foot, so cards dissolve under the links instead of being cut. */
+  .pinned {
+    position: sticky; top: 0; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    margin: -24px -8px -26px; padding: 10px 8px 16px; pointer-events: none;
+    background: linear-gradient(var(--bg) calc(100% - 16px), transparent);
+  }
+  .pinned > * { pointer-events: auto; }
+  .jump {
+    display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px;
+    background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow) 35%, transparent);
+  }
+  .jump button {
+    min-height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
+    color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 160ms var(--ease-out);
+  }
+  .jump button:hover { background: var(--hover); color: var(--text); }
+  .jump button[aria-current] { background: var(--selected); color: var(--text); }
+  .jump button:active { transform: scale(0.97); }
+  section { scroll-margin-top: 64px; }
   .saved { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; color: var(--ok-text); font-weight: 400; }
   .banner { padding: 10px 14px; border-radius: 10px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 13px; }
   .section-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }

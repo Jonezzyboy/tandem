@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -327,6 +328,10 @@ func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
 	}
 	a.mu.Lock()
 	delete(a.views, cc.Change.ID)
+	delete(a.remoteAt, cc.Change.ID)
+	maps.DeleteFunc(a.goup, func(k, _ string) bool {
+		return strings.HasPrefix(k, cc.Change.ID+"|") || strings.HasPrefix(k, "move|"+cc.Change.ID+"|")
+	})
 	if a.focus == cc.Change.ID {
 		a.focus = ""
 	}
@@ -493,14 +498,20 @@ func (a *App) RerunFailed(id, leg string) (int, error) {
 	if len(runs) == 0 {
 		return 0, fmt.Errorf("%s has no failed GitHub Actions jobs to rerun", l.Name())
 	}
+	n := 0
+	var errs []error
 	for _, run := range runs {
 		if err := gh.RerunFailed(ctx, l.Dir(), run); err != nil {
-			return 0, err
+			errs = append(errs, err)
+			continue
 		}
+		n++
 	}
-	a.activity(id, fmt.Sprintf("%s: reran failed jobs in %d workflow run(s)", l.Name(), len(runs)), "muted")
-	go a.refresh(id, true)
-	return len(runs), nil
+	if n > 0 {
+		a.activity(id, fmt.Sprintf("%s: reran failed jobs in %d workflow run(s)", l.Name(), n), "muted")
+		go a.refresh(id, true)
+	}
+	return n, errors.Join(errs...)
 }
 
 // FailedLog is the tail of a failing GitHub Actions job on a leg's PR, by the

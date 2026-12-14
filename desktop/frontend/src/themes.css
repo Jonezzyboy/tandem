@@ -536,6 +536,23 @@ html[data-theme='brutal'] .inbox .row.link:active {
   transform: translate(3px, 3px);
   box-shadow: none;
 }
+/* Settings' section links: an outlined tray of bold tabs. */
+html[data-theme='brutal'] .jump {
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 3px 3px 0 var(--line);
+}
+html[data-theme='brutal'] .jump button {
+  font-weight: 700;
+  color: var(--line);
+}
+html[data-theme='brutal'] .jump button:hover {
+  background: var(--hover);
+}
+html[data-theme='brutal'] .jump button[aria-current] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 2px var(--line);
+}
 /* Review threads: one outlined list, each PR's threads as flat outlined cards inside it. */
 html[data-theme='brutal'] .leg-list {
   border: 2px solid var(--line);
@@ -604,6 +621,22 @@ html[data-theme='brutal'] nav .progress {
 }
 html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
+}
+/* Status dots: outlined, so a green or orange dot reads on a yellow row. */
+html[data-theme='brutal'] .dot {
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line);
+}
+html[data-theme='brutal'] .toast {
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  color: var(--line);
+  box-shadow: 4px 4px 0 var(--line);
+}
+html[data-theme='brutal'] .toast .toast-close:hover:not(:disabled) {
+  background: #fff;
 }
 /* Icon buttons show their box only on hover, then press like the rest. */
 html[data-theme='brutal'] .icon-btn {

@@ -24,4 +24,12 @@ node -e '
   fs.writeFileSync(file, JSON.stringify(conf, null, 2) + "\n");
 ' desktop/wails.json "$VERSION"
 
+node -e '
+  const fs = require("fs");
+  const [file, version] = [process.argv[1], process.argv[2]];
+  const conf = JSON.parse(fs.readFileSync(file, "utf8"));
+  conf.version = version;
+  fs.writeFileSync(file, JSON.stringify(conf, null, 2) + "\n");
+' plugin/.claude-plugin/plugin.json "$VERSION"
+
 echo "Set version $VERSION. Commit, then cut the release: gh release create v$VERSION --generate-notes"

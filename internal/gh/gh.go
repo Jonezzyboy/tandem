@@ -232,10 +232,13 @@ type SearchPR struct {
 	} `json:"author"`
 }
 
+// SearchLimit is the most PRs Search returns; a result this long may be cut short.
+const SearchLimit = 100
+
 // Search runs gh search prs with the given qualifiers, e.g. --review-requested=@me.
 func Search(ctx context.Context, qualifiers ...string) ([]SearchPR, error) {
 	args := append([]string{"search", "prs"}, qualifiers...)
-	args = append(args, "--limit", "50", "--json", "number,title,url,isDraft,updatedAt,repository,author")
+	args = append(args, "--limit", strconv.Itoa(SearchLimit), "--json", "number,title,url,isDraft,updatedAt,repository,author")
 	out, err := run(ctx, "", "", args...)
 	if err != nil {
 		return nil, err

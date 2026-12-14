@@ -37,3 +37,6 @@ export function top(e: Entry): ChangeSummary {
   for (let i = e.parts.length - 1; i >= 0; i--) if (!e.parts[i].merged) return e.parts[i]
   return e.parts[e.parts.length - 1]
 }
+
+// stackName is what a stack is called: its own name, or its first part's title.
+export const stackName = (e: Entry) => e.parts[0].stackTitle || e.parts[0].title
