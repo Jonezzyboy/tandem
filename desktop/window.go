@@ -115,6 +115,8 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		})
 		return true
 	}
+	// Builds run in their own process group, which would outlive the app.
+	a.stopBuilds("")
 	return a.rememberWindow(ctx)
 }
 

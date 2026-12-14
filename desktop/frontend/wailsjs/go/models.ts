@@ -2160,6 +2160,7 @@ export namespace testrun {
 	    branch?: string;
 	    stash?: string;
 	    earlier?: string;
+	    left?: string;
 	    from?: string;
 	    tested?: string;
 	    workspaces?: string[];
@@ -2176,6 +2177,7 @@ export namespace testrun {
 	        this.branch = source["branch"];
 	        this.stash = source["stash"];
 	        this.earlier = source["earlier"];
+	        this.left = source["left"];
 	        this.from = source["from"];
 	        this.tested = source["tested"];
 	        this.workspaces = source["workspaces"];

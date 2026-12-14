@@ -43,7 +43,7 @@ func TestBuildStreamsAndStopsOnFailure(t *testing.T) {
 	var lines []string
 	err := Build(context.Background(), dir, npm, func(l string) { lines = append(lines, l) })
 	got := strings.Join(lines, "|")
-	if err == nil || got != "$ npm install --no-audit --no-fund|ran install|$ npm run build|ran run|boom" {
+	if err == nil || got != "$ npm install --no-save --no-audit --no-fund|ran install|$ npm run build|ran run|boom" {
 		t.Errorf("err %v, lines %q", err, got)
 	}
 }

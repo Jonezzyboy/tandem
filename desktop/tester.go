@@ -547,7 +547,7 @@ func (a *App) testStore() testrun.Store {
 // holder is the change other than key under test that holds repo, or nil.
 func holder(st testrun.State, key, repo string) *testrun.Session {
 	for _, s := range st.Sessions {
-		if s.Key != key && slices.ContainsFunc(s.Repos, func(r testrun.Repo) bool { return r.Name == repo }) {
+		if s.Key != key && slices.ContainsFunc(s.Repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, repo) }) {
 			return s
 		}
 	}
@@ -617,13 +617,15 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	released := map[string]taken{}
 	var refused []testrun.Step
 	var targets []testrun.Target
+	prev := st.Session(req.Key)
 	for _, sr := range req.Repos {
 		t := testrun.Target{Name: sr.Name, Branch: sr.Branch}
 		if r, err := workspace.Resolve(a.codeRoots(), sr.Name); err == nil {
 			t.Dir = r.Path
 		}
 		if o := holder(st, req.Key, sr.Name); o != nil {
-			a.stopBuilds(sr.Name)
+			// Builds are keyed by the name the holder used, which may be spelled differently.
+			a.stopBuilds(o.Repos[slices.IndexFunc(o.Repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, sr.Name) })].Name)
 			r, err := testrun.Release(ctx, o, sr.Name)
 			if err != nil {
 				step := testrun.Step{Repo: sr.Name, Done: true, Message: "couldn't take it from " + o.Key + ": " + core.FirstLine(err.Error())}
@@ -651,26 +653,35 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 			continue
 		}
 		steps[i].Message += " · taken from " + tk.from.Key
-		// What the repo goes back to is what it was before the first test took it.
-		s.Repos[j].From = tk.repo.From
-		switch {
-		case tk.repo.Stash == "":
-		case s.Repos[j].Stash == "":
-			s.Repos[j].Stash, s.Repos[j].Earlier = tk.repo.Stash, tk.repo.Earlier
-		case tk.repo.Earlier == "":
-			s.Repos[j].Earlier = tk.repo.Stash
-		default:
-			steps[i].Message += " · older work set aside for " + tk.from.Key + " is still in git stash"
-			s.Repos[j].Earlier = tk.repo.Stash
+		// What the repo goes back to, and the work put back, are what it had before the first test took it.
+		// Begin's own stash here holds what testing tk.from left, which stays aside.
+		left := s.Repos[j].Stash
+		s.Repos[j].From, s.Repos[j].Stash, s.Repos[j].Earlier = tk.repo.From, tk.repo.Stash, tk.repo.Earlier
+		s.Repos[j].Left = cmp.Or(left, tk.repo.Left)
+		if left != "" && tk.repo.Left != "" {
+			steps[i].Message += " · older changes left by testing are still in git stash"
 		}
 		a.emit("tester-step", steps[i])
 	}
+	if prev != nil {
+		// Beginning a repo this test already holds finds it switched: what it goes back to is still what the first start recorded.
+		for i := range s.Repos {
+			k := slices.IndexFunc(prev.Repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, s.Repos[i].Name) })
+			if k < 0 {
+				continue
+			}
+			p := prev.Repos[k]
+			s.Repos[i].Left = cmp.Or(s.Repos[i].Stash, p.Left)
+			s.Repos[i].From, s.Repos[i].Stash, s.Repos[i].Earlier = p.From, p.Stash, p.Earlier
+			s.Repos[i].Workspaces, s.Repos[i].GoClean = p.Workspaces, p.GoClean
+		}
+	}
 	if len(s.Repos) > 0 {
 		s.Checks = req.Checks
-		if prev := st.Session(req.Key); prev != nil {
+		if prev != nil {
 			s.Started, s.Checks, s.Verdict, s.Done = prev.Started, prev.Checks, prev.Verdict, prev.Done
 			for _, r := range prev.Repos {
-				if !slices.ContainsFunc(s.Repos, func(x testrun.Repo) bool { return x.Name == r.Name }) {
+				if !slices.ContainsFunc(s.Repos, func(x testrun.Repo) bool { return testrun.SameRepo(x.Name, r.Name) }) {
 					s.Repos = append(s.Repos, r)
 				}
 			}
@@ -831,9 +842,9 @@ type VerdictRequest struct {
 	Files      []Attachment `json:"files"`
 }
 
-// verdictComment is the comment a verdict adds: the note, the checklist and
-// the files attached, or "" when there's none of those.
-func verdictComment(note string, checks []testrun.Check, files []string) string {
+// verdictComment is the comment a verdict adds: the note and the checklist,
+// or "" when there's neither.
+func verdictComment(note string, checks []testrun.Check) string {
 	var parts []string
 	if n := strings.TrimSpace(note); n != "" {
 		parts = append(parts, n)
@@ -853,9 +864,6 @@ func verdictComment(note string, checks []testrun.Check, files []string) string 
 			lines = append(lines, mark+" "+c.Text)
 		}
 		parts = append(parts, strings.Join(lines, "\n"))
-	}
-	if len(files) > 0 {
-		parts = append(parts, "Attaching: "+strings.Join(files, ", "))
 	}
 	return strings.Join(parts, "\n\n")
 }
@@ -928,12 +936,8 @@ func (a *App) TesterVerdict(req VerdictRequest) (VerdictResult, error) {
 	if req.WithChecks {
 		checks = s.Checks
 	}
-	names := make([]string, len(req.Files))
-	for i, f := range req.Files {
-		names[i] = f.Name
-	}
 	// The comment goes first: it carries the tester's reason, which mustn't wait on, or be lost to, a slow upload.
-	if text := verdictComment(note, checks, names); text != "" {
+	if text := verdictComment(note, checks); text != "" {
 		cctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 		err := c.Comment(cctx, ref, text)
 		cancel()
@@ -1224,13 +1228,14 @@ func waitBuilds(ctx context.Context, deps []*runningBuild, onLine func(string)) 
 	return nil
 }
 
-// stopBuilds stops every build running in repo and waits for them to end, so
-// none writes into the checkout after it switches branch.
+// stopBuilds stops every build running in repo, or in every repo with "",
+// and waits for them to end, so none writes into the checkout after it
+// switches branch.
 func (a *App) stopBuilds(repo string) {
 	var running []*runningBuild
 	a.mu.Lock()
 	for id, b := range a.builds {
-		if strings.HasPrefix(id, repo+"\x00") {
+		if repo == "" || strings.HasPrefix(id, repo+"\x00") {
 			running = append(running, b)
 		}
 	}

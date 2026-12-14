@@ -116,11 +116,11 @@ func TestChecklist(t *testing.T) {
 
 func TestVerdictComment(t *testing.T) {
 	checks := []testrun.Check{{Text: "MM/YY", Done: true}, {Group: "Confirmation", Text: "badge"}}
-	want := "Badge wrong.\n\nChecked:\n[x] MM/YY\n\nConfirmation:\n[ ] badge\n\nAttaching: a.png"
-	if got := verdictComment(" Badge wrong. ", checks, []string{"a.png"}); got != want {
+	want := "Badge wrong.\n\nChecked:\n[x] MM/YY\n\nConfirmation:\n[ ] badge"
+	if got := verdictComment(" Badge wrong. ", checks); got != want {
 		t.Errorf("comment = %q", got)
 	}
-	if got := verdictComment("  ", nil, nil); got != "" {
+	if got := verdictComment("  ", nil); got != "" {
 		t.Errorf("empty comment = %q", got)
 	}
 }
@@ -230,6 +230,13 @@ func TestTesterTakeoverReturnsTheRepoToTheTestersBranchWithTheirWork(t *testing.
 	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || sh(t, api, "git", "branch", "--show-current") != "mine" {
 		t.Errorf("app.txt %q on %s", got, sh(t, api, "git", "branch", "--show-current"))
 	}
+	// What testing DEV-1 left stays in the stash, off the tester's branch.
+	if status := sh(t, api, "git", "status", "--porcelain"); strings.Contains(status, "DEV-1.txt") || strings.Contains(status, "U ") {
+		t.Errorf("status after both:\n%s", status)
+	}
+	if list := sh(t, api, "git", "stash", "list"); list == "" {
+		t.Error("DEV-1's leftovers aren't in git stash")
+	}
 }
 
 func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
@@ -270,6 +277,32 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	}
 	if st, _ := a.TesterState(); len(st.Sessions) != 0 || len(st.History) != 2 || len(st.Last("DEV-1").Repos) != 1 {
 		t.Errorf("state after both: %+v", st)
+	}
+}
+
+func TestTesterStartTakesARepoSpelledDifferently(t *testing.T) {
+	a, _ := testerFixture(t)
+	startTesting(t, a, "DEV-1")
+	steps, err := a.TesterStart(TestStartRequest{Key: "DEV-2", Repos: []StartRepo{{Name: "Acme/Api", Branch: "DEV-2"}}, SetAside: true})
+	if err != nil || len(steps) != 1 || !strings.Contains(steps[0].Message, "taken from DEV-1") {
+		t.Fatalf("start DEV-2: %+v %v", steps, err)
+	}
+	if st, _ := a.TesterState(); len(st.Session("DEV-1").Repos) != 0 {
+		t.Errorf("DEV-1 still holds %+v", st.Session("DEV-1").Repos)
+	}
+}
+
+func TestTesterRestartKeepsWhatTheRepoGoesBackTo(t *testing.T) {
+	a, api := testerFixture(t)
+	sh(t, api, "git", "switch", "--quiet", "-c", "mine")
+	put(t, filepath.Join(api, "app.txt"), "mine\n", 0o644)
+	startTesting(t, a, "DEV-1")
+	startTesting(t, a, "DEV-1")
+	if fin, err := a.TesterFinish("DEV-1"); err != nil || !fin.Done {
+		t.Fatalf("finish: %+v %v", fin, err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "mine\n" || sh(t, api, "git", "branch", "--show-current") != "mine" {
+		t.Errorf("app.txt %q on %s", got, sh(t, api, "git", "branch", "--show-current"))
 	}
 }
 
