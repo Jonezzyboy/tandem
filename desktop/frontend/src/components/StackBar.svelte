@@ -78,4 +78,22 @@
   .dot.ok { background: var(--ok); }
   .dot.warn { background: var(--warn); }
   .dot.failing { background: var(--danger); }
+
+  /* Neo-brutal: outlined squares that lift on hover; the current part sits pressed in. */
+  :global(html[data-theme='brutal']) .squares { gap: 8px; }
+  :global(html[data-theme='brutal']) .sq {
+    border: 2px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--line); font-weight: 700;
+    box-shadow: 2px 2px 0 var(--line); transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  }
+  :global(html[data-theme='brutal']) .sq.merged { background: var(--ok-bg); }
+  :global(html[data-theme='brutal']) .sq.failing { background: var(--warn-bg); }
+  :global(html[data-theme='brutal']) .sq.current { background: var(--selected); color: var(--line); box-shadow: none; transform: translate(2px, 2px); }
+  @media (hover: hover) and (pointer: fine) {
+    :global(html[data-theme='brutal']) .sq:not(.current):hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--line); }
+  }
+  :global(html[data-theme='brutal']) .sq:active:not(.current) { transform: translate(2px, 2px); box-shadow: none; }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html[data-theme='brutal']) .sq { transition: box-shadow 120ms ease; }
+    :global(html[data-theme='brutal']) .sq:is(:hover, :active, .current) { transform: none; }
+  }
 </style>
