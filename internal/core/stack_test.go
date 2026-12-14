@@ -219,6 +219,55 @@ func TestStackedPartsHoldTrainCleanAndPRs(t *testing.T) {
 	}
 }
 
+func TestCleanTakesAWholeMergedStackInOnePass(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+	run(t, pl.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1-2")
+	merged := func(repo, branch, dir string) {
+		sha := run(t, dir, "git", "rev-parse", "refs/heads/"+branch)
+		json := fmt.Sprintf(`{"number":1,"url":"u","state":"MERGED","body":"","isDraft":false,"reviewDecision":"APPROVED","headRefOid":"%s","baseRefName":"main","statusCheckRollup":[],"mergeCommit":{"oid":"%s"}}`, sha, sha)
+		write(t, filepath.Join(f.ghDir, repo+"."+branch+".json"), json, 0o644)
+	}
+	api, _ := c.Leg("api")
+	merged("proto", "DEV-1", proto.Dir())
+	merged("api", "DEV-1", api.Dir())
+	merged("proto", "DEV-1-2", pl.Dir())
+
+	cands, err := CleanCandidates(ctx, f.store, "DEV-1")
+	if err != nil || len(cands) != 2 {
+		t.Fatalf("candidates %d, %v", len(cands), err)
+	}
+	for _, cc := range cands {
+		if !cc.Ready {
+			t.Fatalf("%s not ready: %s", cc.Change.ID, cc.Reason)
+		}
+		for _, sw := range cc.Switches {
+			if sw.Base != "main" {
+				t.Errorf("%s switches %s to %s, a branch this cleanup deletes", cc.Change.ID, sw.Repo, sw.Base)
+			}
+		}
+	}
+	for _, cc := range cands {
+		if err := Clean(ctx, cc); err != nil {
+			t.Fatalf("clean %s: %v", cc.Change.ID, err)
+		}
+	}
+	if f.store.Exists("DEV-1") || f.store.Exists("DEV-1-2") {
+		t.Error("a part of the stack is left")
+	}
+	if cur := run(t, proto.Source, "git", "branch", "--show-current"); cur != "main" {
+		t.Errorf("proto on %q", cur)
+	}
+}
+
 func TestRebaseDirLeavesAWorktreeOnAnotherBranchAlone(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

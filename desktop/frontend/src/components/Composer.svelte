@@ -315,4 +315,6 @@
   .slack pre { margin: 0; padding: 12px 14px; background: var(--nav); border: 1px solid var(--line); border-radius: 10px; white-space: pre-wrap; word-break: break-all; line-height: 1.6; }
   .result { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; }
   .name { width: 280px; flex-shrink: 0; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .slack pre { border: 2px solid var(--line); }
 </style>

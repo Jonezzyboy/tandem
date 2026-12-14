@@ -22,6 +22,11 @@ func TestTailFailedLog(t *testing.T) {
 		t.Errorf("first line = %q, want ANSI stripped", all[0])
 	}
 
+	caret := "test\tRun npm test\t2026-11-12T11:27:15.0508850Z ^[[2K^[[1A^[[2K^[[GChromium: ^[[32m1661 passed^[[39m, ^[[31m1 failed^[[39m\n"
+	if got := TailFailedLog(caret, 10).Lines; got[0] != "Chromium: 1661 passed, 1 failed" {
+		t.Errorf("line = %q, want escapes written as ^[ stripped too", got[0])
+	}
+
 	post := "test\tUNKNOWN STEP\t2026-11-12T11:27:15.0508850Z FAIL\n" +
 		"test\tUNKNOWN STEP\t2026-11-12T11:27:15.2537170Z ##[error]Process completed with exit code 1.\n" +
 		"test\tUNKNOWN STEP\t2026-11-12T11:27:15.3000000Z Post job cleanup.\n" +

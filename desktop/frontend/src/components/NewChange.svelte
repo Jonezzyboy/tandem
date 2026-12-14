@@ -275,4 +275,7 @@
   .results { display: flex; flex-direction: column; gap: 8px; }
   .result { display: grid; grid-template-columns: 16px auto; gap: 4px 10px; align-items: center; font-size: 13px; }
   .result span:last-child { grid-column: 2; word-break: break-all; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .form { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .ticket { border: 2px solid var(--line); }
 </style>

@@ -40,8 +40,14 @@
 
   const landed = $derived(!!view?.remote && view.legs.length > 0 && view.legs.every((l) => l.pr && l.pr.state !== 'OPEN'))
   const cleanItem = $derived((app.cleanPlan ?? []).find((c) => c.id === id))
+  // A landed stack is cleaned whole: every part that's ready goes with this one.
+  const cleanItems = $derived.by(() => {
+    if (!cleanItem?.ready) return []
+    const parts = (view?.stack ?? []).map((p) => p.id)
+    return (app.cleanPlan ?? []).filter((c) => c.ready && (c.id === id || parts.includes(c.id)))
+  })
   // Held apart from the plan, which drops the change as soon as it's cleaned.
-  let cleaning = $state<CleanItem | null>(null)
+  let cleaning = $state<CleanItem[] | null>(null)
   let discarding = $state(false)
   $effect(() => {
     if (landed) loadCleanPlan()
@@ -56,7 +62,7 @@
   async function planDiscard() {
     planningDiscard = true
     try {
-      cleaning = await api.discardPlan(id)
+      cleaning = [await api.discardPlan(id)]
       discarding = true
     } catch (e) {
       fail(e)
@@ -208,9 +214,13 @@
     const next = stackDraft.trim()
     stackDraft = null
     if (next === stackOwnName) return
+    const root = app.changes.find((c) => c.id === stack[0].id)
+    const was = root?.stackTitle ?? ''
+    if (root) root.stackTitle = next
     try {
       await api.renameStack(stack[0].id, next)
     } catch (e) {
+      if (root) root.stackTitle = was
       fail(e)
     }
   }
@@ -734,7 +744,7 @@
             <Icon name="check" color="var(--ok)" />
             <span class="grow-text">
               {#if cleanItem?.ready}
-                Every PR has landed. Clean up deletes this change's branches{cleanItem.switches.length ? ', switches repos back to their base' : ''} and removes it from My changes.
+                Every PR has landed. Clean up deletes {cleanItems.length > 1 ? `the branches of all ${cleanItems.length} parts of this stack` : "this change's branches"}{cleanItems.some((c) => c.switches.length) ? ', switches repos back to their base' : ''} and removes {cleanItems.length > 1 ? 'them' : 'it'} from My changes.
               {:else if cleanItem}
                 Every PR has landed, but it can't be cleaned up yet: <span class="warn">{cleanItem.reason}</span>
               {:else}
@@ -742,7 +752,7 @@
               {/if}
             </span>
             {#if cleanItem?.ready}
-              <button class="btn small" onclick={() => (cleaning = cleanItem ?? null)}><Icon name="close" size={14} />Clean up</button>
+              <button class="btn small" onclick={() => (cleaning = cleanItems)}><Icon name="close" size={14} />{cleanItems.length > 1 ? 'Clean up stack' : 'Clean up'}</button>
             {:else}
               <button class="btn small" disabled={app.cleanLoading} onclick={loadCleanPlan}><Icon name="refresh" size={14} spin={app.cleanLoading} />Recheck</button>
             {/if}
@@ -874,13 +884,14 @@
           </div>
           {#if ciOpen[l.name] && l.pr?.state === 'OPEN'}
             <div class="ci">
-              {#each (l.pr.failedChecks ?? []).filter((f) => isActionsJob(f.url)) as fc (fc.url)}
+              {#each (l.pr.failedChecks ?? []).filter((f) => isActionsJob(f.url)) as fc, i (fc.url)}
                 {@const g = ciLogs[fc.url]}
                 <div class="ci-head small">
                   <span class="warn">{fc.name}</span>
                   {#if g && 'step' in g && g.step}<span class="muted">step “{g.step}”</span>{/if}
                   <span class="grow"></span>
                   <a href={fc.url} onclick={(e) => { e.preventDefault(); api.openURL(fc.url) }}>Open job</a>
+                  {#if i === 0}<button class="link small" aria-label="Hide failing output on {l.name}" onclick={() => toggleLog(l)}>Hide</button>{/if}
                 </div>
                 {#if !g}
                   <pre class="log ci-log muted">Loading the failed steps…</pre>
@@ -978,7 +989,7 @@
     <EdgesDialog {view} onclose={() => (edgesOpen = false)} />
   {/if}
   {#if cleaning}
-    <CleanDialog items={[cleaning]} discard={discarding} onclose={closeClean} />
+    <CleanDialog items={cleaning} discard={discarding} onclose={closeClean} />
   {/if}
   {#if app.trainOpen}
     <TrainDialog {view} onclose={() => (app.trainOpen = false)} />
@@ -1118,4 +1129,7 @@
   }
   .act { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px; font-size: 13px; line-height: 1.45; }
   .act > :last-child { overflow-wrap: anywhere; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .landed { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .log { border: 2px solid var(--line); }
 </style>

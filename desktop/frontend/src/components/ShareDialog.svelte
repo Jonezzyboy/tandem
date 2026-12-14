@@ -134,4 +134,6 @@
   .link { padding: 8px 12px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line); overflow-wrap: anywhere; color: var(--muted); max-height: 84px; overflow-y: auto; }
   .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
   .foot span { flex: 1; min-width: 0; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .unpushed { border: 2px solid var(--line); }
 </style>

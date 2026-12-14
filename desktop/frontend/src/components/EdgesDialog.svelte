@@ -140,4 +140,7 @@
   .add :global(.picker-trigger) { min-height: 34px; }
   .error { padding: 8px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 12.5px; }
   .foot { display: flex; justify-content: space-between; align-items: center; padding: 14px 24px 20px; border-top: 1px solid var(--line); }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .edge { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .error { border: 2px solid var(--line); }
 </style>

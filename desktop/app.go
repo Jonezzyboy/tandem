@@ -1207,7 +1207,7 @@ func (a *App) RenameStack(id, title string) error {
 	if err := a.store.Save(c); err != nil {
 		return err
 	}
-	go a.refresh(id, false)
+	a.emit("changes", a.Changes())
 	return nil
 }
 

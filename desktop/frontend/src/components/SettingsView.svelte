@@ -527,7 +527,7 @@
         {#if scope.id === 'app'}
           <div class="key-row fixed">
             <span class="grow">Jump to a change in the sidebar</span>
-            <Kbd keys={['⌘', '1']} /><span class="muted small">to</span><Kbd keys={['⌘', '9']} />
+            <span class="kbd-fixed"><Kbd keys={['⌘', '1']} /><span class="muted small">to</span><Kbd keys={['⌘', '9']} /></span>
           </div>
         {/if}
       </div>
@@ -789,6 +789,8 @@
   .key-row.fixed { color: var(--text-2); }
   .kbd-btn { display: inline-flex; align-items: center; min-height: 30px; padding: 2px 6px; border: 1px dashed transparent; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
   .kbd-btn:hover, .recording .kbd-btn { border-color: var(--line-2); }
+  /* Inset like .kbd-btn's padding and border, so every row's keys end at the same edge. */
+  .kbd-fixed { display: inline-flex; align-items: center; gap: 8px; padding: 0 7px; }
   .grow { flex: 1; }
 
   .general { display: flex; flex-direction: column; gap: 18px; }
@@ -839,4 +841,9 @@
   .about-row { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 40px; }
   .about-row + .about-row { border-top: 1px solid var(--line); }
   .path { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+  /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
+  :global(html[data-theme='brutal']) .banner { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .preview { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .p-row { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .roots li { border: 2px solid var(--line); }
 </style>
