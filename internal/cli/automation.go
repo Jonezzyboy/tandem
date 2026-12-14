@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -95,6 +96,9 @@ func runMerge(ctx context.Context, e *env, args []string) error {
 	pos, err := parseArgs(flags, args)
 	if err != nil {
 		return err
+	}
+	if !slices.Contains([]string{"squash", "merge", "rebase"}, *method) {
+		return fmt.Errorf("--method is %q: use squash, merge or rebase", *method)
 	}
 	c, err := e.onlyChange(pos)
 	if err != nil {

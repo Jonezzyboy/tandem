@@ -60,6 +60,10 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 	created := errors.Is(err, fs.ErrNotExist)
 	switch {
 	case created:
+		// The id is the branch name, and git refuses some ids ValidateID allows, such as "HEAD" or "x.".
+		if err := validBranch(ctx, id); err != nil {
+			return nil, nil, err
+		}
 		if err := store.CheckNew(id); err != nil {
 			return nil, nil, err
 		}

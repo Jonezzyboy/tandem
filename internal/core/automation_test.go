@@ -1053,6 +1053,48 @@ func TestTrainRefusesUnpushedWorkOnALegItRepins(t *testing.T) {
 	}
 }
 
+func TestTrainRefusesToRepinALegWhosePRMovedOn(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	g, _ := BuildGraph(c)
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	api, _ := c.Leg("api")
+	f.commit(*api, "theirs.txt", "pushed from elsewhere")
+	run(t, api.Dir(), "git", "push", "--quiet")
+	run(t, api.Dir(), "git", "reset", "--quiet", "--hard", "HEAD~1")
+	var got []string
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		got = append(got, tc.Problems...)
+	}
+	if !slices.ContainsFunc(got, func(p string) bool { return strings.Contains(p, "PR #2 has commits the local branch lacks") }) {
+		t.Errorf("problems = %q", got)
+	}
+}
+
+func TestPlanPRsOpensANewPRForWorkAfterAMerge(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	g, _ := BuildGraph(c)
+	api, _ := c.Leg("api")
+	f.mergedPR("api", 2, "abc")
+	plan := func() *PRPlan {
+		for _, p := range PlanPRs(context.Background(), c, g, PROptions{}) {
+			if p.Leg.Repo == api.Repo {
+				return p
+			}
+		}
+		return nil
+	}
+	if p := plan(); p.Action != PRSkip || p.Note != "already merged" {
+		t.Fatalf("merged: %+v", p)
+	}
+	f.commit(*api, "followup.txt", "more")
+	if p := plan(); p.Action != PRCreate {
+		t.Errorf("follow-up work after the merge: %v %q", p.Action, p.Note)
+	}
+}
+
 func TestWaitReadyCountsSettleFromThePushedHead(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()

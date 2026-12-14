@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 
 	"github.com/jonezzyboy/tandem/internal/change"
@@ -79,6 +80,9 @@ func runPR(ctx context.Context, e *env, args []string) error {
 	}
 	e.ui.Table(e.out, "  ", rows)
 	if *dryRun {
+		if slices.ContainsFunc(plans, func(p *core.PRPlan) bool { return p.Err != nil }) {
+			return errReported
+		}
 		return nil
 	}
 

@@ -89,7 +89,7 @@ func PlanPRs(ctx context.Context, c *change.Change, g Graph, o PROptions) []*PRP
 			p.Err = s.StatusErr
 		case s.PRErr != nil:
 			p.Err = s.PRErr
-		case s.PR != nil && s.PR.State == "MERGED":
+		case s.PR != nil && s.PR.State == "MERGED" && landed(ctx, s.Leg, s.Branch, s.PR.HeadRefOid):
 			p.Note = "already merged"
 		case s.PR != nil && s.PR.State == "OPEN":
 			p.Action, p.Note = PRUpdate, "push, refresh related PRs on #"+strconv.Itoa(s.PR.Number)
