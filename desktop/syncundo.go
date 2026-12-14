@@ -56,13 +56,12 @@ func (a *App) saveSyncUndo(id string, results []core.SyncResult) {
 			u.Legs = append(u.Legs, rebased{Leg: r.Leg.Name(), Before: r.Before, After: r.After})
 		}
 	}
-	path := filepath.Join(a.store.Dir(id), syncUndoFile)
+	// A sync that rebased nothing leaves the last one's undo in place.
 	if len(u.Legs) == 0 {
-		os.Remove(path)
 		return
 	}
 	if data, err := json.Marshal(u); err == nil {
-		os.WriteFile(path, data, 0o644)
+		os.WriteFile(filepath.Join(a.store.Dir(id), syncUndoFile), data, 0o644)
 	}
 }
 

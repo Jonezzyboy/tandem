@@ -330,6 +330,11 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 	}
 
 	a.mu.Lock()
+	// A view built while the change was cleaned up mustn't bring it back.
+	if !a.store.Exists(id) {
+		a.mu.Unlock()
+		return v, nil
+	}
 	if !remote && a.remoteAt[id].After(start) {
 		// A remote refresh wrote meanwhile, so this local view is older than it.
 		v = a.views[id]
@@ -953,8 +958,9 @@ func (a *App) fetchInbox() Inbox {
 	var review, mine []gh.SearchPR
 	var reviewErr, mineErr error
 	var wg sync.WaitGroup
-	wg.Go(func() { review, reviewErr = gh.Search(ctx, "--review-requested=@me", "--state=open") })
-	wg.Go(func() { mine, mineErr = gh.Search(ctx, "--author=@me", "--state=open") })
+	// Sorted, so a list cut short at the limit keeps the same PRs from one fetch to the next.
+	wg.Go(func() { review, reviewErr = gh.Search(ctx, "--review-requested=@me", "--state=open", "--sort=updated") })
+	wg.Go(func() { mine, mineErr = gh.Search(ctx, "--author=@me", "--state=open", "--sort=updated") })
 	wg.Wait()
 	convert := func(prs []gh.SearchPR) []InboxItem {
 		out := make([]InboxItem, 0, len(prs))

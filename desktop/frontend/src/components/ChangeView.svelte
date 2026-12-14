@@ -301,8 +301,11 @@
   // Activity entries grouped under a heading per day.
   const activityDays = $derived.by(() => {
     const days: { label: string; items: typeof activity }[] = []
-    const today = new Date().toDateString()
-    const yesterday = new Date(Date.now() - 86_400_000).toDateString()
+    // From now, so the labels roll over at midnight; and by date, as a day around a clock change isn't 24 hours.
+    const day = new Date(now)
+    const today = day.toDateString()
+    day.setDate(day.getDate() - 1)
+    const yesterday = day.toDateString()
     for (const a of activity) {
       const d = new Date(a.at).toDateString()
       const label = d === today ? 'Today' : d === yesterday ? 'Yesterday' : new Date(a.at).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })

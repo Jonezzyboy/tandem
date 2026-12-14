@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -121,12 +122,16 @@ func (a *App) RestartToUpdate() error {
 	if trains > 0 {
 		return errors.New("a merge train is running: restart once it finishes")
 	}
+	if a.testBusy.Load() > 0 {
+		return errors.New("testing is switching repos: restart once it finishes")
+	}
 	bundle, err := appBundle()
 	if err != nil {
 		return err
 	}
 	// The relaunch outlives this process, so it can't be a child we wait on.
-	cmd := exec.Command("/bin/sh", "-c", `sleep 1; open "$0"`, bundle)
+	// open would just focus this process if it were still running.
+	cmd := exec.Command("/bin/sh", "-c", `while kill -0 "$1" 2>/dev/null; do sleep 0.2; done; open "$0"`, bundle, strconv.Itoa(os.Getpid()))
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		return err
