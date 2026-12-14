@@ -46,3 +46,9 @@ export function slackMessage(key: string, title: string, prs: { repo: string; ur
   if (sorted.length === 1) return `${head} ${sorted[0].url}`
   return [head, ...sorted.map((p) => `• ${shortRepo(p.repo)}: ${p.url}`)].join('\n')
 }
+
+// plainLine is a line of terminal output as it last showed: colour codes
+// dropped, and only the text after the last carriage return.
+export function plainLine(line: string): string {
+  return line.slice(line.lastIndexOf('\r') + 1).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
+}

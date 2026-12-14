@@ -77,6 +77,7 @@
     if (b.at < (tester.movedAt[t.repo] ?? 0)) return { text: 'built before the latest pull: rebuild', tone: 'warn' }
     return { text: `built ${ago(b.at, now)} ago`, tone: 'ok' }
   }
+  const openTarget = $derived(tester.buildTargets.find((t) => buildKey(t) === openLog && tester.builds[openLog]?.lines.length))
   const anyBuilding = $derived(tester.buildTargets.some((t) => tester.builds[buildKey(t)]?.running))
   function scrollEnd(node: HTMLElement, _lines: number) {
     node.scrollTop = node.scrollHeight
@@ -417,15 +418,18 @@
       {#if session.repos.length}
         <section class="repo-card" aria-label="Repos">
           <div class="summary">
-            <span class="dot" class:bad={trouble.length > 0} class:unknown={!tester.status.length}></span>
-            <span>{session.repos.length} repo{session.repos.length === 1 ? '' : 's'} on <span class="mono">{id}</span></span>
-            <span class="mono small muted prs">{session.repos.map((r) => { const pr = plan?.repos.find((p) => p.name === r.name)?.pr; return `${shortRepo(r.name)}${pr ? ` #${pr.number}` : ''}` }).join(' · ')}</span>
-            {#if trouble.length}<span class="small warn-text">{trouble.join(' · ')}{checked && behind.length ? ' · ticked checks may need redoing' : ''}</span>{:else if tester.statusLoading}<span class="small muted">checking…</span>{/if}
-            <span class="grow"></span>
-            <button class="btn small" class:primary={behind.length > 0} disabled={tester.pulling} onclick={() => pullLatest(id)} title="Bring every repo under test up to origin's latest">
-              <Icon name="sync" size={14} spin={tester.pulling} />Pull latest
-            </button>
-            <button class="btn small" aria-expanded={showRepos} onclick={() => (showRepos = !showRepos)}>{showRepos ? 'Hide details' : 'Details'}</button>
+            <div class="summary-info">
+              <span class="dot" class:bad={trouble.length > 0} class:unknown={!tester.status.length}></span>
+              <span>{session.repos.length} repo{session.repos.length === 1 ? '' : 's'} on <span class="mono">{id}</span></span>
+              <span class="mono small muted prs">{session.repos.map((r) => { const pr = plan?.repos.find((p) => p.name === r.name)?.pr; return `${shortRepo(r.name)}${pr ? ` #${pr.number}` : ''}` }).join(' · ')}</span>
+              {#if trouble.length}<span class="small warn-text">{trouble.join(' · ')}{checked && behind.length ? ' · ticked checks may need redoing' : ''}</span>{:else if tester.statusLoading}<span class="small muted">checking…</span>{/if}
+            </div>
+            <div class="summary-actions">
+              <button class="btn small" class:primary={behind.length > 0} disabled={tester.pulling} onclick={() => pullLatest(id)} title="Bring every repo under test up to origin's latest">
+                <Icon name="sync" size={14} spin={tester.pulling} />Pull latest
+              </button>
+              <button class="btn small" aria-expanded={showRepos} onclick={() => (showRepos = !showRepos)}>Details<span class="chev" class:open={showRepos}><Icon name="chevron-down" size={14} /></span></button>
+            </div>
           </div>
           {#if showRepos}
             <div class="repos inset">
@@ -458,31 +462,46 @@
         </section>
       {/if}
 
-      <div class="cols">
-        <section class="panel checklist" aria-label="Checklist">
-          <div class="panel-head">
-            <span class="eyebrow">Checklist{checks.length ? ` · ${checked} of ${checks.length}` : ''}</span>
-            {#if checks.length}<div class="bar"><div style:transform="scaleX({checked / checks.length})"></div></div>{/if}
-            <span class="grow"></span>
-            {#if checks.length}<button class="link small" aria-expanded={editing} onclick={() => (editing = !editing)}>{editing ? 'Done' : 'Edit'}</button>{/if}
-          </div>
-          {#if !checks.length}<p class="small muted">Nothing to check yet. Add what you mean to try, and tick it off as you go.</p>{/if}
-          <div class="items">
-            {#each sections(checks) as sec, si (si)}
-              {#if grouped(checks)}<div class="section">{sec.group || 'Your checks'}</div>{/if}
-              {#each sec.items as { c, i } (i)}
-                <label class="check"><input type="checkbox" checked={c.done} onchange={() => toggleCheck(i)} /><span class:done={c.done}>{c.text}</span></label>
+      <div class="cols" class:single={!tester.buildTargets.length && !last}>
+        <div class="main">
+          {#if openTarget}
+            {@const bs = buildState(openTarget)}
+            <section class="panel output" aria-label="Build output">
+              <div class="panel-head">
+                <span class="eyebrow">Output · <span class="mono">{shortRepo(openTarget.repo)}{openTarget.dir ? `/${openTarget.dir}` : ''}</span></span>
+                <span class="small {bs.tone}">{bs.text}</span>
+                <span class="grow"></span>
+                <button class="link small" onclick={() => (openLog = '')}>Hide</button>
+              </div>
+              <pre class="log selectable" use:scrollEnd={tester.builds[openLog].lines.length}>{tester.builds[openLog].lines.join('\n')}</pre>
+            </section>
+          {/if}
+          <section class="panel checklist" aria-label="Checklist">
+            <div class="panel-head">
+              <span class="eyebrow">Checklist{checks.length ? ` · ${checked} of ${checks.length}` : ''}</span>
+              {#if checks.length}<div class="bar"><div style:transform="scaleX({checked / checks.length})"></div></div>{/if}
+              <span class="grow"></span>
+              {#if checks.length}<button class="link small" aria-expanded={editing} onclick={() => (editing = !editing)}>{editing ? 'Done' : 'Edit'}</button>{/if}
+            </div>
+            {#if !checks.length}<p class="small muted">Nothing to check yet. Add what you mean to try, and tick it off as you go.</p>{/if}
+            <div class="items">
+              {#each sections(checks) as sec, si (si)}
+                {#if grouped(checks)}<div class="section">{sec.group || 'Your checks'}</div>{/if}
+                {#each sec.items as { c, i } (i)}
+                  <label class="check"><input type="checkbox" checked={c.done} onchange={() => toggleCheck(i)} /><span class:done={c.done}>{c.text}</span></label>
+                {/each}
               {/each}
-            {/each}
-          </div>
-          {#if editing || !checks.length}{@render addCheckForm()}{/if}
-        </section>
+            </div>
+            {#if editing || !checks.length}{@render addCheckForm()}{/if}
+          </section>
+          {@render description()}
+        </div>
         <div class="side">
           {#if tester.buildTargets.length}
-            <details class="panel" aria-label="Builds">
+            <details class="panel builds" aria-label="Builds">
               <summary class="eyebrow">Builds · {built} of {tester.buildTargets.length} ready</summary>
-              <div class="panel-head">
-                <span class="small muted">npm install, then npm run build</span>
+              <div class="build-head">
+                <span class="small muted grow">npm install, then npm run build</span>
                 {#if tester.buildTargets.length > 1}<button class="btn small" disabled={anyBuilding} onclick={() => buildEach(id, tester.buildTargets)}>Build all</button>{/if}
               </div>
               {#each tester.buildTargets as t (buildKey(t))}
@@ -491,11 +510,11 @@
                 <div class="build">
                   <span class="stack grow">
                     <span class="mono">{shortRepo(t.repo)}{t.dir ? `/${t.dir}` : ''}</span>
-                    <span class="small {bs.tone}">{bs.text}</span>
+                    <span class="small">
+                      <span class={bs.tone}>{bs.text}</span>
+                      {#if b?.lines.length}<span class="muted">{' · '}</span><button class="link" aria-expanded={openLog === buildKey(t)} onclick={() => (openLog = openLog === buildKey(t) ? '' : buildKey(t))}>{openLog === buildKey(t) ? 'Hide output' : 'Output'}</button>{/if}
+                    </span>
                   </span>
-                  {#if b?.lines.length}
-                    <button class="link small" onclick={() => (openLog = openLog === buildKey(t) ? '' : buildKey(t))}>{openLog === buildKey(t) ? 'Hide output' : 'Output'}</button>
-                  {/if}
                   {#if b?.running}
                     <!-- A double-click on Build lands on Stop, which takes its place: ignore Stop for a moment. -->
                     <button class="btn small" onclick={() => { if (Date.now() - b.at > 600) stopBuild(t) }}><Icon name="close" size={14} />Stop</button>
@@ -503,14 +522,10 @@
                     <button class="btn small" onclick={() => { openLog = buildKey(t); runBuild(id, t) }}><Icon name="play" size={14} />Build</button>
                   {/if}
                 </div>
-                {#if openLog === buildKey(t) && b?.lines.length}
-                  <pre class="log selectable" use:scrollEnd={b.lines.length}>{b.lines.join('\n')}</pre>
-                {/if}
               {/each}
             </details>
           {/if}
           {@render sinceLast()}
-          {@render description()}
         </div>
       </div>
     {:else}
@@ -541,40 +556,40 @@
           <div class="aside small muted">{uncloneable.length} repo{uncloneable.length === 1 ? '' : 's'} will be skipped: turn on cloning in Settings to include {uncloneable.length === 1 ? 'it' : 'them'}.</div>
         {/if}
       </section>
-      <div class="cols">
-        <section class="panel checklist" aria-label="Checklist">
-          <div class="panel-head">
-            <span class="eyebrow">Checklist{plan?.checklist.length ? ' · from the ticket' : ''}</span>
-            {#if draft?.length}<span class="small muted">{draft.length} item{draft.length === 1 ? '' : 's'}</span>{/if}
-          </div>
-          {#if !plan}
-            <p class="small muted">Reading the ticket…</p>
-          {:else}
-            {#if !draft?.length}<p class="small muted">The ticket has no list to test against. Add the checks you mean to try.</p>{/if}
-            <div class="items">
-              {#each sections(draft ?? []) as sec, si (si)}
-                {#if grouped(draft ?? [])}
-                  <div class="section">
-                    <span class="grow">{sec.group || 'Your checks'}</span>
-                    <button class="link small" onclick={() => { const drop = new Set(sec.items.map((x) => x.i)); draft = (draft ?? []).filter((_, j) => !drop.has(j)) }}>Remove section</button>
-                  </div>
-                {/if}
-                {#each sec.items as { c, i } (i)}
-                  <div class="check">
-                    <span class="bullet"></span>
-                    <span class="grow">{c.text}</span>
-                    <button class="icon-btn" aria-label="Remove this check" onclick={() => (draft = (draft ?? []).filter((_, j) => j !== i))}><Icon name="close" size={14} /></button>
-                  </div>
-                {/each}
-              {/each}
+      <div class="cols" class:single={!last}>
+        <div class="main">
+          <section class="panel checklist" aria-label="Checklist">
+            <div class="panel-head">
+              <span class="eyebrow">Checklist{plan?.checklist.length ? ' · from the ticket' : ''}</span>
+              {#if draft?.length}<span class="small muted">{draft.length} item{draft.length === 1 ? '' : 's'}</span>{/if}
             </div>
-            {@render addCheckForm()}
-          {/if}
-        </section>
-        <div class="side">
-          {@render sinceLast()}
+            {#if !plan}
+              <p class="small muted">Reading the ticket…</p>
+            {:else}
+              {#if !draft?.length}<p class="small muted">The ticket has no list to test against. Add the checks you mean to try.</p>{/if}
+              <div class="items">
+                {#each sections(draft ?? []) as sec, si (si)}
+                  {#if grouped(draft ?? [])}
+                    <div class="section">
+                      <span class="grow">{sec.group || 'Your checks'}</span>
+                      <button class="link small" onclick={() => { const drop = new Set(sec.items.map((x) => x.i)); draft = (draft ?? []).filter((_, j) => !drop.has(j)) }}>Remove section</button>
+                    </div>
+                  {/if}
+                  {#each sec.items as { c, i } (i)}
+                    <div class="check">
+                      <span class="bullet"></span>
+                      <span class="grow">{c.text}</span>
+                      <button class="icon-btn" aria-label="Remove this check" onclick={() => (draft = (draft ?? []).filter((_, j) => j !== i))}><Icon name="close" size={14} /></button>
+                    </div>
+                  {/each}
+                {/each}
+              </div>
+              {@render addCheckForm()}
+            {/if}
+          </section>
           {@render description()}
         </div>
+        {#if last}<div class="side">{@render sinceLast()}</div>{/if}
       </div>
     {/if}
   </div>
@@ -760,7 +775,12 @@
   }
 
   .repo-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: hidden; }
-  .summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 12px 10px 16px; font-size: 13.5px; }
+  .summary { display: flex; align-items: flex-start; gap: 14px; padding: 10px 12px 10px 16px; font-size: 13.5px; }
+  /* Status text grows downwards, so the buttons beside it never move. */
+  .summary-info { flex: 1; min-width: 0; min-height: 30px; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 4px 14px; line-height: 1.4; }
+  .summary-actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .chev { display: inline-flex; transition: transform 160ms var(--ease-out); }
+  .chev.open { transform: rotate(180deg); }
   .summary .prs { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex-shrink: 0; }
   .dot.bad { background: var(--warn); }
@@ -775,14 +795,16 @@
   .aside input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
-  .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .cols.single { grid-template-columns: minmax(0, 1fr); }
+  .cols.single > .side { display: none; }
+  .main, .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .panel p { margin: 0; }
   .panel.narrow { max-width: 760px; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   details.panel summary { cursor: pointer; list-style-position: inside; }
   details.panel:not([open]) { gap: 0; }
-  .desc { line-height: 1.55; color: var(--text-2); font-size: 13.5px; }
+  .desc { line-height: 1.55; color: var(--text-2); font-size: 13.5px; overflow-wrap: anywhere; }
 
   .progress { max-width: 760px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .progress-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); }
@@ -808,8 +830,13 @@
   .section:first-child { margin-top: 0; }
   .add { display: flex; gap: 8px; }
   .add .input { flex: 1; min-height: 30px; font-size: 13px; }
-  .build { display: flex; gap: 12px; align-items: center; font-size: 13px; }
-  .log { margin: 0; padding: 10px 12px; background: var(--log-bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.6 var(--mono); color: var(--text-2); white-space: pre-wrap; word-break: break-word; max-height: 260px; overflow: auto; }
+  .builds { gap: 0; }
+  .builds[open] > summary { margin-bottom: 10px; }
+  .build-head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; }
+  .build { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .build:last-child { padding-bottom: 0; }
+  .output .panel-head { justify-content: flex-start; }
+  .log { margin: 0; padding: 10px 12px; background: var(--log-bg); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.6 var(--mono); color: var(--text-2); white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
   .commit { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; gap: 10px; font-size: 13px; }
   .commit > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .last-note { padding: 10px 12px; border-radius: 8px; background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); font-size: 13px; line-height: 1.45; }
@@ -846,7 +873,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .bar > div { transition: none; }
+    .bar > div, .chev { transition: none; }
     .appear { transition: opacity 150ms var(--ease-out); }
     @starting-style {
       .appear { transform: none; }
@@ -861,6 +888,9 @@
   :global(html[data-theme='brutal']) .repos:not(.inset) { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
   :global(html[data-theme='brutal']) .repos.inset { border-top: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .log { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .builds .btn { box-shadow: 2px 2px 0 var(--line); }
+  :global(html[data-theme='brutal']) .builds .btn:hover:not(:disabled) { box-shadow: 3px 3px 0 var(--line); }
+  :global(html[data-theme='brutal']) .build { border-top: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .last-note { border: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .steps .num { border: 2px solid var(--line); }
 </style>

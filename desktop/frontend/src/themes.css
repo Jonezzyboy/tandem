@@ -593,6 +593,25 @@ html[data-theme='brutal'] nav :is(.item, .change:not(.stack-name), .who):hover:n
 }
 html[data-theme='brutal'] nav .quick-switch {
   z-index: 2;
+  right: 9px;
+  bottom: 9px;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--line);
+  box-shadow: 2px 2px 0 var(--line);
+  transition: opacity 120ms, transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+html[data-theme='brutal'] nav .quick-switch:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  background: var(--raised);
+  box-shadow: 3px 3px 0 var(--line);
+}
+html[data-theme='brutal'] nav .quick-switch:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
 }
 html[data-theme='brutal'] nav .account {
   border-top: 2px solid var(--line);
