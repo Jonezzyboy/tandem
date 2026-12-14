@@ -1,0 +1,17 @@
+{
+  "name": "tandem",
+  "description": "Teaches agents to work one change across many repos with the td CLI: starting changes, stacks, status, checks, cross-linked PRs, syncing, Go pinning, the merge train and cleanup.",
+  "author": {
+    "name": "Jonezzyboy"
+  },
+  "homepage": "https://github.com/Jonezzyboy/tandem",
+  "repository": "https://github.com/Jonezzyboy/tandem",
+  "keywords": [
+    "git",
+    "multi-repo",
+    "pull-requests",
+    "merge-train",
+    "cli"
+  ],
+  "version": "0.55.6"
+}

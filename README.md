@@ -240,6 +240,27 @@ For the CLI alone, or on Linux, run
 from the [releases](https://github.com/Jonezzyboy/tandem/releases). Both the app
 and the CLI need `git` and an authenticated `gh`.
 
+### For AI agents
+
+A Claude Code plugin teaches agents to drive `td`: the change model, the
+everyday flow, and when to stop and ask before pushing, merging or cleaning up.
+Agents read the flags from `td help` and `td <command> -h`, so the plugin
+doesn't go stale between releases. Install it with:
+
+```sh
+/plugin install tandem --marketplace Jonezzyboy/tandem
+```
+
+Or, in a terminal:
+
+```sh
+claude plugin marketplace add Jonezzyboy/tandem
+claude plugin install tandem@tandem
+```
+
+Other agents can read the skill directly: it's
+[`plugin/skills/tandem/SKILL.md`](plugin/skills/tandem/SKILL.md).
+
 ## Quick start
 
 On first launch, a setup checklist checks for `git`, a signed-in `gh` and your

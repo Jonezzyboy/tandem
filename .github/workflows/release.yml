@@ -64,8 +64,9 @@ jobs:
         run: |
           wails=$(node -p "require('./desktop/wails.json').info.productVersion")
           pkg=$(node -p "require('./desktop/frontend/package.json').version")
+          plugin=$(node -p "require('./plugin/.claude-plugin/plugin.json').version")
           fail=0
-          for pair in "desktop/wails.json:$wails" "desktop/frontend/package.json:$pkg"; do
+          for pair in "desktop/wails.json:$wails" "desktop/frontend/package.json:$pkg" "plugin/.claude-plugin/plugin.json:$plugin"; do
             if [ "${pair#*:}" != "$VERSION" ]; then
               echo "::error::${pair%%:*} is ${pair#*:}, tag says $VERSION"
               fail=1
