@@ -10,7 +10,6 @@
   } = $props()
 
   let found = $state<BranchInfo[]>([])
-  let scanning = $state(false)
   let scanned = $state('')
   let seq = 0
 
@@ -29,11 +28,9 @@
       return
     }
     const t = setTimeout(() => {
-      scanning = true
       api.branchRepos(b)
         .then((r) => { if (n === seq) { found = r; scanned = b } })
         .catch(fail)
-        .finally(() => { if (n === seq) scanning = false })
     }, 300)
     return () => clearTimeout(t)
   })
@@ -72,8 +69,6 @@
       </label>
     {/each}
   </div>
-{:else if scanning}
-  <span class="small muted">Looking for existing <span class="mono">{branch.trim()}</span> branches…</span>
 {/if}
 
 <style>

@@ -274,9 +274,9 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); }
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
   .sheet {
-    position: fixed; top: 48px; bottom: 32px; left: 50%; transform: translateX(-50%);
+    position: fixed; z-index: 31; top: 48px; bottom: 32px; left: 50%; transform: translateX(-50%);
     width: min(1000px, calc(100vw - 80px)); background: var(--panel); border: 1px solid var(--line-2);
     border-radius: 14px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
   }

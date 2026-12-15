@@ -27,6 +27,7 @@
   let guessTimer: ReturnType<typeof setTimeout> | undefined
 
   function onIdInput() {
+    clearTimeout(guessTimer)
     const t = parseTicket(id)
     if (t) {
       id = t.key
@@ -39,7 +40,6 @@
       ticket = null
       reading = false
     }
-    clearTimeout(guessTimer)
     if (!ticket && key && key !== dismissed && prefs.settings.jira.site) guessTimer = setTimeout(guessTicket, 400)
   }
 

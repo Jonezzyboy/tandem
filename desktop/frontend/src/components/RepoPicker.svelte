@@ -37,7 +37,7 @@
 </script>
 
 <div class="picker">
-  <input class="input" bind:value={filter} onkeydown={onFilterKey} placeholder="Filter {repos.length} repos · Enter adds the first match" aria-label="Filter repos" />
+  <input class="input" bind:value={filter} onkeydown={onFilterKey} placeholder={loaded ? `Filter ${repos.length} repos · Enter adds the first match` : 'Filter repos'} aria-label="Filter repos" />
   <div class="list" role="listbox" aria-multiselectable="true" aria-label="Repos">
     {#each matches.slice(0, shown) as r (r.name)}
       {@const inChange = exclude.includes(r.name)}
@@ -47,7 +47,9 @@
         {#if inChange}<span class="small muted">already in this change</span>{/if}
       </label>
     {/each}
-    {#if loaded && !repos.length}
+    {#if !loaded}
+      <div class="small muted more">Reading your clones…</div>
+    {:else if !repos.length}
       <div class="small muted more">
         No clones found. <button class="link" onclick={() => navigate({ name: 'settings' })}>Choose where your repos live</button> in Settings.
       </div>
@@ -69,4 +71,5 @@
   .repo .muted { margin-left: auto; }
   .more { padding: 8px 10px; }
   .link { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
+  :global(html[data-theme='brutal']) .list { border: 2px solid var(--line); border-radius: 8px; }
 </style>
