@@ -16,11 +16,11 @@ import (
 
 const passedFile = "checks-passed.json"
 
-// passedChecks remembers, per change, the state each leg was in when all its
-// checks last passed, so an unchanged leg can be skipped.
 // passedFileMu serialises Checks recording into the same change's file.
 var passedFileMu sync.Mutex
 
+// passedChecks remembers, per change, the state each leg was in when all its
+// checks last passed, so an unchanged leg can be skipped.
 type passedChecks struct {
 	mu   sync.Mutex
 	path string

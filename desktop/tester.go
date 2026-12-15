@@ -907,7 +907,6 @@ type VerdictResult struct {
 
 // TesterVerdict moves the ticket under test along the chosen transition,
 // comments, attaches the files, and records the verdict for the history.
-
 func (a *App) TesterVerdict(req VerdictRequest) (VerdictResult, error) {
 	a.testBusy.Add(1)
 	defer a.testBusy.Add(-1)
