@@ -101,8 +101,6 @@ func (a *App) placeWindow(ctx context.Context) {
 	}
 }
 
-// rememberWindow saves the window's size and place as it closes. A maximised
-// or full-screen window keeps the normal size saved before, to return to.
 // beforeClose keeps the app open while a tester start, finish or verdict runs:
 // quitting part-way can leave repos switched, or the tester's set-aside work
 // restored without the session knowing.
@@ -120,6 +118,8 @@ func (a *App) beforeClose(ctx context.Context) bool {
 	return a.rememberWindow(ctx)
 }
 
+// rememberWindow saves the window's size and place as it closes. A maximised
+// or full-screen window keeps the normal size saved before, to return to.
 func (a *App) rememberWindow(ctx context.Context) bool {
 	prev, _ := loadWindow()
 	s := prev
