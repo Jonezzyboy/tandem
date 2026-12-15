@@ -794,6 +794,9 @@ func (a *App) TesterPull(key string) ([]testrun.Step, error) {
 	if err != nil {
 		return nil, err
 	}
+	for _, r := range s.Repos {
+		a.stopBuilds(r.Name)
+	}
 	ctx, cancel := context.WithTimeout(a.ctx, 2*time.Minute)
 	defer cancel()
 	return testrun.Pull(ctx, s), nil
@@ -1111,7 +1114,7 @@ func (a *App) TesterBuilds(key string) ([]testrun.BuildTarget, error) {
 		out = append(out, testrun.FindBuilds(r.Name, r.Dir)...)
 	}
 	for _, t := range a.alsoBuilds(s.Repos) {
-		if slices.ContainsFunc(out, func(o testrun.BuildTarget) bool { return o.Repo == t.Repo && o.Dir == t.Dir }) {
+		if slices.ContainsFunc(out, func(o testrun.BuildTarget) bool { return testrun.SameRepo(o.Repo, t.Repo) && o.Dir == t.Dir }) {
 			continue
 		}
 		// A missing clone keeps the target listed, so building it shows why it can't.
@@ -1127,7 +1130,7 @@ func (a *App) TesterBuilds(key string) ([]testrun.BuildTarget, error) {
 func (a *App) alsoBuilds(repos []testrun.Repo) []testrun.BuildTarget {
 	var out []testrun.BuildTarget
 	for _, ab := range a.Settings().Tester.AlsoBuild {
-		if !slices.ContainsFunc(repos, func(r testrun.Repo) bool { return r.Name == ab.When }) {
+		if !slices.ContainsFunc(repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, ab.When) }) {
 			continue
 		}
 		parts := strings.SplitN(ab.Build, "/", 3)
@@ -1143,10 +1146,10 @@ func (a *App) alsoBuilds(repos []testrun.Repo) []testrun.BuildTarget {
 // buildRoot is the checkout repo builds in: its dir under test, or the clone
 // of a repo an AlsoBuild setting adds.
 func (a *App) buildRoot(repos []testrun.Repo, repo string) (string, error) {
-	if i := slices.IndexFunc(repos, func(r testrun.Repo) bool { return r.Name == repo }); i >= 0 {
+	if i := slices.IndexFunc(repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, repo) }); i >= 0 {
 		return repos[i].Dir, nil
 	}
-	if !slices.ContainsFunc(a.alsoBuilds(repos), func(t testrun.BuildTarget) bool { return t.Repo == repo }) {
+	if !slices.ContainsFunc(a.alsoBuilds(repos), func(t testrun.BuildTarget) bool { return testrun.SameRepo(t.Repo, repo) }) {
 		return "", fmt.Errorf("%s isn't under test", repo)
 	}
 	r, err := workspace.Resolve(a.codeRoots(), repo)
@@ -1264,7 +1267,7 @@ func (a *App) stopBuilds(repo string) {
 	var running []*runningBuild
 	a.mu.Lock()
 	for id, b := range a.builds {
-		if repo == "" || strings.HasPrefix(id, repo+"\x00") {
+		if name, _, _ := strings.Cut(id, "\x00"); repo == "" || testrun.SameRepo(name, repo) {
 			running = append(running, b)
 		}
 	}
