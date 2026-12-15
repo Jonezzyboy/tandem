@@ -1305,3 +1305,29 @@ func TestTrainNamesALocalRebaseRatherThanItsFiles(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncLeavesAConflictedLegAsItWas(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	other := filepath.Join(t.TempDir(), "api")
+	run(t, f.root, "git", "clone", "--quiet", "-b", "main", filepath.Join(f.root, "..", "origins", "api.git"), other)
+	write(t, filepath.Join(other, "work.txt"), "theirs", 0o644)
+	run(t, other, "git", "add", ".")
+	run(t, other, "git", "commit", "--quiet", "-m", "conflicting work")
+	run(t, other, "git", "push", "--quiet", "origin", "main")
+	before := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+
+	res := Sync(context.Background(), c, []*change.Leg{api})
+	if res[0].OK || !strings.Contains(res[0].Message, "conflict") {
+		t.Errorf("sync = %+v, want a conflict", res[0])
+	}
+	if after := run(t, api.Dir(), "git", "rev-parse", "HEAD"); after != before {
+		t.Errorf("HEAD moved from %s to %s", before, after)
+	}
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(api.Dir(), run(t, api.Dir(), "git", "rev-parse", "--git-path", d))); !os.IsNotExist(err) {
+			t.Errorf("%s left behind: %v", d, err)
+		}
+	}
+}
