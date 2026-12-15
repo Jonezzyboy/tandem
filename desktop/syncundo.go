@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -61,7 +62,7 @@ func (a *App) saveSyncUndo(id string, results []core.SyncResult) {
 		return
 	}
 	if data, err := json.Marshal(u); err == nil {
-		os.WriteFile(filepath.Join(a.store.Dir(id), syncUndoFile), data, 0o644)
+		change.WriteFile(filepath.Join(a.store.Dir(id), syncUndoFile), data)
 	}
 }
 
@@ -102,31 +103,33 @@ func (a *App) UndoSync(id string) ([]LegResult, error) {
 	if err != nil || json.Unmarshal(data, &u) != nil || len(u.Legs) == 0 {
 		return nil, errors.New("there's no sync to undo")
 	}
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
 	var out []LegResult
 	for _, r := range u.Legs {
-		out = append(out, a.undoLeg(c, r))
+		out = append(out, a.undoLeg(ctx, c, r))
 	}
 	a.dropSyncUndo(id)
 	go a.refresh(id, false)
 	return out, nil
 }
 
-func (a *App) undoLeg(c *change.Change, r rebased) LegResult {
+func (a *App) undoLeg(ctx context.Context, c *change.Change, r rebased) LegResult {
 	l, err := c.Leg(r.Leg)
 	if err != nil {
 		return LegResult{Leg: r.Leg, Message: err.Error()}
 	}
 	dir := l.Dir()
-	if cur := gitx.CurrentBranch(a.ctx, dir); cur != c.BranchOf(l) {
+	if cur := gitx.CurrentBranch(ctx, dir); cur != c.BranchOf(l) {
 		return LegResult{Leg: r.Leg, Message: fmt.Sprintf("left alone: on %s now, not %s", cur, c.BranchOf(l))}
 	}
-	if head, _ := gitx.Run(a.ctx, dir, "rev-parse", "HEAD"); head != r.After {
+	if head, _ := gitx.Run(ctx, dir, "rev-parse", "HEAD"); head != r.After {
 		return LegResult{Leg: r.Leg, Message: "left alone: it has new commits since the sync"}
 	}
-	if pushed, _ := gitx.Run(a.ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l)); pushed == r.After {
+	if pushed, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l)); pushed == r.After {
 		return LegResult{Leg: r.Leg, Message: "left alone: the synced commits are already pushed"}
 	}
-	if _, err := gitx.Run(a.ctx, dir, "reset", "--keep", r.Before); err != nil {
+	if _, err := gitx.Run(ctx, dir, "reset", "--keep", r.Before); err != nil {
 		return LegResult{Leg: r.Leg, Message: core.FirstLine(err.Error())}
 	}
 	return LegResult{Leg: r.Leg, OK: true, Message: "back on " + core.ShortSHA(r.Before) + ", as before the sync"}
