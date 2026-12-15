@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { keyInBranch, parseTicket } from './jira.ts'
+import { keyInBranch, looksShared, parseTicket } from './jira.ts'
 
 // The same cases as TestParse and TestKeyInBranch in internal/jira.
 test('parseTicket agrees with jira.Parse', () => {
@@ -29,4 +29,13 @@ test('keyInBranch agrees with jira.KeyInBranch', () => {
     'D-1': '',
   }
   for (const [input, want] of Object.entries(cases)) assert.equal(keyInBranch(input), want, input)
+})
+
+test('looksShared tells a tester link from a Jira link or key', () => {
+  assert.ok(looksShared(' tandem://test?c=abc '))
+  assert.ok(looksShared('https://jonezzyboy.github.io/tandem/test#abc'))
+  assert.ok(looksShared('a'.repeat(40)))
+  assert.ok(!looksShared('DEV-123'))
+  assert.ok(!looksShared('https://x.atlassian.net/browse/DEV-123'))
+  assert.ok(!looksShared('a'.repeat(39)))
 })
