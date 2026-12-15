@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
+  import { fly, scale } from 'svelte/transition'
+  import { enter, pop } from '@lib/motion'
   import { api, errorText } from '@lib/api'
   import { app, navigate } from '@lib/state.svelte'
   import { buildEach, buildKey, finish, loadBuilds, loadStatus, pullLatest, runBuild, saveChecks, session as sessionOf, startTest, stopBuild, tester, verdict } from '@lib/tester.svelte'
@@ -9,6 +11,7 @@
   import type { BuildTarget, PlanRepo, TestCheck, TesterPlan, TestPR, TestStep, VerdictOption } from '@lib/types'
   import Description from './Description.svelte'
   import Icon from './Icon.svelte'
+
 
   let { id }: { id: string } = $props()
 
@@ -285,7 +288,7 @@
       <div class="actions" style="--wails-draggable: no-drag">
         {#if session && !switching && !recorded}
           {#if confirmNoVerdict}
-            <span class="small warn confirm-note" role="status">No result recorded: {id} stays where it is in Jira. <button class="link small" onclick={() => (confirmNoVerdict = false)}>Keep testing</button></span>
+            <span class="small warn confirm-note" role="status" in:fly={enter()}>No result recorded: {id} stays where it is in Jira. <button class="link small" onclick={() => (confirmNoVerdict = false)}>Keep testing</button></span>
           {/if}
           <button class="btn" class:warn={confirmNoVerdict} disabled={!!tester.finishing || recordingHere} title={recordingHere ? 'Waiting for the result to finish recording' : undefined} onclick={() => backToMain(recorded)}>
             {#if confirmNoVerdict}<Icon name="refresh" />Go back anyway{:else if session?.repos.length}<Icon name="refresh" spin={tester.finishing === id} />Back to main{:else}<Icon name="close" spin={tester.finishing === id} />Stop testing{/if}
@@ -302,7 +305,7 @@
       {#each STEPS as label, i (label)}
         <li class:done={i < step} class:current={i === step} aria-current={i === step ? 'step' : undefined}>
           {#if i}<span class="line" aria-hidden="true"></span>{/if}
-          <span class="num">{#if i < step}<Icon name="check" size={12} />{:else}{i + 1}{/if}</span>{label}
+          <span class="num">{#if i < step}<span class="pop" in:scale={pop()}><Icon name="check" size={12} /></span>{:else}{i + 1}{/if}</span>{label}
         </li>
       {/each}
     </ol>
@@ -386,7 +389,7 @@
         </div>
       {/if}
       {#if stuck.length}
-        <div class="banner stuck">
+        <div class="banner stuck" in:fly={enter()}>
           <Icon name="alert" />
           <div class="grow stuck-list">
             {#each stuck as s (s.repo)}
@@ -592,9 +595,9 @@
             <span class="grow small warn selectable">The ticket moved, but {problems.join('; ')}. Add {problems.length === 1 ? 'it' : 'them'} in Jira before going back.</span>
           </div>
         {/if}
-        <div class="dock-row">
+        <div class="dock-row" in:fly={enter()}>
           <span class="eyebrow">Verdict</span>
-          <Icon name="check" color="var(--ok)" />
+          <span class="pop" in:scale={pop(80)}><Icon name="check" color="var(--ok)" /></span>
           <span class="grow">{recorded}.</span>
           <button class="btn primary" disabled={!!tester.finishing || recordingHere} onclick={() => backToMain(recorded)}>
             {#if session?.repos.length}<Icon name="refresh" spin={tester.finishing === id} />Back to main{:else}<Icon name="close" spin={tester.finishing === id} />Stop testing{/if}

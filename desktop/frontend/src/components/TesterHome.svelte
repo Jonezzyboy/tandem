@@ -213,7 +213,7 @@
 
   <div class="scroll">
   {#if done}
-    <section class="done" class:bad={!done.outcome.done} aria-label="Testing finished" out:slide={{ duration: reduceMotion ? 0 : 220 }}>
+    <section class="done" class:bad={!done.outcome.done} aria-label="Testing finished" transition:slide={{ duration: reduceMotion ? 0 : 220 }}>
       <div class="done-head">
         <div class="stack">
           <span class="strong">{done.outcome.done ? `Every repo is back on main` : `Some repos are still on ${done.key}`}</span>

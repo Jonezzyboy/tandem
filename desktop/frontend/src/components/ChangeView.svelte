@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick as flush } from 'svelte'
+  import { fly, scale } from 'svelte/transition'
+  import { enter, pop } from '@lib/motion'
   import { ClipboardSetText } from '@wailsjs/runtime/runtime'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
@@ -674,57 +676,59 @@
     </header>
 
     <section class="context" aria-label="Context">
-      {#if view.ticket || ticketDraft !== null}
-        <div class="seg ticket-seg" class:editing={ticketDraft !== null}>
-          <span class="eyebrow">Ticket</span>
-          {#if ticketDraft !== null}
-            <input class="input mono ticket-input" bind:value={ticketDraft} use:selectAll onkeydown={ticketKeydown}
-              placeholder="Jira key or link; leave empty to unlink" aria-label="Jira ticket" />
-            <button class="btn small" onclick={() => (ticketDraft = null)}>Cancel</button>
-            <button class="btn small primary" onclick={saveTicket}>Save</button>
-          {:else}
-            <button class="link ticket-title" onclick={() => api.openURL(view.ticket)}
-              title="{view.ticket} · shown in every PR’s description">{jira?.summary || view.ticket.replace('https://', '')}</button>
-            {#if jira?.error}<span class="muted small clip" title={jira.error}>{jira.error}</span>{/if}
-            {#if jira && !jira.error}
-              <button class="link small disclosure" aria-expanded={ticketOpen} aria-controls="cv-ticket-details" onclick={() => (ticketOpen = !ticketOpen)}>Details<Icon name="chevron-down" size={14} /></button>
+      <div class="segs">
+        {#if view.ticket || ticketDraft !== null}
+          <div class="seg ticket-seg" class:editing={ticketDraft !== null}>
+            <span class="eyebrow">Ticket</span>
+            {#if ticketDraft !== null}
+              <input class="input mono ticket-input" bind:value={ticketDraft} use:selectAll onkeydown={ticketKeydown}
+                placeholder="Jira key or link; leave empty to unlink" aria-label="Jira ticket" />
+              <button class="btn small" onclick={() => (ticketDraft = null)}>Cancel</button>
+              <button class="btn small primary" onclick={saveTicket}>Save</button>
             {:else}
-              <button class="link small nowrap" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
+              <button class="link ticket-title" onclick={() => api.openURL(view.ticket)}
+                title="{view.ticket} · shown in every PR’s description">{jira?.summary || view.ticket.replace('https://', '')}</button>
+              {#if jira?.error}<span class="muted small clip" title={jira.error}>{jira.error}</span>{/if}
+              {#if jira && !jira.error}
+                <button class="link small disclosure" aria-expanded={ticketOpen} aria-controls="cv-ticket-details" onclick={() => (ticketOpen = !ticketOpen)}>Details<Icon name="chevron-down" size={14} /></button>
+              {:else}
+                <button class="link small nowrap" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
+              {/if}
             {/if}
-          {/if}
-        </div>
-      {/if}
-      {#if stack.length}
-        <div class="seg">
-          <span class="eyebrow">Stack</span>
-          {#if stackDraft !== null}
-            <input class="input stack-name-input" bind:value={stackDraft} use:selectAll onkeydown={stackNameKey} onblur={saveStackName}
-              placeholder={stack[0].title || 'Untitled change'} aria-label="Stack name" />
-          {:else}
-            <button class="link stack-name" onclick={() => (stackDraft = stackOwnName)}
-              title="Rename the stack. Its first part keeps its own title; leave it empty to use that title">{stackOwnName || stack[0].title || 'Untitled change'}</button>
-          {/if}
-          <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
-        </div>
-      {/if}
-      <div class="seg order-seg mono" title={view.edges.length === 0 ? 'No dependencies found: legs can merge in any order'
-        : `${view.edges.filter((e) => e.via).length} inferred from manifests${view.edges.some((e) => !e.via) ? `, ${view.edges.filter((e) => !e.via).length} declared` : ''}`}>
-        <span class="eyebrow" title="Repos merge left to right: each one waits for those it depends on. Repos grouped together can merge in any order.">Merge order</span>
-        <span class="order-names">
-          {#each levels as legs, i}
-            {#if i > 0}<span class="muted" aria-label="then">→</span>{/if}
-            <span>{#each legs as l, j (l.repo)}{#if j}{', '}{/if}<span class={tone(l)} title={chipTitle(l)}>{l.name}</span>{/each}</span>
-          {:else}
-            <span class="muted">no repos yet</span>
-          {/each}
-        </span>
-      </div>
-      <div class="context-tools">
-        {#if goEdges > 0}
-          <button class="btn small" class:warn={armed === 'pin'} onclick={() => confirmed('pin') && pin()} disabled={pinning}
-                  title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
+          </div>
         {/if}
-        <button class="link small" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">Edit order</button>
+        {#if stack.length}
+          <div class="seg">
+            <span class="eyebrow">Stack</span>
+            {#if stackDraft !== null}
+              <input class="input stack-name-input" bind:value={stackDraft} use:selectAll onkeydown={stackNameKey} onblur={saveStackName}
+                placeholder={stack[0].title || 'Untitled change'} aria-label="Stack name" />
+            {:else}
+              <button class="link stack-name" onclick={() => (stackDraft = stackOwnName)}
+                title="Rename the stack. Its first part keeps its own title; leave it empty to use that title">{stackOwnName || stack[0].title || 'Untitled change'}</button>
+            {/if}
+            <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
+          </div>
+        {/if}
+        <div class="seg order-seg mono" title={view.edges.length === 0 ? 'No dependencies found: legs can merge in any order'
+          : `${view.edges.filter((e) => e.via).length} inferred from manifests${view.edges.some((e) => !e.via) ? `, ${view.edges.filter((e) => !e.via).length} declared` : ''}`}>
+          <span class="eyebrow" title="Repos merge left to right: each one waits for those it depends on. Repos grouped together can merge in any order.">Merge order</span>
+          <span class="order-names">
+            {#each levels as legs, i}
+              {#if i > 0}<span class="muted" aria-label="then">→</span>{/if}
+              <span>{#each legs as l, j (l.repo)}{#if j}{', '}{/if}<span class={tone(l)} title={chipTitle(l)}>{l.name}</span>{/each}</span>
+            {:else}
+              <span class="muted">no repos yet</span>
+            {/each}
+          </span>
+        </div>
+        <div class="context-tools">
+          {#if goEdges > 0}
+            <button class="btn small" class:warn={armed === 'pin'} onclick={() => confirmed('pin') && pin()} disabled={pinning}
+                    title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
+          {/if}
+          <button class="link small" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">Edit order</button>
+        </div>
       </div>
       {#if ticketOpen && jira && !jira.error && ticketDraft === null}
         <div class="ticket-details" id="cv-ticket-details">
@@ -742,9 +746,9 @@
     </section>
 
     {#if landed}
-      <section class="landed" aria-label="Landed">
+      <section class="landed" aria-label="Landed" in:fly={enter()}>
           <div class="item">
-            <Icon name="check" color="var(--ok)" />
+            <span class="pop" in:scale={pop(80)}><Icon name="check" color="var(--ok)" /></span>
             <span class="grow-text">
               {#if cleanItem?.ready}
                 Every PR has landed. Clean up deletes {cleanItems.length > 1 ? `the branches of all ${cleanItems.length} parts of this stack` : "this change's branches"}{cleanItems.some((c) => c.switches.length) ? ', switches repos back to their base' : ''} and removes {cleanItems.length > 1 ? 'them' : 'it'} from My changes.
@@ -764,7 +768,7 @@
     {/if}
 
     {#if attention > 0}
-      <section class="tray" aria-label="Needs attention">
+      <section class="tray" aria-label="Needs attention" in:fly={enter()}>
         <div class="tray-head"><span class="tray-dot" aria-hidden="true"></span>{attention} {attention === 1 ? 'thing needs' : 'things need'} you</div>
         {#if offBranch.length > 0}
           <div class="item">
@@ -1058,7 +1062,12 @@
     background: var(--panel); border: 1px solid var(--line); font-size: 13px;
   }
   .seg { display: flex; align-items: center; gap: 8px; min-width: 0; flex-shrink: 0; }
-  .seg + .seg { padding-left: 20px; border-left: 1px solid var(--line-2); }
+  /* Every seg has a divider; shifting the row left and clipping hides it on whichever seg starts a line. */
+  .segs {
+    flex: 0 0 calc(100% + 21px); display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; min-width: 0;
+    margin-left: -21px; clip-path: inset(-12px -12px -12px 12px);
+  }
+  .seg { padding-left: 20px; border-left: 1px solid var(--line-2); }
   .seg > .eyebrow { margin-right: 2px; flex-shrink: 0; }
   .stack-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .stack-name-input { min-height: 0; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; width: 28ch; }

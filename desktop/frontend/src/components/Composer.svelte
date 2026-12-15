@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte'
+  import { fly } from 'svelte/transition'
+  import { enter } from '@lib/motion'
   import { api } from '@lib/api'
   import { fail, log } from '@lib/state.svelte'
   import { prefs } from '@lib/settings.svelte'
@@ -162,8 +164,8 @@
 
   {#if done}
     <div class="results">
-      {#each done.items as it (it.repo)}
-        <div class="result">
+      {#each done.items as it, i (it.repo)}
+        <div class="result" in:fly|global={enter(i * 40)}>
           {#if it.error}<Icon name="x" color="var(--warn)" />{:else if it.url}<Icon name="check" color="var(--ok)" />{:else}<Icon name="clock" color="var(--muted)" />{/if}
           <span class="mono name">{it.repo}</span>
           {#if it.error}
