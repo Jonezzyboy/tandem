@@ -114,25 +114,13 @@ func (s LegState) OnBranch() bool {
 
 // Blockers lists what stands between a leg and merging.
 func (s LegState) Blockers() []string {
-	var b []string
 	if s.PR == nil {
-		return append(b, "no PR")
+		return []string{"no PR"}
 	}
 	if s.PR.State != "OPEN" {
 		return nil
 	}
-	if s.PR.IsDraft {
-		b = append(b, "draft")
-	}
-	if r := s.PR.Rollup(); r.Fail > 0 {
-		b = append(b, "failing checks")
-	}
-	switch s.PR.ReviewDecision {
-	case "CHANGES_REQUESTED":
-		b = append(b, "changes requested")
-	case "REVIEW_REQUIRED":
-		b = append(b, "awaiting review")
-	}
+	b := readiness(s.PR, true)
 	if s.Status.Dirty > 0 && s.OnBranch() {
 		b = append(b, "uncommitted changes")
 	}
