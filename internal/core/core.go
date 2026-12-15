@@ -117,6 +117,9 @@ func (s LegState) Blockers() []string {
 	if s.PR == nil {
 		return []string{"no PR"}
 	}
+	if s.PR.State == "CLOSED" {
+		return []string{"PR closed without merging"}
+	}
 	if s.PR.State != "OPEN" {
 		return nil
 	}
