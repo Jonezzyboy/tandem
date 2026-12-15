@@ -30,7 +30,7 @@
 <div class="page inbox">
   <header style="--wails-draggable: drag">
     <div>
-      <div class="muted mono small">Least recently updated reviews first</div>
+      <div class="muted mono small sub-head">{review.length ? 'Least recently updated reviews first' : ''}</div>
       <h1>Inbox</h1>
     </div>
     <div class="head-end" style="--wails-draggable: no-drag">
@@ -62,6 +62,8 @@
       {#each [0, 1, 2] as i (i)}<div class="row skeleton"></div>{/each}
     {:else}
       {#if app.inbox.reviewError}{@render failed(app.inbox.reviewError)}{/if}
+      {#if review.length}
+      <div class="group">
       {#each review as it (it.url)}
         <button class="row link" onclick={() => api.openURL(it.url)}>
           <div class="repo mono">{it.repo}#{it.number}</div>
@@ -72,9 +74,11 @@
           {@render age(it)}
           <span class="go small">Review<Icon name="external" size={12} /></span>
         </button>
-      {:else}
-        {#if !app.inbox.reviewError}<div class="row empty muted">Nobody is waiting on you.</div>{/if}
       {/each}
+      </div>
+      {:else if !app.inbox.reviewError}
+        <div class="row empty muted">Nobody is waiting on you.</div>
+      {/if}
     {/if}
   </section>
 
@@ -82,9 +86,10 @@
     {#if g.list.length}
       <section aria-label={g.label}>
         <div class="eyebrow">{g.label} · {g.list.length}</div>
+        <div class="group">
         {#each g.list as c (c.id)}
           <button class="row link" onclick={() => navigate({ name: 'change', id: c.id })}>
-            <div class="repo mono accent">{c.id}</div>
+            <div class="repo mono accent" title={c.id}>{c.id}</div>
             <div class="stack">
               <span class="title">{c.title || 'Untitled change'}</span>
               <span class="small {c.tone}">{c.headline}</span>
@@ -93,6 +98,7 @@
             <span class="go small">Open</span>
           </button>
         {/each}
+        </div>
       </section>
     {/if}
   {/each}
@@ -121,6 +127,8 @@
     <section aria-label="Other open PRs">
       <div class="eyebrow">Other open PRs · {others.length}</div>
       {#if app.inbox.mineError}{@render failed(app.inbox.mineError)}{/if}
+      {#if others.length}
+      <div class="group">
       {#each others as it (it.url)}
         <button class="row link" onclick={() => api.openURL(it.url)}>
           <div class="repo mono">{it.repo}#{it.number}</div>
@@ -132,6 +140,8 @@
           <span class="go small">GitHub<Icon name="external" size={12} /></span>
         </button>
       {/each}
+      </div>
+      {/if}
     </section>
   {/if}
   </div>
@@ -161,12 +171,13 @@
   .scroll { flex: 1; min-height: 0; overflow-y: scroll; margin: 0 -32px; padding: 0 calc(32px - var(--scrollbar)) 32px 32px; display: flex; flex-direction: column; gap: 26px; }
   header { display: flex; justify-content: space-between; align-items: flex-end; padding-top: 28px; }
   .head-end { display: flex; align-items: center; gap: 12px; }
+  .sub-head { min-height: 1lh; }
   h1 { margin: 4px 0 0; font-family: var(--display); font-weight: 700; font-size: 30px; }
   .small { font-size: 12px; }
   section { display: flex; flex-direction: column; gap: 8px; }
   .warnlabel { color: var(--warn-text); }
   .row {
-    display: grid; grid-template-columns: 260px minmax(0, 1fr) 56px auto; gap: 18px; align-items: center;
+    display: grid; grid-template-columns: 180px minmax(0, 1fr) 56px auto; gap: 18px; align-items: center;
     padding: 13px 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
     text-align: left; color: var(--text);
   }
@@ -176,9 +187,13 @@
   .welcome ol { padding-left: 1.3em; display: flex; flex-direction: column; gap: 4px; }
   .row.empty { display: block; background: transparent; border-style: dashed; }
   .row.dashed { background: transparent; border-style: dashed; }
-  .row.link { cursor: pointer; transition: transform 160ms var(--ease-out); }
+  .row.link { cursor: pointer; }
   .row.link:hover { background: var(--raised); }
-  .row.link:active { transform: scale(0.99); }
+  .group { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .group .row { border: 0; border-radius: 0; background: transparent; }
+  .group .row + .row { border-top: 1px solid var(--line); }
+  .group .row.link:hover { background: var(--raised); }
+  .group .row.link:active { background: var(--hover); }
   .row.error { grid-template-columns: 16px minmax(0, 1fr) 0 auto; }
   .row.skeleton { height: 64px; padding: 0; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.5; } }

@@ -512,11 +512,14 @@ html[data-theme='brutal'] .viewed-bar {
   border-radius: 0;
   background: #fff;
 }
-/* Inbox rows: boxed like the rest of the theme, pressing into their shadow. */
-html[data-theme='brutal'] .inbox .row:not(.empty, .dashed) {
+/* Inbox lists: one outlined card per section, rows split by rules. */
+html[data-theme='brutal'] .inbox :is(.group, .row.error, .row.skeleton) {
   border: 2px solid var(--line);
   border-radius: 8px;
-  box-shadow: 3px 3px 0 var(--line);
+  box-shadow: 4px 4px 0 var(--line);
+}
+html[data-theme='brutal'] .inbox .group .row + .row {
+  border-top: 2px solid var(--line);
 }
 html[data-theme='brutal'] .inbox .row:is(.empty, .dashed) {
   border: 2px dashed var(--line);
@@ -528,13 +531,6 @@ html[data-theme='brutal'] .inbox .tag {
   line-height: 13px;
   font-weight: 700;
   color: var(--text);
-}
-html[data-theme='brutal'] .inbox .row.link {
-  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
-}
-html[data-theme='brutal'] .inbox .row.link:active {
-  transform: translate(3px, 3px);
-  box-shadow: none;
 }
 /* Settings' section links: an outlined tray of bold tabs. */
 html[data-theme='brutal'] .jump {
@@ -628,6 +624,10 @@ html[data-theme='brutal'] nav :is(.now, .many) {
 html[data-theme='brutal'] nav .now.active {
   box-shadow: inset 0 0 0 2px var(--line), 4px 4px 0 var(--line);
 }
+html[data-theme='brutal'] nav .now:has(> .now-open:active) {
+  transform: translate(2px, 2px);
+  box-shadow: 2px 2px 0 var(--line);
+}
 html[data-theme='brutal'] nav .many .row + .row {
   border-top: 2px solid var(--line);
 }
@@ -648,11 +648,12 @@ html[data-theme='brutal'] h1 {
   text-shadow: 3px 3px 0 #ff90e8;
 }
 /* Status dots: outlined, so a green or orange dot reads on a yellow row. */
-html[data-theme='brutal'] .dot {
+html[data-theme='brutal'] :is(.dot, .live) {
   box-sizing: border-box;
   width: 10px;
   height: 10px;
   border: 2px solid var(--line);
+  border-radius: 50%;
 }
 html[data-theme='brutal'] .toast {
   border: 2px solid var(--line);
@@ -677,7 +678,7 @@ html[data-theme='brutal'] .icon-btn:active:not(:disabled) {
   box-shadow: inset 0 0 0 2px var(--line);
 }
 /* The picked tab, segment or option: yellow and outlined. */
-html[data-theme='brutal'] :is([role='tab'][aria-selected='true'], .tabs button.on, .seg button.on, .option[aria-selected='true']) {
+html[data-theme='brutal'] :is([role='tab'][aria-selected='true'], .tabs button.on, .segmented button.on, .option[aria-selected='true']) {
   background: var(--selected);
   color: var(--line);
   font-weight: 700;
@@ -822,9 +823,6 @@ html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
     transition: box-shadow 120ms ease;
   }
   html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
-    transform: none;
-  }
-  html[data-theme='brutal'] .inbox .row.link:active {
     transform: none;
   }
 }

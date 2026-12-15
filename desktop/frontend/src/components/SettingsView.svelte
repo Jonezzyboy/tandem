@@ -204,6 +204,13 @@
   // The section under the pinned links, marked as the current one.
   let current = $state('s-mode')
   let pinnedEl = $state<HTMLElement>()
+  let jumpEl = $state<HTMLElement>()
+  // The links scroll sideways on a narrow window; keep the current one in view.
+  $effect(() => {
+    if (!current || !jumpEl) return
+    const b = jumpEl.querySelector<HTMLElement>('[aria-current]')
+    if (b) jumpEl.scrollLeft = b.offsetLeft - (jumpEl.clientWidth - b.offsetWidth) / 2
+  })
   $effect(() => {
     const scroller = pinnedEl?.closest('main')
     if (!scroller) return
@@ -275,7 +282,7 @@
   </header>
 
   <div class="pinned" bind:this={pinnedEl}>
-    <nav class="jump" aria-label="Sections">
+    <nav class="jump" aria-label="Sections" bind:this={jumpEl}>
       {#each sections as [id, label] (id)}
         <button aria-current={current === id ? 'location' : undefined} onclick={() => document.getElementById(id)?.closest('section')?.scrollIntoView({ block: 'start' })}>{label}</button>
       {/each}
@@ -726,11 +733,11 @@
   }
   .pinned > * { pointer-events: auto; }
   .jump {
-    display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 10px;
+    display: flex; gap: 2px; padding: 3px; border-radius: 10px; max-width: 100%; overflow-x: auto; scrollbar-width: none; position: relative;
     background: var(--panel); border: 1px solid var(--line-2); box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow) 35%, transparent);
   }
   .jump button {
-    min-height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
+    flex-shrink: 0; white-space: nowrap; min-height: 26px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
     color: var(--text-2); font: inherit; font-size: 12.5px; cursor: pointer; transition: transform 160ms var(--ease-out);
   }
   .jump button:hover { background: var(--hover); color: var(--text); }
@@ -801,7 +808,7 @@
   .editor-label { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
   .editor-pick { display: flex; align-items: center; gap: 10px; }
   .editor-pick :global(.picker-trigger) { width: 240px; min-height: 36px; }
-  .editor-pick .input.mono { width: 220px; }
+  .editor-pick .input.mono { flex: 0 1 220px; min-width: 0; }
   fieldset.field { border: 0; margin: 0; padding: 0; }
   legend { font-size: 13px; color: var(--text-2); margin-bottom: 8px; }
   .choices { display: flex; gap: 18px; }

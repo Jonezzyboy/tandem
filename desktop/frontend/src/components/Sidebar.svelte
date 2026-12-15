@@ -256,7 +256,7 @@
 {#snippet rowBody(c: ChangeSummary, n: number)}
   <span class="row">
     <span class="id-line">
-      <span class="mono id">{c.id}</span>
+      <span class="mono id" title={c.id}>{c.id}</span>
       {#if c.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
     </span>
     {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
@@ -299,7 +299,7 @@
         onkeydown={(e) => i >= 0 && onKey(e, entry.key, i)}
         title="Opens part {top(entry).part}. Drag, or ⌥↑ ⌥↓, to reorder the stack">
         <span class="row">
-          <span class="id-line"><span class="mono id">{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
+          <span class="id-line"><span class="mono id" title={root.id}>{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
           {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
         </span>
         <span class="title strong">{name || 'Untitled change'}</span>
@@ -578,11 +578,10 @@
   }
   .merged-fold:hover { color: var(--text); background: var(--hover); }
   .row > :global(kbd) { flex-shrink: 0; }
-  .id { font-size: 12px; color: var(--accent-text); }
+  .id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--accent-text); }
   .status { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
   .part { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); white-space: nowrap; }
-  /* Plain wrapping text, so the dot trails the ID's last word however it wraps. */
-  .id-line { flex: 1; min-width: 0; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; }
+  .id-line { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
   .live { flex-shrink: 0; width: 6px; height: 6px; border-radius: 3px; background: var(--ok); }
   .title { font-size: 14px; line-height: 1.3; }
   .headline { font-size: 12px; color: var(--muted); }
