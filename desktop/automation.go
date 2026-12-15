@@ -95,9 +95,11 @@ func (a *App) CommitPins(id string) ([]LegResult, error) {
 			mods[i] = p.Module
 		}
 		r := LegResult{Leg: lv.Name, OK: true, Message: "committed and pushed " + strings.Join(mods, ", ")}
-		if err := core.CommitPins(a.ctx, c, l, lv.Pins); err != nil {
+		ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+		if err := core.CommitPins(ctx, c, l, lv.Pins); err != nil {
 			r.OK, r.Message = false, core.FirstLine(err.Error())
 		}
+		cancel()
 		out = append(out, r)
 	}
 	go a.refresh(id, true)

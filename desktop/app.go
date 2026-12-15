@@ -877,7 +877,9 @@ func (a *App) PlanPRs(id string, req PRRequest) (PRPreview, error) {
 	if err != nil {
 		return PRPreview{}, err
 	}
-	return preview(title, core.PlanPRs(a.ctx, c, g, req.options())), nil
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	return preview(title, core.PlanPRs(ctx, c, g, req.options())), nil
 }
 
 func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
