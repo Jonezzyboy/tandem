@@ -53,6 +53,12 @@ func TestDefaultBase(t *testing.T) {
 	if b, err := DefaultBase(ctx, dir); err != nil || b != (Base{Branch: "trunk", Ref: "origin/trunk"}) {
 		t.Errorf("origin/HEAD trunk: %+v, %v", b, err)
 	}
+
+	git(t, dir, "update-ref", "refs/remotes/origin/main", "HEAD")
+	git(t, dir, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+	if b, err := DefaultBase(ctx, dir); err != nil || b != (Base{Branch: "main", Ref: "origin/main"}) {
+		t.Errorf("origin/HEAD dangling at master: %+v, %v", b, err)
+	}
 }
 
 func TestStatusOfCountsTrackedChangesOnly(t *testing.T) {

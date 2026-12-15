@@ -81,7 +81,8 @@ type Base struct {
 
 func DefaultBase(ctx context.Context, dir string) (Base, error) {
 	if HasRemote(ctx, dir, "origin") {
-		if out, err := Run(ctx, dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil {
+		// origin/HEAD can dangle, e.g. at origin/master once a rename to main pruned it.
+		if out, err := Run(ctx, dir, "symbolic-ref", "--short", "refs/remotes/origin/HEAD"); err == nil && RefExists(ctx, dir, "refs/remotes/"+out) {
 			b := strings.TrimPrefix(out, "origin/")
 			return Base{Branch: b, Ref: "origin/" + b}, nil
 		}
