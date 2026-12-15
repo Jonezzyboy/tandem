@@ -20,7 +20,8 @@ import (
 // fakeGH serves <repo>.json from FAKE_GH_DIR, or <repo>.<selector>.json when
 // that exists, with __HEAD__ replaced by the
 // branch's pushed commit, and "merges" by rewriting that file, refusing as
-// GitHub does when --match-head-commit isn't that commit.
+// GitHub does when --match-head-commit isn't that commit. A rerun swaps in
+// <repo>.json.rerun, one view late when <repo>.json.lag exists.
 const fakeGH = `#!/bin/sh
 repo=$(basename "$PWD")
 f="$FAKE_GH_DIR/$repo.json"
@@ -29,7 +30,8 @@ head=$(git for-each-ref --format='%(objectname) %(refname:lstrip=3)' refs/remote
 case "$1 $2" in
 "pr view")
   [ -f "$f" ] || { echo "no pull requests found for branch" >&2; exit 1; }
-  sed "s/__HEAD__/$head/" "$f" ;;
+  sed "s/__HEAD__/$head/" "$f"
+  if [ -f "$f.later" ]; then mv "$f.later" "$f"; fi ;;
 "pr merge")
   case " $* " in *" --match-head-commit $head "*) ;; *) echo "head branch was modified" >&2; exit 1 ;; esac
   echo "$repo" >> "$FAKE_GH_DIR/merged"
@@ -43,7 +45,7 @@ case "$1 $2" in
   echo "--- FAIL: TestThing (30.00s) timeout" ;;
 "run rerun")
   echo "$repo $3" >> "$FAKE_GH_DIR/rerun"
-  [ -f "$f.rerun" ] && mv "$f.rerun" "$f" ;;
+  if [ -f "$f.lag" ]; then mv "$f.rerun" "$f.later"; else [ -f "$f.rerun" ] && mv "$f.rerun" "$f"; fi ;;
 *) echo "unexpected gh $*" >&2; exit 1 ;;
 esac
 `
@@ -290,6 +292,31 @@ func TestTrainRerunsFailureTriagedFlaky(t *testing.T) {
 	}
 	if !retrying {
 		t.Errorf("no retrying event: %+v", events)
+	}
+}
+
+func TestTrainWaitsOutTheOldFailureAfterARerun(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	// A passing check makes the old failure look settled.
+	f.pr("api", 2, "OPEN", "APPROVED", `{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},`+redAction)
+	f.passOnRerun("api")
+	write(t, filepath.Join(f.ghDir, "api.json.lag"), "", 0o644)
+	g, _ := BuildGraph(c)
+
+	var events []TrainEvent
+	o := fastTrain(&events)
+	o.Settle = time.Second
+	o.Triage, o.Retries = &fakeTriage{verdict: triage.Verdict{Cause: triage.Flaky, Confidence: 0.93, Retry: true}}, 1
+	if err := RunTrain(context.Background(), c, g, o); err != nil {
+		t.Fatalf("train: %v\nevents: %+v", err, events)
+	}
+	if _, err := os.Stat(filepath.Join(f.ghDir, "api.json.later")); err == nil {
+		t.Error("train finished before GitHub showed the rerun")
+	}
+	if merged, _ := os.ReadFile(filepath.Join(f.ghDir, "merged")); string(merged) != "proto\napi\n" {
+		t.Errorf("merged = %q", merged)
 	}
 }
 

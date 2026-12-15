@@ -402,7 +402,7 @@ func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, ex
 		}
 		// Settle counts from when GitHub shows the pushed head, or a slow push would eat it.
 		settled := r.Pass+r.Pending > 0 || (!onHeadAt.IsZero() && time.Since(onHeadAt) > o.Settle)
-		if onHead && r.Pending == 0 && settled {
+		if onHead && r.Pending == 0 && settled && !awaitingRerun {
 			if p := readiness(pr, true); len(p) > 0 {
 				return nil, fmt.Errorf("%s: #%d is not ready: %s", l.Name(), pr.Number, strings.Join(p, ", "))
 			}
