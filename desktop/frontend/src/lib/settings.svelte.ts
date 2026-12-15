@@ -113,16 +113,19 @@ export interface Action {
   label: string
   scope: Scope
   default: string
+  // Hidden in tester mode, as are change-scoped actions.
+  devOnly?: boolean
+  testerLabel?: string
 }
 
 // Shortcuts are "meta+shift+s": modifiers in this order, then the key as
 // KeyboardEvent.key lower-cased.
 export const actions: Action[] = [
   { id: 'palette', label: 'Command palette', scope: 'app', default: 'meta+k' },
-  { id: 'newChange', label: 'New change', scope: 'app', default: 'meta+n' },
-  { id: 'inbox', label: 'Go to Inbox', scope: 'app', default: 'meta+0' },
+  { id: 'newChange', label: 'New change', scope: 'app', default: 'meta+n', devOnly: true },
+  { id: 'inbox', label: 'Go to Inbox', scope: 'app', default: 'meta+0', testerLabel: 'Go to Ready to test' },
   { id: 'settings', label: 'Open Settings', scope: 'app', default: 'meta+,' },
-  { id: 'refresh', label: 'Refresh from GitHub', scope: 'app', default: 'meta+r' },
+  { id: 'refresh', label: 'Refresh from GitHub', scope: 'app', default: 'meta+r', testerLabel: 'Refresh the queue from Jira' },
   { id: 'syncAll', label: 'Sync all legs', scope: 'change', default: 'meta+shift+s' },
   { id: 'runChecks', label: 'Run checks', scope: 'change', default: 'meta+shift+k' },
   { id: 'publishPRs', label: 'Open or publish PRs', scope: 'change', default: 'meta+shift+p' },
@@ -131,14 +134,20 @@ export const actions: Action[] = [
   { id: 'shareTester', label: 'Share the change with a tester', scope: 'change', default: 'meta+shift+t' },
 ]
 
+// modeActions are the actions the current mode offers, labelled for it.
+export function modeActions(): Action[] {
+  if (prefs.settings.mode !== 'tester') return actions
+  return actions
+    .filter((a) => a.scope === 'app' && !a.devOnly)
+    .map((a) => (a.testerLabel ? { ...a, label: a.testerLabel } : a))
+}
+
 // Owned by macOS or the app's jump-to-change keys; never assignable.
 const reserved = new Set([
   'meta+q', 'meta+w', 'meta+h', 'meta+m', 'meta+c', 'meta+v', 'meta+x', 'meta+a', 'meta+z',
   'meta+shift+z', 'meta+tab', 'meta+ ', 'meta+alt+h',
   ...Array.from({ length: 9 }, (_, i) => `meta+${i + 1}`),
 ])
-
-const modifierKeys = new Set(['meta', 'control', 'alt', 'shift', 'capslock', 'fn'])
 
 export const prefs = $state({
   settings: {
@@ -168,15 +177,6 @@ export const prefs = $state({
   // True while Settings records a shortcut, so App's handler stands aside.
   recording: false,
 })
-
-export function shortcutFromEvent(e: KeyboardEvent): string | null {
-  const key = e.key.toLowerCase()
-  if (modifierKeys.has(key)) return null
-  const mods = [e.metaKey && 'meta', e.ctrlKey && 'ctrl', e.altKey && 'alt', e.shiftKey && 'shift'].filter(Boolean)
-  // With Option held, e.key is the composed character; the physical key is steadier.
-  const base = e.altKey && /^Key[A-Z]$|^Digit\d$/.test(e.code) ? e.code.slice(-1).toLowerCase() : key
-  return [...mods, base].join('+')
-}
 
 export function shortcutFor(id: string): string {
   return prefs.settings.keys[id] ?? actions.find((a) => a.id === id)?.default ?? ''

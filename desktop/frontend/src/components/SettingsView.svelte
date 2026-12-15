@@ -3,9 +3,10 @@
   import { fade } from 'svelte/transition'
   import { quintOut } from 'svelte/easing'
   import {
-    actions, addRoot, checkUpdate, installUpdate, keycaps, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, shortcutFromEvent, themes,
+    addRoot, modeActions, checkUpdate, installUpdate, keycaps, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, themes,
     upgradeCommand, type NotifyKind, type ThemeId, type TriageSettings,
   } from '@lib/settings.svelte'
+  import { shortcutFromEvent } from '@lib/keys'
   import * as App from '@wailsjs/go/main/App'
   import { api, errorText } from '@lib/api'
   import type { JiraAccount, NotifyStatus, RootInfo } from '@lib/types'
@@ -515,7 +516,7 @@
     {#each scopes.filter((sc) => dev || sc.id === 'app') as scope (scope.id)}
       <div class="card keys">
         <div class="eyebrow">{scope.label}</div>
-        {#each actions.filter((a) => a.scope === scope.id) as a (a.id)}
+        {#each modeActions().filter((a) => a.scope === scope.id) as a (a.id)}
           {@const custom = prefs.settings.keys[a.id] !== undefined}
           <div class="key-row" class:recording={recording === a.id}>
             <span class="grow">{a.label}</span>

@@ -2,7 +2,8 @@
   import { tick } from 'svelte'
   import { api } from '@lib/api'
   import { app, currentId, navigate } from '@lib/state.svelte'
-  import { actions, keycaps, shortcutFor } from '@lib/settings.svelte'
+  import { keycaps, modeActions, prefs, shortcutFor } from '@lib/settings.svelte'
+  import { tester } from '@lib/tester.svelte'
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
 
@@ -23,15 +24,30 @@
 
   const items = $derived.by<Item[]>(() => {
     const out: Item[] = []
-    for (const c of app.changes) {
-      out.push({ key: `change:${c.id}`, kind: 'Change', label: `${c.id} · ${c.title || 'Untitled change'}`, detail: c.headline,
-        go: () => navigate({ name: 'change', id: c.id }) })
+    const testerMode = prefs.settings.mode === 'tester'
+    if (testerMode) {
+      const testing = new Set<string>()
+      for (const s of tester.state.sessions) {
+        testing.add(s.key)
+        out.push({ key: `test:${s.key}`, kind: 'Testing', label: `${s.key} · ${s.title}`, go: () => navigate({ name: 'test', id: s.key }) })
+      }
+      for (const q of tester.queue?.items ?? []) {
+        if (testing.has(q.key)) continue
+        out.push({ key: `test:${q.key}`, kind: 'Ticket', label: `${q.key} · ${q.summary}`, detail: q.status, go: () => navigate({ name: 'test', id: q.key }) })
+      }
+    } else {
+      for (const c of app.changes) {
+        out.push({ key: `change:${c.id}`, kind: 'Change', label: `${c.id} · ${c.title || 'Untitled change'}`, detail: c.headline,
+          go: () => navigate({ name: 'change', id: c.id }) })
+      }
     }
-    for (const a of actions) {
+    for (const a of modeActions()) {
       if (a.id === 'palette' || (a.scope === 'change' && !currentId())) continue
       out.push({ key: `action:${a.id}`, kind: 'Action', label: a.label, keys: keycaps(shortcutFor(a.id)), go: () => run(a.id) })
     }
+    if (testerMode) out.push({ key: 'action:recent', kind: 'Action', label: 'Go to Recently tested', go: () => navigate({ name: 'recent' }) })
     out.push({ key: 'action:setup', kind: 'Action', label: 'Open the setup checklist', go: () => navigate({ name: 'setup' }) })
+    if (testerMode) return out
     for (const p of app.inbox?.review ?? []) {
       out.push({ key: `review:${p.url}`, kind: 'Review', label: `${p.repo}#${p.number} · ${p.title}`, detail: `by ${p.author}`,
         go: () => (p.changeId ? navigate({ name: 'change', id: p.changeId }) : api.openURL(p.url)) })
@@ -52,6 +68,8 @@
     query
     selected = 0
   })
+  // A pushed refresh can shrink the list under the highlight.
+  const cur = $derived(Math.min(selected, Math.max(matches.length - 1, 0)))
 
   function choose(it: Item | undefined) {
     if (!it) return
@@ -69,12 +87,12 @@
       e.preventDefault()
       const n = matches.length
       if (!n) return
-      selected = (selected + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
+      selected = (cur + (e.key === 'ArrowDown' ? 1 : n - 1)) % n
       await tick()
       listEl?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
     } else if (e.key === 'Enter') {
       e.preventDefault()
-      choose(matches[selected])
+      choose(matches[cur])
     }
   }
 
@@ -87,12 +105,12 @@
 <div class="palette" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="search-row">
     <Icon name="search" color="var(--muted)" />
-    <input bind:value={query} use:focus onkeydown={onKey} placeholder="Jump to a change, PR or action…" aria-label="Search"
+    <input bind:value={query} use:focus onkeydown={onKey} placeholder={prefs.settings.mode === 'tester' ? 'Jump to a ticket or action…' : 'Jump to a change, PR or action…'} aria-label="Search"
       role="combobox" aria-expanded="true" aria-controls="palette-list" spellcheck="false" />
   </div>
   <div class="list" id="palette-list" role="listbox" bind:this={listEl}>
     {#each matches as it, i (it.key)}
-      <button class="item" role="option" aria-selected={i === selected} onmousemove={() => (selected = i)} onclick={() => choose(it)}>
+      <button class="item" role="option" aria-selected={i === cur} onmousemove={() => (selected = i)} onclick={() => choose(it)}>
         <span class="kind">{it.kind}</span>
         <span class="label">{it.label}{#if it.detail}<span class="muted">{` · ${it.detail}`}</span>{/if}</span>
         {#if it.keys?.length}<Kbd keys={it.keys} />{/if}
