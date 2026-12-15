@@ -59,7 +59,6 @@ export const api = {
   testerVerdicts: (key: string) => App.TesterVerdicts(key) as unknown as Promise<VerdictOption[]>,
   testerVerdict: (req: { key: string; id: string; note: string; withChecks: boolean; files: { name: string; data: string }[] }) =>
     App.TesterVerdict(req as never) as unknown as Promise<VerdictResult>,
-  testerDiscard: (key: string, repo: string) => App.TesterDiscard(key, repo),
   testerForget: (key: string, repo: string) => App.TesterForget(key, repo),
   jiraStatuses: () => App.JiraStatuses() as unknown as Promise<string[]>,
   openURL: (url: string) => App.OpenURL(url),

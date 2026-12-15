@@ -182,8 +182,6 @@ export function TesterBuilds(arg1:string):Promise<Array<testrun.BuildTarget>>;
 
 export function TesterChecks(arg1:string,arg2:Array<testrun.Check>):Promise<void>;
 
-export function TesterDiscard(arg1:string,arg2:string):Promise<void>;
-
 export function TesterFinish(arg1:string):Promise<main.TestFinish>;
 
 export function TesterForget(arg1:string,arg2:string):Promise<void>;

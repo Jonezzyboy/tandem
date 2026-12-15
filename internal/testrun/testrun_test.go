@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -177,8 +178,11 @@ func TestBeginRefusesWithoutSetAsideAndEndKeepsDirtyRepos(t *testing.T) {
 	git(t, api, "checkout", "--", "app.txt")
 	s, _ = Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{})
 	write(t, filepath.Join(api, "feature.txt"), "edited while testing\n")
-	if ended, left := End(ctx, s); ended[0].OK || len(left) != 1 || !strings.Contains(ended[0].Message, "uncommitted files from testing") {
+	if ended, left := End(ctx, s); !ended[0].OK || len(left) != 0 || !strings.Contains(ended[0].Message, "saved in git stash") {
 		t.Fatalf("end = %+v left %+v", ended, left)
+	}
+	if got := git(t, api, "stash", "show", "-p"); !strings.Contains(got, "+edited while testing") {
+		t.Errorf("stash = %q", got)
 	}
 }
 
@@ -340,23 +344,18 @@ func TestLinkGoUsesLocalUpstreamUntilTestingEnds(t *testing.T) {
 	write(t, filepath.Join(api, "go.mod"), apiMod+"// rewritten\n")
 	write(t, filepath.Join(api, "go.work.sum"), "")
 
-	// An edit that blocks going back keeps api under test, still linked.
+	// An edit made while testing is stashed apart from the rewritten go.mod.
 	write(t, filepath.Join(api, "app.txt"), "edited\n")
-	if _, left := End(ctx, s); len(left) != 1 || left[0].Name != "acme/api" {
-		t.Fatalf("left = %+v, want only api", left)
-	}
-	if _, err := os.Stat(filepath.Join(api, "go.work")); err != nil {
-		t.Fatal("api lost its go.work while still under test")
-	}
-	git(t, api, "checkout", "--", "app.txt")
-	s.Repos = []Repo{s.Repos[1]}
 
 	steps, left := End(ctx, s)
 	if len(left) != 0 {
 		t.Fatalf("end: %+v", steps)
 	}
 	if rec := s.Record(); len(rec.Repos) != 4 {
-		t.Errorf("record after a retried end lists %+v, want every repo tested", rec.Repos)
+		t.Errorf("record lists %+v, want every repo tested", rec.Repos)
+	}
+	if list := git(t, api, "stash", "list"); !strings.Contains(list, "tandem: changes left after testing DEV-1") {
+		t.Errorf("stash list = %q, want the edit kept", list)
 	}
 	for _, st := range steps {
 		if st.Repo == "acme/api" && !strings.Contains(st.Message, "stashed go.mod/go.sum changes in the root") {
@@ -443,7 +442,7 @@ func TestEndAfterAQuitMidwayCountsTheRepoAsBack(t *testing.T) {
 	}
 }
 
-func TestDiscardAndForgetUnstickATest(t *testing.T) {
+func TestEndStashesTestingChangesAndForgetUnsticksATest(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	_, _, api := f.repo("api")
@@ -454,9 +453,6 @@ func TestDiscardAndForgetUnstickATest(t *testing.T) {
 	if err := Forget(s, "acme/api"); err == nil {
 		t.Error("forgot a repo whose folder is still there")
 	}
-	if err := Discard(ctx, s, "acme/api"); err != nil {
-		t.Fatal(err)
-	}
 	os.RemoveAll(web)
 	if err := Forget(s, "acme/web"); err != nil {
 		t.Fatal(err)
@@ -465,11 +461,14 @@ func TestDiscardAndForgetUnstickATest(t *testing.T) {
 		t.Fatalf("left = %+v", left)
 	}
 	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" {
-		t.Errorf("discard reached the set-aside work: app.txt = %q", got)
+		t.Errorf("stashing reached the set-aside work: app.txt = %q", got)
+	}
+	if got := git(t, api, "stash", "show", "-p", "--include-untracked"); !strings.Contains(got, "+built") {
+		t.Errorf("testing changes not in the stash: %q", got)
 	}
 }
 
-func TestDiscardRefusesChangesFromBeforeTestingBegan(t *testing.T) {
+func TestEndKeepsChangesFromBeforeTestingBegan(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
 	_, _, api := f.repo("api")
@@ -477,10 +476,47 @@ func TestDiscardRefusesChangesFromBeforeTestingBegan(t *testing.T) {
 	git(t, api, "switch", "--quiet", "DEV-1")
 	write(t, filepath.Join(api, "feature.txt"), "mine\n")
 	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{SetAside: true})
-	if err := Discard(ctx, s, "acme/api"); err == nil || !strings.Contains(err.Error(), "may be yours") {
-		t.Fatalf("discard = %v", err)
+	if ended, left := End(ctx, s); !ended[0].OK || len(left) != 0 {
+		t.Fatalf("end = %+v left %+v", ended, left)
 	}
-	if got, _ := os.ReadFile(filepath.Join(api, "feature.txt")); string(got) != "mine\n" {
-		t.Errorf("feature.txt = %q", got)
+	if got := git(t, api, "stash", "show", "-p"); !strings.Contains(got, "+mine") {
+		t.Errorf("stash = %q", got)
+	}
+}
+
+func TestBeginRefusesADetachedHead(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	git(t, api, "switch", "--quiet", "--detach", "HEAD")
+	if _, steps := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{}); steps[0].OK || !strings.Contains(steps[0].Message, "detached") {
+		t.Fatalf("steps = %+v", steps)
+	}
+}
+
+func TestFailedEndStillReportsTheStash(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	s, _ := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}}, Options{})
+	// An untracked app.txt that main tracks makes the switch back fail.
+	git(t, api, "rm", "--quiet", "app.txt")
+	git(t, api, "commit", "--quiet", "-m", "drop app.txt")
+	write(t, filepath.Join(api, "app.txt"), "mine\n")
+	write(t, filepath.Join(api, "feature.txt"), "edited while testing\n")
+	ended, left := End(ctx, s)
+	if ended[0].OK || len(left) != 1 || !strings.Contains(ended[0].Message, "saved in git stash") {
+		t.Fatalf("end = %+v", ended)
+	}
+}
+
+func TestBeginReportsEachRepoThatSwitches(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	var got []string
+	Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api}, {Name: "acme/gone"}}, Options{OnRepo: func(r Repo) { got = append(got, r.Name) }})
+	if !slices.Equal(got, []string{"acme/api"}) {
+		t.Fatalf("switched = %v", got)
 	}
 }

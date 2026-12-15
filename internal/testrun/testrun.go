@@ -251,8 +251,8 @@ type Step struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message"`
 	SHA     string `json:"sha"`
-	// Reason says why a repo couldn't go back, when it has a fix: "dirty" for
-	// changes from testing, "missing" for a folder that's gone.
+	// Reason says why a repo couldn't go back, when it has a fix: "missing"
+	// for a folder that's gone.
 	Reason string `json:"reason,omitempty"`
 }
 
@@ -264,6 +264,8 @@ type Options struct {
 	CloneRoot string
 	Clone     func(ctx context.Context, repo, dir string) error
 	OnStep    func(Step)
+	// OnRepo is called, one call at a time, as each repo switches.
+	OnRepo func(Repo)
 }
 
 // Begin switches every target to branch key, concurrently. The session holds
@@ -273,12 +275,16 @@ func Begin(ctx context.Context, key, title, url string, targets []Target, o Opti
 		o.Clone = gh.Clone
 	}
 	report := reporter(o.OnStep)
+	switched := reporter(o.OnRepo)
 	steps := make([]Step, len(targets))
 	repos := make([]*Repo, len(targets))
 	var wg sync.WaitGroup
 	for i, t := range targets {
 		wg.Go(func() {
 			repos[i], steps[i] = begin(ctx, key, t, o, report)
+			if repos[i] != nil {
+				switched(*repos[i])
+			}
 			report(steps[i])
 		})
 	}
@@ -318,10 +324,15 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 		}
 		notes = append(notes, "fetched")
 	}
-	if cur := gitx.CurrentBranch(ctx, r.Dir); cur != branch {
+	cur := gitx.CurrentBranch(ctx, r.Dir)
+	// Switching away from a detached HEAD leaves its commits on no branch.
+	if cur == "" {
+		return fail("HEAD is detached: check out a branch, then try again")
+	}
+	if cur != branch {
 		r.From = cur
 	}
-	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && gitx.CurrentBranch(ctx, r.Dir) != branch {
+	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && cur != branch {
 		if !o.SetAside {
 			return fail(fmt.Sprintf("%d uncommitted files: commit or set them aside first", dirty))
 		}
@@ -521,8 +532,8 @@ func End(ctx context.Context, s *Session) ([]Step, []Repo) {
 	return steps, left
 }
 
-func end(ctx context.Context, r Repo, branch string) Step {
-	st := Step{Repo: r.Name, Done: true}
+func end(ctx context.Context, r Repo, branch string) (st Step) {
+	st = Step{Repo: r.Name, Done: true}
 	if _, err := os.Stat(r.Dir); errors.Is(err, fs.ErrNotExist) {
 		st.Message, st.Reason = r.Dir+" no longer exists: forget it to finish", "missing"
 		return st
@@ -541,9 +552,22 @@ func end(ctx context.Context, r Repo, branch string) Step {
 			putBack = append(putBack, ":(exclude)"+p)
 		}
 	}
+	// Changes made while testing may be the tester's own, so they're stashed, never thrown away.
+	var leftover string
 	if dirty := uncommitted(ctx, r.Dir, putBack...); dirty > 0 {
-		st.Message, st.Reason = fmt.Sprintf("%d uncommitted files from testing: commit or discard them, then try again", dirty), "dirty"
-		return st
+		sha, err := stash(ctx, r.Dir, "tandem: changes left after testing "+branch, append([]string{"."}, putBack...)...)
+		if err != nil {
+			st.Message = fmt.Sprintf("saving the %d changed files testing left: %s", dirty, core.FirstLine(err.Error()))
+			return st
+		}
+		leftover = sha
+	}
+	if leftover != "" {
+		defer func() {
+			if !st.OK {
+				st.Message += " · changes made while testing are saved in git stash at " + short(ctx, r.Dir, leftover)
+			}
+		}()
 	}
 	restored, err := unlinkGo(ctx, r)
 	if err != nil {
@@ -591,6 +615,9 @@ func end(ctx context.Context, r Repo, branch string) Step {
 	if r.Left != "" {
 		notes = append(notes, "changes another test left are in git stash at "+short(ctx, r.Dir, r.Left))
 	}
+	if leftover != "" {
+		notes = append(notes, "changes made while testing are saved in git stash at "+short(ctx, r.Dir, leftover))
+	}
 	if target == base.Branch && base.Ref != base.Branch {
 		before := short(ctx, r.Dir, "HEAD")
 		if _, err := gitx.Run(ctx, r.Dir, "merge", "--ff-only", "--quiet", base.Ref); err != nil {
@@ -601,26 +628,6 @@ func end(ctx context.Context, r Repo, branch string) Step {
 	}
 	st.OK, st.Message, st.SHA = true, strings.Join(notes, " · "), short(ctx, r.Dir, "HEAD")
 	return st
-}
-
-// Discard throws away the uncommitted changes to tracked files in repo name
-// of s, such as build output a repo commits, so it can go back. Work set aside
-// when testing began is in its stash and unaffected.
-func Discard(ctx context.Context, s *Session, name string) error {
-	i := slices.IndexFunc(s.Repos, func(r Repo) bool { return SameRepo(r.Name, name) })
-	if i < 0 {
-		return fmt.Errorf("%s isn't under test for %s", name, s.Key)
-	}
-	r := s.Repos[i]
-	if gitx.CurrentBranch(ctx, r.Dir) != r.branch(s.Key) {
-		return fmt.Errorf("%s isn't on %s, so its changes may not be from testing", name, r.branch(s.Key))
-	}
-	// Testing began on this branch, so nothing was set aside and the changes may predate it.
-	if r.From == "" {
-		return fmt.Errorf("%s was already on %s when testing began, so these changes may be yours: commit or stash them yourself", name, r.branch(s.Key))
-	}
-	_, err := gitx.Run(ctx, r.Dir, "restore", "--staged", "--worktree", "--source=HEAD", "--", ".")
-	return err
 }
 
 // Forget drops repo name from s when its folder no longer exists, so testing
@@ -727,9 +734,9 @@ func short(ctx context.Context, dir, ref string) string {
 }
 
 // reporter serialises a possibly nil callback for concurrent callers.
-func reporter(fn func(Step)) func(Step) {
+func reporter[T any](fn func(T)) func(T) {
 	var mu sync.Mutex
-	return func(s Step) {
+	return func(s T) {
 		if fn == nil {
 			return
 		}
