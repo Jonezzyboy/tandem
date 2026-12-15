@@ -900,7 +900,9 @@ func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
 	defer cancel()
 	plans := core.PlanPRs(ctx, c, g, opts)
 	core.PublishPRs(ctx, c, plans, title, opts)
-	a.dropSyncUndo(id)
+	if !slices.ContainsFunc(plans, func(p *core.PRPlan) bool { return p.Err != nil }) {
+		a.dropSyncUndo(id)
+	}
 	err = a.store.Update(id, func(n *change.Change) {
 		req.apply(n)
 		for i := range n.Legs {

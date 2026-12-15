@@ -71,7 +71,7 @@ func (a *App) dropSyncUndo(id string) {
 }
 
 // CanUndoSync reports which legs the last sync rebased, while it can still be
-// undone: until the next publish.
+// undone: until a publish pushes every leg.
 func (a *App) CanUndoSync(id string) []string {
 	var u syncUndo
 	data, err := os.ReadFile(filepath.Join(a.store.Dir(id), syncUndoFile))
