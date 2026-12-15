@@ -1,7 +1,12 @@
+<script module lang="ts">
+  // Typed replies by change, kept when the dialog closes or the page changes.
+  const drafts = new Map<string, Record<string, string>>()
+</script>
+
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { api } from '@lib/api'
-  import { fail, log } from '@lib/state.svelte'
+  import { fail, log, openLink } from '@lib/state.svelte'
   import { ago } from '@lib/format'
   import { renderMarkdown } from '@lib/markdown'
   import type { ChangeView, LegThreads, ResolveReason, ReviewThread } from '@lib/types'
@@ -11,7 +16,12 @@
 
   let legs = $state<LegThreads[] | null>(null)
   let showResolved = $state(false)
-  let replies = $state<Record<string, string>>({})
+  let replies = $state<Record<string, string>>(untrack(() => drafts.get(view.id) ?? {}))
+  onDestroy(() => {
+    const kept = Object.fromEntries(Object.entries(replies).filter(([, r]) => r?.trim()))
+    if (Object.keys(kept).length) drafts.set(view.id, kept)
+    else drafts.delete(view.id)
+  })
   let reasons = $state<Record<string, ResolveReason>>({})
   let busy = $state<Record<string, boolean>>({})
   const anyBusy = $derived(Object.values(busy).some(Boolean))
@@ -68,13 +78,6 @@
     } finally {
       busy[t.id] = false
     }
-  }
-
-  function openLink(e: MouseEvent) {
-    const a = (e.target as HTMLElement).closest('a')
-    if (!a) return
-    e.preventDefault()
-    api.openURL(a.href).catch(fail)
   }
 
   function onKey(e: KeyboardEvent) {
