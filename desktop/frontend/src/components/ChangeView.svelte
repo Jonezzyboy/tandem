@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, tick as flush } from 'svelte'
+  import { fly, scale } from 'svelte/transition'
+  import { enter, pop } from '@lib/motion'
   import { ClipboardSetText } from '@wailsjs/runtime/runtime'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
@@ -744,9 +746,9 @@
     </section>
 
     {#if landed}
-      <section class="landed" aria-label="Landed">
+      <section class="landed" aria-label="Landed" in:fly={enter()}>
           <div class="item">
-            <Icon name="check" color="var(--ok)" />
+            <span class="pop" in:scale={pop(80)}><Icon name="check" color="var(--ok)" /></span>
             <span class="grow-text">
               {#if cleanItem?.ready}
                 Every PR has landed. Clean up deletes {cleanItems.length > 1 ? `the branches of all ${cleanItems.length} parts of this stack` : "this change's branches"}{cleanItems.some((c) => c.switches.length) ? ', switches repos back to their base' : ''} and removes {cleanItems.length > 1 ? 'them' : 'it'} from My changes.
@@ -766,7 +768,7 @@
     {/if}
 
     {#if attention > 0}
-      <section class="tray" aria-label="Needs attention">
+      <section class="tray" aria-label="Needs attention" in:fly={enter()}>
         <div class="tray-head"><span class="tray-dot" aria-hidden="true"></span>{attention} {attention === 1 ? 'thing needs' : 'things need'} you</div>
         {#if offBranch.length > 0}
           <div class="item">

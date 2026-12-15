@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import { scale } from 'svelte/transition'
+  import { pop } from '@lib/motion'
   import { prefs } from '@lib/settings.svelte'
   import { api, errorText } from '@lib/api'
   import { app, fail } from '@lib/state.svelte'
@@ -97,7 +99,7 @@
         {#each steps as s (s.lvl)}
           <li class="step {s.state}">
             <div class="rail">
-              <span class="mark mono">{#if s.done}<Icon name="check" size={14} />{:else}{s.n}{/if}</span>
+              <span class="mark mono">{#if s.done}<span class="pop" in:scale={pop()}><Icon name="check" size={14} /></span>{:else}{s.n}{/if}</span>
               <span class="line"></span>
             </div>
             <div class="content">
