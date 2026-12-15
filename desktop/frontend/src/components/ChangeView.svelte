@@ -668,6 +668,20 @@
 
     <section class="context" aria-label="Context">
       <div class="segs">
+        <!-- First, so a stack's part buttons stay put while switching between parts. -->
+        {#if stack.length}
+          <div class="seg">
+            <span class="eyebrow">Stack</span>
+            {#if stackDraft !== null}
+              <input class="input stack-name-input" bind:value={stackDraft} use:selectAll onkeydown={stackNameKey} onblur={saveStackName}
+                placeholder={stack[0].title || 'Untitled change'} aria-label="Stack name" />
+            {:else}
+              <button class="link stack-name" onclick={() => (stackDraft = stackOwnName)}
+                title="Rename the stack. Its first part keeps its own title; leave it empty to use that title">{stackOwnName || stack[0].title || 'Untitled change'}</button>
+            {/if}
+            <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
+          </div>
+        {/if}
         {#if view.ticket || ticketDraft !== null}
           <div class="seg ticket-seg" class:editing={ticketDraft !== null}>
             <span class="eyebrow">Ticket</span>
@@ -686,19 +700,6 @@
                 <button class="link small nowrap" onclick={() => (ticketDraft = view.ticket)}>Change link</button>
               {/if}
             {/if}
-          </div>
-        {/if}
-        {#if stack.length}
-          <div class="seg">
-            <span class="eyebrow">Stack</span>
-            {#if stackDraft !== null}
-              <input class="input stack-name-input" bind:value={stackDraft} use:selectAll onkeydown={stackNameKey} onblur={saveStackName}
-                placeholder={stack[0].title || 'Untitled change'} aria-label="Stack name" />
-            {:else}
-              <button class="link stack-name" onclick={() => (stackDraft = stackOwnName)}
-                title="Rename the stack. Its first part keeps its own title; leave it empty to use that title">{stackOwnName || stack[0].title || 'Untitled change'}</button>
-            {/if}
-            <StackBar {stack} current={id} onnext={onTop ? () => (stackOpen = true) : undefined} />
           </div>
         {/if}
         <div class="seg order-seg mono" title={view.edges.length === 0 ? 'No dependencies found: legs can merge in any order'

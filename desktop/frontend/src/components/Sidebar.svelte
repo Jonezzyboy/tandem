@@ -290,25 +290,29 @@
   {@const sum = summary(entry)}
   <div class="stack" class:open>
     <div class="stack-head" class:active={!open && within}>
-      <button class="fold chevron-btn" aria-expanded={open} aria-label="{open ? 'Collapse' : 'Expand'} the {name || root.id} stack"
-        onclick={() => toggleStack(entry)}>
-        <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
-          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4" /></svg>
-      </button>
+      <!-- Covers the row, so the parts toggle can sit in its ID line without nesting buttons. -->
       <button class="change stack-name" data-change={live ? entry.key : undefined}
         onclick={() => { if (!justDragged) navigate({ name: 'change', id: top(entry).id }) }}
         onkeydown={(e) => i >= 0 && onKey(e, entry.key, i)}
-        title="Opens part {top(entry).part}. Drag, or ⌥↑ ⌥↓, to reorder the stack">
-        <span class="row">
-          <span class="id-line"><span class="mono id" title={root.id}>{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
-          {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
+        aria-label="{root.id} · {name || 'Untitled change'} · {sum.text}"
+        title="Opens part {top(entry).part}. Drag, or ⌥↑ ⌥↓, to reorder the stack"></button>
+      <span class="row">
+        <span class="id-line">
+          <span class="mono id" title={root.id}>{keyInBranch(root.id) || root.id}</span>
+          <button class="parts-toggle" aria-expanded={open} aria-label="{open ? 'Hide' : 'Show'} the {entry.parts.length} parts of {name || root.id}"
+            onclick={() => toggleStack(entry)}>
+            {entry.parts.length} parts
+            <svg class="chevron" class:open width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"
+              stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+          </button>
         </span>
-        <span class="title">{name || 'Untitled change'}</span>
-        <span class="segments" role="img" aria-label={barLabel(entry)}>
-          {#each entry.parts as p (p.id)}<span class="seg {partState(p)}"></span>{/each}
-        </span>
-        {#if !open}<span class="headline {sum.tone}">{sum.text}</span>{/if}
-      </button>
+        {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
+      </span>
+      <span class="title">{name || 'Untitled change'}</span>
+      <span class="segments" role="img" aria-label={barLabel(entry)}>
+        {#each entry.parts as p (p.id)}<span class="seg {partState(p)}"></span>{/each}
+      </span>
+      {#if !open}<span class="headline {sum.tone}">{sum.text}</span>{/if}
     </div>
     {#if open}
       <div class="parts" role="list" aria-label="Parts of {name || root.id}">
@@ -536,25 +540,31 @@
   /* A folded stack is one row like any change; only an open one frames its parts. */
   .stack.open { padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
   .drag-card > .stack { border-color: transparent; }
-  /* One surface for the chevron and the name, so hover and selection cover both. */
-  .stack-head { display: flex; align-items: flex-start; border-radius: 8px; }
+  .stack-head { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border-radius: 8px; }
+  /* Less the open frame's padding and border, so its ID stays in line with folded rows. */
+  .stack.open > .stack-head { padding-left: 5px; }
   .stack-head:hover { background: var(--hover); }
   .stack-head.active { background: var(--selected); }
+  .stack-head > :not(.stack-name) { pointer-events: none; }
+  .stack-name { position: absolute; inset: 0; padding: 0; }
   .stack-head .stack-name, .stack-head .stack-name:hover { background: transparent; }
-  .chevron-btn {
-    flex-shrink: 0; display: grid; place-items: center; width: 24px; height: 24px; margin: 3px -6px 0 2px; padding: 0;
-    border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer;
-    transition: color 120ms ease, transform 160ms var(--ease-out);
+  .parts-toggle {
+    position: relative; pointer-events: auto; flex-shrink: 0; display: inline-flex; align-items: center; gap: 2px;
+    height: 20px; padding: 0 4px 0 7px; border: 1px solid var(--line-2); border-radius: 999px;
+    background: var(--raised); color: var(--text-2); font: 500 12px/1 var(--sans); white-space: nowrap; cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, transform 160ms var(--ease-out);
   }
-  .chevron-btn:hover { color: var(--text); }
-  .chevron-btn:active { transform: scale(0.9); }
-  .chevron { transition: transform 200ms var(--ease-out); }
+  .parts-toggle[aria-expanded='true'] { background: var(--hover); }
+  .parts-toggle:active { transform: scale(0.96); }
+  .parts-toggle .chevron { color: var(--muted); transition: transform 200ms var(--ease-out); }
+  @media (hover: hover) and (pointer: fine) {
+    .parts-toggle:hover { color: var(--text); border-color: var(--muted); }
+  }
   @media (prefers-reduced-motion: reduce) {
-    .change-wrap, .drag-card, .drag-card.landing, .chevron { transition: none; }
+    .change-wrap, .drag-card, .drag-card.landing, .parts-toggle, .parts-toggle .chevron { transition: none; }
+    .parts-toggle:active { transform: none; }
   }
-  .chevron.open { transform: rotate(90deg); }
-  .stack-name { flex: 1; min-width: 0; gap: 3px; padding: 6px 8px 8px; }
-  .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .chevron.open { transform: rotate(180deg); }
   .segments { display: flex; gap: 3px; margin-top: 3px; }
   .seg { flex: 1; height: 4px; border-radius: 2px; }
   .seg, .dot { background: var(--line-2); }
