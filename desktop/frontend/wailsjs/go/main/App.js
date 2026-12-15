@@ -354,10 +354,6 @@ export function TesterChecks(arg1, arg2) {
   return window['go']['main']['App']['TesterChecks'](arg1, arg2);
 }
 
-export function TesterDiscard(arg1, arg2) {
-  return window['go']['main']['App']['TesterDiscard'](arg1, arg2);
-}
-
 export function TesterFinish(arg1) {
   return window['go']['main']['App']['TesterFinish'](arg1);
 }

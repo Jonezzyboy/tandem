@@ -958,30 +958,34 @@ func TestTrainSkipsALegPinnedAndPushedEarlier(t *testing.T) {
 }
 
 func TestTrainRefusesALegWhoseBranchAddsAHiddenDependency(t *testing.T) {
-	f := newFixture(t)
-	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
-	api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
-	c, _, err := Start(context.Background(), f.store, "DEV-1", "Retries", []workspace.Repo{proto, api}, StartOptions{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	al, _ := c.Leg("api")
-	f.commit(*al, "go.mod", "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\n")
-	run(t, al.Dir(), "git", "switch", "--quiet", "main")
-	g, _ := BuildGraph(c)
-	if len(g.Edges) != 0 {
-		t.Fatalf("edges read from main: %+v", g.Edges)
-	}
-	f.pr("proto", 1, "OPEN", "APPROVED", green)
-	f.pr("api", 2, "OPEN", "APPROVED", green)
-	var found bool
-	for _, tc := range TrainPreflight(context.Background(), c, g) {
-		for _, p := range tc.Problems {
-			found = found || strings.Contains(p, "go.mod requires proto")
-		}
-	}
-	if !found {
-		t.Error("train would merge api without seeing its branch requires proto")
+	for _, mod := range []string{"go.mod", "backend/go.mod"} {
+		t.Run(mod, func(t *testing.T) {
+			f := newFixture(t)
+			proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+			api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
+			c, _, err := Start(context.Background(), f.store, "DEV-1", "Retries", []workspace.Repo{proto, api}, StartOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			al, _ := c.Leg("api")
+			f.commit(*al, mod, "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\n")
+			run(t, al.Dir(), "git", "switch", "--quiet", "main")
+			g, _ := BuildGraph(c)
+			if len(g.Edges) != 0 {
+				t.Fatalf("edges read from main: %+v", g.Edges)
+			}
+			f.pr("proto", 1, "OPEN", "APPROVED", green)
+			f.pr("api", 2, "OPEN", "APPROVED", green)
+			var found bool
+			for _, tc := range TrainPreflight(context.Background(), c, g) {
+				for _, p := range tc.Problems {
+					found = found || strings.Contains(p, "go.mod requires proto")
+				}
+			}
+			if !found {
+				t.Error("train would merge api without seeing its branch requires proto")
+			}
+		})
 	}
 }
 
@@ -1011,6 +1015,25 @@ func TestPinChainUsesEachUpstreamsNewHead(t *testing.T) {
 		if r.Module == "example.com/api" && r.Rev != apiHead {
 			t.Errorf("web pinned to api %s, not its head after api's own pin %s", ShortSHA(r.Rev), ShortSHA(apiHead))
 		}
+	}
+}
+
+func TestCleanLeavesACloneMovedToOtherWorkSincePlanning(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	if _, _, err := Start(context.Background(), f.store, "DEV-3", "", []workspace.Repo{proto}, StartOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	cands, err := CleanCandidates(context.Background(), f.store)
+	if err != nil || len(cands) != 1 || !cands[0].Ready || len(cands[0].Switches) != 1 {
+		t.Fatalf("candidates: %+v %v", cands, err)
+	}
+	run(t, proto.Path, "git", "switch", "--quiet", "-c", "other")
+	if err := Clean(context.Background(), cands[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := run(t, proto.Path, "git", "branch", "--show-current"); got != "other" {
+		t.Errorf("clean moved the clone from other to %q", got)
 	}
 }
 

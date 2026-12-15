@@ -637,9 +637,26 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 		}
 		targets = append(targets, t)
 	}
+	// A first start saves each repo as it switches, so a crash midway still offers Back to main.
+	var early *testrun.Session
+	onRepo := func(r testrun.Repo) {
+		if prev != nil {
+			return
+		}
+		if _, ok := released[r.Name]; ok {
+			return
+		}
+		if early == nil {
+			early = &testrun.Session{Key: req.Key, Title: req.Title, URL: req.URL, Started: time.Now().UTC()}
+			st.Sessions = append(st.Sessions, early)
+		}
+		early.Repos = append(early.Repos, r)
+		a.testStore().Save(st)
+	}
 	s, steps := testrun.Begin(ctx, req.Key, req.Title, req.URL, targets, testrun.Options{
 		SetAside: req.SetAside, CloneRoot: a.cloneRoot(),
 		OnStep: func(s testrun.Step) { a.emit("tester-step", s) },
+		OnRepo: onRepo,
 	})
 	for i, step := range steps {
 		tk, ok := released[step.Repo]
@@ -715,19 +732,6 @@ func (a *App) TesterChecks(key string, checks []testrun.Check) error {
 	}
 	s.Checks = checks
 	return a.testStore().Save(st)
-}
-
-// TesterDiscard throws away testing's uncommitted changes in repo, so it can go back.
-func (a *App) TesterDiscard(key, repo string) error {
-	a.testMu.Lock()
-	defer a.testMu.Unlock()
-	_, s, err := a.session(key)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, time.Minute)
-	defer cancel()
-	return testrun.Discard(ctx, s, repo)
 }
 
 // TesterForget drops a repo whose folder is gone from key's test.

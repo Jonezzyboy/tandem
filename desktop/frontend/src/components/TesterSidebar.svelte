@@ -61,7 +61,7 @@
             <button class="row-open" onclick={() => navigate({ name: 'test', id: current.key })}>
               <span class="now-id"><span class="dot"></span><span class="mono grow">{current.key}</span><span class="mono elapsed">{ago(current.started, now)}</span></span>
               {#if current.title}<span class="row-title">{current.title}</span>{/if}
-              <span class="small muted">
+              <span class="small muted row-status">
                 {#if confirming === current.key}<span class="warn">No result recorded · click again</span>{:else if pull > 0}<span class="warn">{pull} to pull</span>{:else if out}{current.repos.length} repo{current.repos.length === 1 ? '' : 's'}{:else}nothing checked out{/if}{#if checks.length && confirming !== current.key}{` · ${checked}/${checks.length} checks`}{/if}
               </span>
             </button>
@@ -94,8 +94,8 @@
               <span class="progress" aria-hidden="true"><span style:transform="scaleX({checked / checks.length})"></span></span>
             {/if}
           </button>
-          <button class="btn small back" class:warn={confirming === current.key} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
-            {#if confirming === current.key}<Icon name="refresh" size={14} />No result recorded: go back anyway?{:else if out}<Icon name="refresh" size={14} spin={tester.finishing === current.key} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing === current.key} />Stop testing{/if}
+          <button class="btn small back" class:warn={confirming === current.key} title={confirming === current.key ? 'No result recorded: click again to go back anyway' : undefined} disabled={!!tester.finishing || tester.recording === current.key} onclick={() => backToMain(current.key)}>
+            {#if confirming === current.key}<Icon name="refresh" size={14} />Skip the result?{:else if out}<Icon name="refresh" size={14} spin={tester.finishing === current.key} />Back to main{:else}<Icon name="close" size={14} spin={tester.finishing === current.key} />Stop testing{/if}
           </button>
         </div>
       {:else}
@@ -153,23 +153,28 @@
   .idle .dot { margin-top: 5px; }
   .now { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--ok-bg); border: 1px solid var(--ok-border); }
   .now.active { box-shadow: 0 0 0 1px var(--ok-border); }
+  .now, .row { transition: transform 160ms var(--ease-out); }
+  .now:has(> .now-open:active), .row:has(> .row-open:active) { transform: scale(0.98); }
   .now-open { display: flex; flex-direction: column; gap: 4px; border: 0; background: none; padding: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
   .now-id { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--ok-text); }
   .now-title { font-size: 14px; line-height: 1.3; }
   .back { justify-content: center; }
   .many { display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--ok-bg); border: 1px solid var(--ok-border); }
-  .row { display: flex; align-items: center; gap: 4px; padding: 8px 6px 8px 10px; border-radius: 7px; }
+  .row { position: relative; padding: 8px 10px; border-radius: 7px; }
   .row + .row { border-top: 1px solid var(--ok-border); border-radius: 0 0 7px 7px; }
   .row.active { background: var(--selected); }
-  .row-open { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
+  .row-open { width: 100%; display: flex; flex-direction: column; gap: 2px; border: 0; background: none; padding: 0; color: var(--text); text-align: left; cursor: pointer; font: inherit; }
   .row-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row-back { width: 28px; height: 28px; flex-shrink: 0; color: var(--muted); }
+  .row-status { padding-right: 26px; }
+  /* On the status line, so the title gets the row's full width. */
+  .row-back { position: absolute; right: 4px; bottom: 4px; width: 26px; height: 26px; color: var(--muted); }
   .row-back:hover:not(:disabled) { color: var(--text); }
   .elapsed { color: var(--muted); font-size: 11px; }
   .progress { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
   .progress > span { display: block; height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
   @media (prefers-reduced-motion: reduce) {
-    .progress > span { transition: none; }
+    .progress > span, .now, .row { transition: none; }
+    .now:has(> .now-open:active), .row:has(> .row-open:active) { transform: none; }
   }
   .account {
     margin: auto -12px -16px; padding: 10px 12px 12px; display: flex; align-items: center; gap: 4px;

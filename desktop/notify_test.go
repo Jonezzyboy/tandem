@@ -83,6 +83,41 @@ func TestReviewRequests(t *testing.T) {
 	}
 }
 
+func TestNewReviewRequestsSurvivesFailedFetch(t *testing.T) {
+	a := NewApp(change.Store{}, nil)
+	if n := a.newReviewRequests(Inbox{Review: []InboxItem{{URL: "u1"}}}); n != nil {
+		t.Errorf("first fetch notified: %+v", n)
+	}
+	if n := a.newReviewRequests(Inbox{ReviewError: "gh: timeout"}); n != nil {
+		t.Errorf("failed fetch notified: %+v", n)
+	}
+	next := Inbox{Review: []InboxItem{{URL: "u1"}, {URL: "u2", Author: "sam"}}}
+	if n := a.newReviewRequests(next); len(n) != 1 || n[0].Title != "Review requested by sam" {
+		t.Errorf("after failed fetch, notes = %+v", n)
+	}
+	if n := a.newReviewRequests(next); n != nil {
+		t.Errorf("repeat fetch notified: %+v", n)
+	}
+}
+
+func TestKeepPRsOnGitHubError(t *testing.T) {
+	prev := core.ChangeView{Legs: []core.LegView{
+		leg("api", core.PRView{Number: 1, State: "OPEN", Pending: 1}),
+		leg("web", core.PRView{Number: 2, State: "OPEN"}),
+	}}
+	v := core.ChangeView{Legs: []core.LegView{
+		{Repo: "acme/api", Name: "api", PRError: "gh: timeout"},
+		{Repo: "acme/web", Name: "web"},
+	}}
+	keepPRs(prev, &v)
+	if v.Legs[0].PR != prev.Legs[0].PR || v.Legs[0].PRError == "" {
+		t.Errorf("failed leg = %+v, want previous PR kept with its error", v.Legs[0])
+	}
+	if v.Legs[1].PR != nil {
+		t.Errorf("leg without a PR now = %+v, want none", v.Legs[1])
+	}
+}
+
 func TestNormalizeRootsAndNotify(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	s := normalize(Settings{Roots: []string{" ~/src ", "/x/../y", "", "~/src"}, Notify: map[string]bool{notifyCI: false}})

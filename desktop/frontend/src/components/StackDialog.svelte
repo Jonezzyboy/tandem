@@ -120,9 +120,9 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); }
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
   .sheet {
-    position: fixed; top: 56px; left: 50%; transform: translateX(-50%); max-height: calc(100vh - 96px);
+    position: fixed; z-index: 31; top: 56px; left: 50%; transform: translateX(-50%); max-height: calc(100vh - 96px);
     width: min(520px, calc(100vw - 80px)); background: var(--bg); border: 1px solid var(--line-2);
     border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
   }
@@ -169,4 +169,5 @@
   .buttons { display: flex; gap: 8px; flex-shrink: 0; }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .num { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .tag { border: 2px solid var(--line); border-radius: 4px; padding: 1px 7px; background: var(--selected); color: var(--line); font-weight: 700; }
 </style>

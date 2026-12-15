@@ -203,3 +203,10 @@ select.input {
 .prose th, .prose td { padding: 4px 10px; border: 1px solid var(--line-2); text-align: left; }
 .prose a { color: var(--accent-text); }
 .prose > :last-child { margin-bottom: 0; }
+
+/* A segmented control of filter buttons. */
+.segmented { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--nav); }
+.segmented button { min-height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap; }
+.segmented button .mono { color: var(--muted); margin-left: 3px; }
+.segmented button:hover { color: var(--text); }
+.segmented button.on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }

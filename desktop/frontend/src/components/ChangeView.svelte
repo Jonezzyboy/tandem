@@ -279,7 +279,7 @@
       if (view && !refreshing) refresh()
       return
     }
-    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen || threadsOpen) return
+    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen || threadsOpen || cleaning || stackOpen || addOpen || edgesOpen) return
     switch (command) {
       case 'shareTester':
         shareOpen = true
@@ -326,12 +326,13 @@
     if (!app.composer) loadUndo()
   })
 
+  // Changes once a day, so the grouping below reruns at midnight rather than every tick of now.
+  const today = $derived(new Date(now).toDateString())
   // Activity entries grouped under a heading per day.
   const activityDays = $derived.by(() => {
     const days: { label: string; items: typeof activity }[] = []
-    // From now, so the labels roll over at midnight; and by date, as a day around a clock change isn't 24 hours.
-    const day = new Date(now)
-    const today = day.toDateString()
+    // By date, as a day around a clock change isn't 24 hours.
+    const day = new Date(today)
     day.setDate(day.getDate() - 1)
     const yesterday = day.toDateString()
     for (const a of activity) {
@@ -542,42 +543,42 @@
 {:else}
   <div class="page">
     <header style="--wails-draggable: drag">
+      <div class="meta mono">
+        {#if view.ticket}
+          <button class="link ticket-id" onclick={() => api.openURL(view.ticket)} title="Open {ticketKey} in Jira" style="--wails-draggable: no-drag">{ticketKey || view.id}<Icon name="external" size={11} /></button><span>·</span>
+          {#if jira?.status}<span>Jira: {jira.status}</span><span>·</span>{/if}
+        {:else}
+          {#if view.id !== view.branch}<span class="accent">{view.id}</span><span>·</span>{/if}
+          {#if ticketDraft === null}<button class="link" onclick={() => (ticketDraft = '')} style="--wails-draggable: no-drag">link Jira</button><span>·</span>{/if}
+        {/if}
+        {#if branchDraft !== null}
+          <input class="input mono small" bind:value={branchDraft} use:selectAll onkeydown={branchKey} onblur={saveBranch}
+            aria-label="Branch" style="--wails-draggable: no-drag" /><span>·</span>
+        {:else}
+          <button class="link branch-btn" onclick={() => (branchDraft = view.branch)} style="--wails-draggable: no-drag"
+            title="The change's branch: click to point it at another; one that doesn't exist yet is renamed from {view.branch}.{ownCount ? ` Repos on their own branch keep it; click a repo's branch below to change just that one.` : ''}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
+          {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own</span><span>·</span>{/if}
+        {/if}
+        {#if view.worktrees}
+          <span title="Each repo has its own worktree under the change, so the clones stay on their branches">worktrees</span>
+        {:else if view.legs.length}
+          {#if offBranch.length === 0}
+            <span class="ok">checked out</span>
+            <span>·</span>
+            <button class="link" class:warn={armed === 'base'} disabled={switching} style="--wails-draggable: no-drag"
+              onclick={() => confirmed('base') && switchTo(true)}
+              title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
+          {:else}
+            <span class="warn">not checked out</span>
+            <span>·</span>
+            <button class="link" disabled={switching} onclick={() => switchTo(false)} style="--wails-draggable: no-drag"
+              title="Check out {ownBranches ? 'its branch' : view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
+          {/if}
+        {:else}
+          <span>no repos yet</span>
+        {/if}
+      </div>
       <div class="heading">
-        <div class="meta mono">
-          {#if view.ticket}
-            <button class="link ticket-id" onclick={() => api.openURL(view.ticket)} title="Open {ticketKey} in Jira" style="--wails-draggable: no-drag">{ticketKey || view.id}<Icon name="external" size={11} /></button><span>·</span>
-            {#if jira?.status}<span>Jira: {jira.status}</span><span>·</span>{/if}
-          {:else}
-            {#if view.id !== view.branch}<span class="accent">{view.id}</span><span>·</span>{/if}
-            {#if ticketDraft === null}<button class="link" onclick={() => (ticketDraft = '')} style="--wails-draggable: no-drag">link Jira</button><span>·</span>{/if}
-          {/if}
-          {#if branchDraft !== null}
-            <input class="input mono small" bind:value={branchDraft} use:selectAll onkeydown={branchKey} onblur={saveBranch}
-              aria-label="Branch" style="--wails-draggable: no-drag" /><span>·</span>
-          {:else}
-            <button class="link branch-btn" onclick={() => (branchDraft = view.branch)} style="--wails-draggable: no-drag"
-              title="The change's branch: click to point it at another; one that doesn't exist yet is renamed from {view.branch}.{ownCount ? ` Repos on their own branch keep it; click a repo's branch below to change just that one.` : ''}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
-            {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own</span><span>·</span>{/if}
-          {/if}
-          {#if view.worktrees}
-            <span title="Each repo has its own worktree under the change, so the clones stay on their branches">worktrees</span>
-          {:else if view.legs.length}
-            {#if offBranch.length === 0}
-              <span class="ok">checked out</span>
-              <span>·</span>
-              <button class="link" class:warn={armed === 'base'} disabled={switching} style="--wails-draggable: no-drag"
-                onclick={() => confirmed('base') && switchTo(true)}
-                title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
-            {:else}
-              <span class="warn">not checked out</span>
-              <span>·</span>
-              <button class="link" disabled={switching} onclick={() => switchTo(false)} style="--wails-draggable: no-drag"
-                title="Check out {ownBranches ? 'its branch' : view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
-            {/if}
-          {:else}
-            <span>no repos yet</span>
-          {/if}
-        </div>
         {#if titleDraft !== null}
           <input class="title-input" bind:value={titleDraft} use:selectAll onkeydown={titleKey} onblur={saveTitle}
             placeholder="Untitled change" aria-label="Change title" style="--wails-draggable: no-drag" />
@@ -709,12 +710,14 @@
       <div class="seg order-seg mono" title={view.edges.length === 0 ? 'No dependencies found: legs can merge in any order'
         : `${view.edges.filter((e) => e.via).length} inferred from manifests${view.edges.some((e) => !e.via) ? `, ${view.edges.filter((e) => !e.via).length} declared` : ''}`}>
         <span class="eyebrow" title="Repos merge left to right: each one waits for those it depends on. Repos grouped together can merge in any order.">Merge order</span>
-        {#each levels as legs, i}
-          {#if i > 0}<span class="muted" aria-label="then">→</span>{/if}
-          <span>{#each legs as l, j (l.repo)}{#if j}, {/if}<span class={tone(l)} title={chipTitle(l)}>{l.name}</span>{/each}</span>
-        {:else}
-          <span class="muted">no repos yet</span>
-        {/each}
+        <span class="order-names">
+          {#each levels as legs, i}
+            {#if i > 0}<span class="muted" aria-label="then">→</span>{/if}
+            <span>{#each legs as l, j (l.repo)}{#if j}{', '}{/if}<span class={tone(l)} title={chipTitle(l)}>{l.name}</span>{/each}</span>
+          {:else}
+            <span class="muted">no repos yet</span>
+          {/each}
+        </span>
       </div>
       <div class="context-tools">
         {#if goEdges > 0}
@@ -766,10 +769,14 @@
         {#if offBranch.length > 0}
           <div class="item">
             <Icon name="branch" color="var(--warn)" />
-            <span class="grow-text">
-              {offBranch.length} of {view.legs.length} repos aren't on {#if ownBranches}their branch{:else}<span class="mono">{view.branch}</span>{/if}, so local services there run other code:
-              <span class="mono">{offBranch.map((l) => `${l.name} (${l.current || 'detached'}${ownBranches ? `, not ${l.branch}` : ''})`).join(', ')}</span>
-            </span>
+            <div class="grow-text">
+              {offBranch.length} of {view.legs.length} repos {offBranch.length === 1 ? "isn't" : "aren't"} on {#if ownBranches}their branch{:else}<span class="mono">{view.branch}</span>{/if}, so local services there run other code:
+              <ul class="off-list">
+                {#each offBranch as l (l.repo)}
+                  <li><span class="mono">{l.name}</span> <span class="muted">on <span class="mono">{l.current || 'a detached HEAD'}</span>{#if ownBranches}, not <span class="mono">{l.branch}</span>{/if}</span></li>
+                {/each}
+              </ul>
+            </div>
             <button class="btn small" disabled={switching} onclick={() => switchTo(false)}>
               <Icon name="sync" size={14} spin={switching} />Switch to {ownBranches ? 'their branches' : view.branch}
             </button>
@@ -813,7 +820,7 @@
         {@const editor = editorLabel(l.lang)}
         <div class="row" class:warnrow={tone(l) === 'warn'}>
           <div class="stack">
-            <span class="mono strong">{l.repo}</span>
+            <span class="mono strong" title={l.repo}>{l.name}</span>
             {#if l.blockers.length}<span class="small warn" title="What has to change before the merge train can merge this PR">{l.blockers.join(' · ')}</span>{:else if view.remote && l.pr}<span class="small ok" title="Nothing stops the merge train merging this PR">ready</span>{/if}
           </div>
           <div class="stack">
@@ -1010,7 +1017,7 @@
   /* Actions drop below the title when both don't fit, rather than squeezing it. */
   header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 14px 24px; padding-top: 28px; }
   .heading { display: flex; flex-direction: column; gap: 6px; min-width: min(360px, 100%); flex: 1 1 360px; }
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .meta { flex-basis: 100%; margin-bottom: -8px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .meta .input, .leg-branch { min-height: 0; height: 22px; padding: 0 6px; border-radius: 5px; font-size: 12px; width: 24ch; }
   .accent { color: var(--accent-text); }
   h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 30px; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1043,6 +1050,7 @@
   .link.quiet { color: inherit; }
   .link.warn { color: var(--warn-text); }
   .grow-text { flex: 1; min-width: 0; line-height: 1.45; }
+  .off-list { margin: 4px 0 0; padding: 0; list-style: none; }
   .clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   .context {
@@ -1054,8 +1062,7 @@
   .seg > .eyebrow { margin-right: 2px; flex-shrink: 0; }
   .stack-name { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .stack-name-input { min-height: 0; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 13px; width: 28ch; }
-  /* The ticket title gives up its width first, so the row wraps only when nothing else fits. */
-  .ticket-seg { flex: 1 1 160px; }
+  .ticket-seg { flex: 1 1 auto; }
   .ticket-seg.editing { flex: 1 1 420px; }
   .nowrap, .disclosure { white-space: nowrap; flex-shrink: 0; }
   .disclosure { display: inline-flex; align-items: center; gap: 3px; }
@@ -1064,15 +1071,18 @@
   .disclosure[aria-expanded='true'] :global(.icon) { rotate: 180deg; }
   .ticket-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
   .ticket-input { flex: 1; min-height: 30px; }
-  .order-seg { flex-wrap: wrap; font-size: 12px; }
+  .order-seg { flex: 1 1 auto; font-size: 12px; }
+  .order-names { display: flex; flex-wrap: wrap; gap: 2px 8px; min-width: 0; }
   .context-tools { display: flex; align-items: center; gap: 14px; margin-left: auto; flex-shrink: 0; }
   /* Lets a wide description table scroll instead of stretching the row. */
-  .ticket-details { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
+  /* Block, not flex: WebKit leaves a code block's sideways scrollbar out of a flex item's height, so it covers what follows. */
+  .ticket-details { flex-basis: 100%; min-width: 0; padding: 12px 4px 6px 0; border-top: 1px solid var(--line); }
+  .ticket-details > * + * { margin-top: 14px; }
   .ticket-details dl { display: flex; flex-wrap: wrap; gap: 10px 32px; margin: 0; }
   .ticket-details dt { margin-bottom: 3px; }
   .ticket-details dd { margin: 0; color: var(--text); }
   .ticket-desc { line-height: 1.55; color: var(--text-2); }
-  .ticket-details p { margin: 0; }
+  .ticket-details p { margin-bottom: 0; }
 
   .tray { border: 1px solid var(--warn-border); background: var(--warn-row); border-radius: 12px; overflow: hidden; font-size: 13px; }
   .tray-head { display: flex; align-items: center; gap: 10px; padding: 9px 16px; font-weight: 500; border-bottom: 1px solid var(--warn-border); }
@@ -1088,7 +1098,7 @@
   .legs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .row {
     display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 2.4fr) minmax(0, 0.7fr) minmax(0, 2.2fr) 136px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 2.2fr) minmax(0, 0.7fr) minmax(0, 1.9fr) 136px;
     gap: 14px; padding: 13px 16px; align-items: center; border-top: 1px solid var(--line);
   }
   .row.head { border-top: 0; background: var(--panel); padding: 10px 16px; }

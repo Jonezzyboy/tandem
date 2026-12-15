@@ -59,7 +59,7 @@ func Resolve(roots []string, arg string) (Repo, error) {
 		}
 		for _, v := range vendors {
 			// Dot dirs include the tandem home, whose legacy worktrees would otherwise match.
-			if !v.IsDir() || strings.HasPrefix(v.Name(), ".") {
+			if strings.HasPrefix(v.Name(), ".") {
 				continue
 			}
 			if p := filepath.Join(root, v.Name(), arg); isRepo(p) {
@@ -129,7 +129,7 @@ func List(roots []string) []Repo {
 			continue
 		}
 		for _, v := range vendors {
-			if !v.IsDir() || strings.HasPrefix(v.Name(), ".") {
+			if strings.HasPrefix(v.Name(), ".") {
 				continue
 			}
 			repos, err := os.ReadDir(filepath.Join(root, v.Name()))
@@ -137,7 +137,7 @@ func List(roots []string) []Repo {
 				continue
 			}
 			for _, r := range repos {
-				if p := filepath.Join(root, v.Name(), r.Name()); r.IsDir() && isRepo(p) {
+				if p := filepath.Join(root, v.Name(), r.Name()); isRepo(p) {
 					out = append(out, Repo{Name: v.Name() + "/" + r.Name(), Path: p})
 				}
 			}

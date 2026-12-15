@@ -3,7 +3,7 @@
   import { api } from '@lib/api'
   import { ago } from '@lib/format'
   import { navigate } from '@lib/state.svelte'
-  import { loadQueue, loadState, tester } from '@lib/tester.svelte'
+  import { isRetest, lastTest, loadQueue, loadState, tester } from '@lib/tester.svelte'
   import type { TestRecord } from '@lib/types'
 
   onMount(() => {
@@ -15,7 +15,7 @@
   const history = $derived(tester.state.history)
   const queued = $derived(new Set((tester.queue?.items ?? []).map((i) => i.key)))
   // The newest record of each ticket you failed that is back in the queue.
-  const retests = $derived(new Set(history.filter((r, i) => r.result === 'failed' && queued.has(r.key) && history.findIndex((x) => x.key === r.key) === i)))
+  const retests = $derived(new Set(history.filter((r) => r === lastTest(r.key) && isRetest(r.key) && queued.has(r.key))))
 
   type Filter = 'all' | 'passed' | 'failed' | 'retest'
   let filter = $state<Filter>('all')
@@ -82,7 +82,7 @@
       <h1>Recently tested</h1>
     </div>
     {#if history.length}
-      <div class="seg" role="group" aria-label="Result" style="--wails-draggable: no-drag">
+      <div class="segmented" role="group" aria-label="Result" style="--wails-draggable: no-drag">
         {#each FILTERS as f (f.id)}
           <button class:on={filter === f.id} aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>
             {f.label}{#if f.id === 'retest'} <span class="mono">{retests.size}</span>{/if}
@@ -107,7 +107,7 @@
       {#each g.items as r, i (r.key + r.at + i)}
         {@const retest = retests.has(r)}
         <div class="item" class:retest>
-          <span class="result mono {r.result}">{r.result}</span>
+          <span class="outcome mono {r.result}">{r.result}</span>
           <div class="stack">
             <span>
               {#if r.url}<button class="link mono" onclick={() => api.openURL(r.url)}>{r.key}</button>{:else}<span class="mono">{r.key}</span>{/if}
@@ -137,11 +137,6 @@
   h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.15; }
   .small { font-size: 12px; }
   .sub { color: var(--text-2); margin-left: 6px; }
-  .seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--nav); }
-  .seg button { min-height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-size: 12px; cursor: pointer; white-space: nowrap; }
-  .seg button .mono { color: var(--muted); margin-left: 4px; }
-  .seg button:hover { color: var(--text); }
-  .seg button.on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line-2); }
   .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; flex-shrink: 0; }
   .stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
   .value { font-family: var(--display); font-weight: 700; font-size: 26px; line-height: 1.1; }
@@ -154,13 +149,14 @@
   .item.retest { background: var(--warn-row); }
   .stack { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 0; }
   .note-text { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .result { width: 64px; flex-shrink: 0; text-align: center; font-size: 11px; padding: 2px 0; border-radius: 6px; border: 1px solid var(--line-2); color: var(--muted); }
-  .result.passed { color: var(--ok-text); border-color: var(--ok-border); background: var(--ok-bg); }
-  .result.moved { color: var(--accent-text); border-color: var(--accent); background: var(--accent-bg); }
-  .result.failed { color: var(--warn-text); border-color: var(--warn-border); background: var(--warn-bg); }
+  .outcome { width: 64px; flex-shrink: 0; text-align: center; font-size: 11px; padding: 2px 0; border-radius: 6px; border: 1px solid var(--line-2); color: var(--muted); }
+  .outcome.passed { color: var(--ok-text); border-color: var(--ok-border); background: var(--ok-bg); }
+  .outcome.moved { color: var(--accent-text); border-color: var(--accent); background: var(--accent-bg); }
+  .outcome.failed { color: var(--warn-text); border-color: var(--warn-border); background: var(--warn-bg); }
   .link { border: 0; background: none; padding: 0; color: var(--accent-text); cursor: pointer; }
   .link:hover { color: var(--link-hover); }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .stat { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
   :global(html[data-theme='brutal']) .group { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  :global(html[data-theme='brutal']) .outcome { border: 2px solid var(--line); border-radius: 4px; font-weight: 700; }
 </style>

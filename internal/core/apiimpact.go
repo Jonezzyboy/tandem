@@ -1,12 +1,17 @@
 package core
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"go/ast"
 	"go/parser"
 	"go/printer"
 	"go/token"
+	"io"
 	"maps"
+	"os"
+	"os/exec"
 	"path"
 	"slices"
 	"strconv"
@@ -137,16 +142,19 @@ func apiAt(ctx context.Context, repo, rev, dir string) map[string]string {
 	if err != nil {
 		return nil
 	}
+	var names []string
+	for name := range strings.Lines(files) {
+		if name = strings.TrimSpace(name); importable(name) {
+			names = append(names, name)
+		}
+	}
+	srcs := catFiles(ctx, repo, rev, names)
 	api := map[string]string{}
 	fset := token.NewFileSet()
 	var lib, cmd bool
-	for name := range strings.Lines(files) {
-		name = strings.TrimSpace(name)
-		if !importable(name) {
-			continue
-		}
-		src, err := gitx.Run(ctx, repo, "show", rev+":"+name)
-		if err != nil {
+	for _, name := range names {
+		src, ok := srcs[name]
+		if !ok {
 			continue
 		}
 		f, err := parser.ParseFile(fset, name, src, parser.SkipObjectResolution)
@@ -165,6 +173,49 @@ func apiAt(ctx context.Context, repo, rev, dir string) map[string]string {
 		return nil
 	}
 	return api
+}
+
+// catFiles reads each path's blob at rev through one git cat-file process.
+// A path missing at rev, or not a blob, is left out.
+func catFiles(ctx context.Context, repo, rev string, paths []string) map[string]string {
+	out := map[string]string{}
+	if len(paths) == 0 {
+		return out
+	}
+	var in strings.Builder
+	for _, p := range paths {
+		in.WriteString(rev + ":" + p + "\n")
+	}
+	cmd := exec.CommandContext(ctx, "git", "-C", repo, "cat-file", "--batch")
+	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd.Stdin = strings.NewReader(in.String())
+	data, err := cmd.Output()
+	if err != nil {
+		return out
+	}
+	r := bufio.NewReader(bytes.NewReader(data))
+	for _, p := range paths {
+		header, err := r.ReadString('\n')
+		if err != nil {
+			break
+		}
+		f := strings.Fields(header)
+		if len(f) != 3 {
+			continue
+		}
+		size, err := strconv.Atoi(f[2])
+		if err != nil {
+			break
+		}
+		body := make([]byte, size+1)
+		if _, err := io.ReadFull(r, body); err != nil {
+			break
+		}
+		if f[1] == "blob" {
+			out[p] = string(body[:size])
+		}
+	}
+	return out
 }
 
 func addDecls(fset *token.FileSet, f *ast.File, api map[string]string) {

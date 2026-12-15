@@ -44,11 +44,16 @@ func TestList(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "acme", "notes"), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	elsewhere := filepath.Join(t.TempDir(), "linked")
+	mkRepo(t, elsewhere)
+	if err := os.Symlink(elsewhere, filepath.Join(root, "acme", "linked")); err != nil {
+		t.Fatal(err)
+	}
 	var names []string
 	for _, r := range List([]string{root}) {
 		names = append(names, r.Name)
 	}
-	if strings.Join(names, ",") != "acme/api,acme/web" {
+	if strings.Join(names, ",") != "acme/api,acme/linked,acme/web" {
 		t.Errorf("List = %v", names)
 	}
 }

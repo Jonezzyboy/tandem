@@ -7,9 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -216,13 +217,23 @@ func Levels(names []string, edges []Edge) (map[string]int, error) {
 		}
 	}
 	if done < len(names) {
-		var cyclic []string
+		left := map[string]bool{}
 		for _, n := range names {
 			if indeg[n] > 0 {
-				cyclic = append(cyclic, n)
+				left[n] = true
 			}
 		}
-		sort.Strings(cyclic)
+		// Nodes merely downstream of a cycle are left over too; prune them.
+		for pruned := true; pruned; {
+			pruned = false
+			for n := range left {
+				if !slices.ContainsFunc(next[n], func(m string) bool { return left[m] }) {
+					delete(left, n)
+					pruned = true
+				}
+			}
+		}
+		cyclic := slices.Sorted(maps.Keys(left))
 		return nil, fmt.Errorf("dependency cycle between %s", strings.Join(cyclic, ", "))
 	}
 	return level, nil

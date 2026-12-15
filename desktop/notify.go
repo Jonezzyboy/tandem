@@ -201,6 +201,18 @@ func (a *App) WindowActive(active bool) {
 	a.mu.Unlock()
 }
 
+// newReviewRequests notes the review requests in a fetch that the last complete
+// one lacked. A failed or cut-short fetch leaves that baseline as it was.
+func (a *App) newReviewRequests(in Inbox) []Note {
+	a.mu.Lock()
+	base := a.reviewBase
+	if in.ReviewError == "" && len(in.Review) < gh.SearchLimit {
+		a.reviewBase = &in
+	}
+	a.mu.Unlock()
+	return reviewRequests(base, in)
+}
+
 func reviewRequests(prev *Inbox, next Inbox) []Note {
 	// A list cut short at the limit gains PRs that were only pushed off the end.
 	if prev == nil || prev.ReviewError != "" || next.ReviewError != "" || len(prev.Review) >= gh.SearchLimit || len(next.Review) >= gh.SearchLimit {

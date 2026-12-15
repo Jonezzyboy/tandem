@@ -99,21 +99,10 @@
   }
   const recordingHere = $derived(tester.recording === id)
   let unsticking = $state('')
-  // Discarding asks first by a second click, as removing a leg does elsewhere.
-  let confirmDiscard = $state('')
-  let disarm: ReturnType<typeof setTimeout> | undefined
-  onDestroy(() => clearTimeout(disarm))
-  async function unstick(repo: string, how: 'discard' | 'forget') {
-    clearTimeout(disarm)
-    if (how === 'discard' && confirmDiscard !== repo) {
-      confirmDiscard = repo
-      disarm = setTimeout(() => (confirmDiscard = ''), 5000)
-      return
-    }
-    confirmDiscard = ''
+  async function forget(repo: string) {
     unsticking = repo
     try {
-      await (how === 'discard' ? api.testerDiscard(id, repo) : api.testerForget(id, repo))
+      await api.testerForget(id, repo)
       await backToMain(recorded, true)
     } catch (e) {
       fail(e)
@@ -280,15 +269,15 @@
         <div class="meta mono">
           {#if url}<button class="link" style="--wails-draggable: no-drag" onclick={() => api.openURL(url)}>{id}<Icon name="external" size={11} /></button>{:else}<span>{id}</span>{/if}
           {#if session}
-            <span>·</span><span class="ok-text">testing for {elapsed}</span>
-            {#if tester.pullNote.key === id && tester.pullNote.text}<span>·</span><span>{tester.pullNote.text}</span>{/if}
+            <span class="ok-text">testing for {elapsed}</span>
+            {#if tester.pullNote.key === id && tester.pullNote.text}<span>{tester.pullNote.text}</span>{/if}
           {:else if plan?.ticket.status}
-            <span>·</span><span class="ok-text">{plan.ticket.status}</span>
-            {#if plan.ticket.type || plan.ticket.priority}<span>·</span><span>{[plan.ticket.type, plan.ticket.priority].filter(Boolean).join(' · ')}</span>{/if}
-            {#if plan.ticket.assignee}<span>·</span><span>{plan.ticket.assignee}</span>{/if}
+            <span class="ok-text">{plan.ticket.status}</span>
+            {#if plan.ticket.type || plan.ticket.priority}<span>{[plan.ticket.type, plan.ticket.priority].filter(Boolean).join(' · ')}</span>{/if}
+            {#if plan.ticket.assignee}<span>{plan.ticket.assignee}</span>{/if}
           {/if}
           {#if last && !session}
-            <span>·</span><span class:warn={last.result === 'failed'}>last tested {ago(last.at, now)} ago: {last.result}</span>
+            <span class:warn={last.result === 'failed'}>last tested {ago(last.at, now)} ago: {last.result}</span>
           {/if}
         </div>
         <h1>{switching ? `Switching to ${id}` : title || id}</h1>
@@ -296,8 +285,7 @@
       <div class="actions" style="--wails-draggable: no-drag">
         {#if session && !switching && !recorded}
           {#if confirmNoVerdict}
-            <span class="small warn" role="status">No result recorded: {id} stays where it is in Jira.</span>
-            <button class="btn" onclick={() => (confirmNoVerdict = false)}>Keep testing</button>
+            <span class="small warn confirm-note" role="status">No result recorded: {id} stays where it is in Jira. <button class="link small" onclick={() => (confirmNoVerdict = false)}>Keep testing</button></span>
           {/if}
           <button class="btn" class:warn={confirmNoVerdict} disabled={!!tester.finishing || recordingHere} title={recordingHere ? 'Waiting for the result to finish recording' : undefined} onclick={() => backToMain(recorded)}>
             {#if confirmNoVerdict}<Icon name="refresh" />Go back anyway{:else if session?.repos.length}<Icon name="refresh" spin={tester.finishing === id} />Back to main{:else}<Icon name="close" spin={tester.finishing === id} />Stop testing{/if}
@@ -353,7 +341,7 @@
       <section class="progress" aria-label="Progress">
         <div class="progress-head">
           <span class="eyebrow">{doneCount} of {progress.length} repos {starting ? 'done' : 'finished'}</span>
-          <div class="bar"><div style:transform="scaleX({progress.length ? doneCount / progress.length : 0})"></div></div>
+          <div class="bar" class:bad={progress.some((s) => s.done && !s.ok)}><div style:transform="scaleX({progress.length ? doneCount / progress.length : 0})"></div></div>
         </div>
         {#each progress as s (s.repo)}
           <div class="step">
@@ -404,10 +392,8 @@
             {#each stuck as s (s.repo)}
               <div class="stuck-row">
                 <span class="grow selectable"><span class="mono">{shortRepo(s.repo)}</span> couldn't go back: {s.message}</span>
-                {#if s.reason === 'dirty'}
-                  <button class="btn small" disabled={unsticking === s.repo} class:warn={confirmDiscard === s.repo} onclick={() => unstick(s.repo, 'discard')}>{confirmDiscard === s.repo ? 'Throw these changes away?' : 'Discard testing changes'}</button>
-                {:else if s.reason === 'missing'}
-                  <button class="btn small" disabled={unsticking === s.repo} onclick={() => unstick(s.repo, 'forget')}>Forget it</button>
+                {#if s.reason === 'missing'}
+                  <button class="btn small" disabled={unsticking === s.repo} onclick={() => forget(s.repo)}>Forget it</button>
                 {/if}
               </div>
             {/each}
@@ -631,23 +617,11 @@
       {:else if verdicts.length === 0}
         <div class="dock-row"><span class="eyebrow">Verdict</span><span class="small muted">{id} has no moves from its current status. Record the result in Jira, then go back to main.</span></div>
       {:else}
-        <div class="dock-row top">
+        <div class="dock-row">
           <span class="eyebrow">Verdict</span>
-          <label class="visually-hidden" for="t-note">{noteLabel}</label>
-          <textarea id="t-note"
-                    bind:this={noteEl}
-                    class="input note-input"
-                    rows={2}
-                    bind:value={note}
-                    onpaste={onPaste}
-                    placeholder={choice?.outcome === 'failed' ? 'Steps to reproduce, what you expected, what happened' : choice?.outcome === 'passed' ? 'Browsers, pages or cases you covered' : 'What did you see? (needed for a fail)'}></textarea>
-          <label class="btn small pick">
-            <input type="file" accept="image/*,video/*,.log,.txt,.har" multiple onchange={(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
-            Attach files{files.length ? ` (${files.length})` : ''}
-          </label>
           <div class="choices" role="group" aria-label="How did {id} go? Each choice is a move in its Jira workflow.">
             {#each moreMoves || !mainVerdicts.length ? verdicts : mainVerdicts as v (v.id)}
-              <button class="btn small choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} disabled={recordingHere} onclick={() => pick(v)}>
+              <button class="btn choice {v.outcome}" class:on={choice?.id === v.id} aria-pressed={choice?.id === v.id} disabled={recordingHere} onclick={() => pick(v)}>
                 <Icon name={v.outcome === 'passed' ? 'check' : v.outcome === 'failed' ? 'x' : 'send'} size={14} />{v.name} → {v.to}
               </button>
             {/each}
@@ -655,6 +629,20 @@
               <button class="link small" onclick={() => (moreMoves = true)}>More moves ({otherVerdicts.length})</button>
             {/if}
           </div>
+        </div>
+        <div class="dock-row top">
+          <label class="visually-hidden" for="t-note">{noteLabel}</label>
+          <textarea id="t-note"
+                    bind:this={noteEl}
+                    class="input note-input"
+                    rows={2}
+                    bind:value={note}
+                    onpaste={onPaste}
+                    placeholder={choice?.outcome === 'failed' ? 'Steps to reproduce, what you expected, what happened' : choice?.outcome === 'passed' ? 'Browsers, pages or cases you covered' : 'What did you see?'}></textarea>
+          <label class="btn small pick">
+            <input type="file" accept="image/*,video/*,.log,.txt,.har" multiple onchange={(e) => { addFiles(e.currentTarget.files); e.currentTarget.value = '' }} />
+            Attach files{files.length ? ` (${files.length})` : ''}
+          </label>
         </div>
         {#if files.length}
           <div class="dock-row files appear">
@@ -667,22 +655,20 @@
             {/each}
           </div>
         {/if}
-        {#if choice}
-          <div class="dock-row appear">
-            {#if checks.length}
-              <label class="then"><input type="checkbox" bind:checked={withChecks} />Add the checklist to the comment</label>
-            {/if}
-            <label class="then"><input type="checkbox" bind:checked={thenBack} />Then put every repo back on main</label>
-            <span class="grow small muted">{reading ? 'Reading attachments…' : choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Added to the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
-            <button class="btn record {choice.outcome}" disabled={!canRecord || recordingHere || !!tester.finishing} onclick={record}>
-              <Icon name={recordingHere || tester.finishing === id || reading ? 'running' : choice.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing === id || reading > 0} />
-              {choice.name} → {choice.to}
-            </button>
-          </div>
-        {/if}
-        {#if !files.length}
-          <span class="small muted hint">Paste screenshots into the note, or drop files here.</span>
-        {/if}
+        <div class="dock-row">
+          {#if checks.length}
+            <label class="then"><input type="checkbox" bind:checked={withChecks} />Add the checklist to the comment</label>
+          {/if}
+          <label class="then"><input type="checkbox" bind:checked={thenBack} />Then put every repo back on main</label>
+          <span class="send">
+          <span class="small muted">{!choice ? 'Pick how it went.' : reading ? 'Reading attachments…' : choice.outcome === 'failed' && !note.trim() ? 'Add what went wrong so the developer can fix it.' : commenting ? 'Your note goes on the ticket as a comment.' : 'Nothing is added to the ticket but the move.'}</span>
+          <button class="btn record {choice?.outcome ?? ''}" disabled={!canRecord || recordingHere || !!tester.finishing} onclick={record}>
+            <Icon name={recordingHere || tester.finishing === id || reading ? 'running' : choice?.outcome === 'failed' ? 'x' : 'check'} spin={recordingHere || tester.finishing === id || reading > 0} />
+            {choice ? `Move ${id} to ${choice.to}` : `Move ${id}`}
+          </button>
+          </span>
+        </div>
+        <span class="small muted hint">Paste screenshots into the note, or drop files here.</span>
       {/if}
     </section>
   {/if}
@@ -718,7 +704,7 @@
 {/snippet}
 
 {#snippet description()}
-  <details class="panel" open={!!plan && !plan.checklist.length}>
+  <details class="panel about" open={!!plan && !plan.checklist.length}>
     <summary class="eyebrow">Ticket description</summary>
     {#if !plan}
       <p class="small muted">Reading the ticket…</p>
@@ -735,13 +721,18 @@
 
 <style>
   .page { height: 100%; display: flex; flex-direction: column; overflow: hidden; }
-  .scroll { flex: 1; min-height: 0; overflow-y: scroll; padding: 0 calc(32px - var(--scrollbar)) 24px 32px; display: flex; flex-direction: column; gap: 18px; }
+  .scroll { container-type: inline-size; flex: 1; min-height: 0; overflow-y: scroll; padding: 0 calc(32px - var(--scrollbar)) 24px 32px; display: flex; flex-direction: column; gap: 18px; }
   .scroll > * { flex-shrink: 0; }
   header { padding-top: 28px; display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
   .heading { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .meta { display: flex; gap: 8px; font-size: 12px; color: var(--muted); align-items: center; flex-wrap: wrap; }
+  /* The separator leads each item, so a wrapped line never ends on one. */
+  .meta > * { white-space: nowrap; }
+  .meta > * + *::before { content: '·'; margin-right: 8px; color: var(--muted); }
   h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.15; }
-  .actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .actions { position: relative; display: flex; gap: 8px; flex-shrink: 0; }
+  /* Under the button, beside the steps, so confirming moves nothing. */
+  .confirm-note { position: absolute; right: 0; top: calc(100% + 10px); white-space: nowrap; }
   .big { min-height: 42px; padding: 0 18px; }
   .small { font-size: 12px; }
   .grow { flex: 1; min-width: 0; }
@@ -795,6 +786,9 @@
   .aside input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: var(--accent); }
 
   .cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+  @container (max-width: 820px) {
+    .cols { grid-template-columns: minmax(0, 1fr); }
+  }
   .cols.single { grid-template-columns: minmax(0, 1fr); }
   .cols.single > .side { display: none; }
   .main, .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -802,15 +796,26 @@
   .panel p { margin: 0; }
   .panel.narrow { max-width: 760px; }
   .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-  details.panel summary { cursor: pointer; list-style-position: inside; }
+  details.panel summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+  details.panel summary::-webkit-details-marker { display: none; }
+  details.panel summary::before {
+    content: ''; width: 5px; height: 5px; margin: 0 1px 0 -1px; flex-shrink: 0;
+    border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg); transition: transform 160ms var(--ease-out);
+  }
+  details.panel[open] > summary::before { transform: rotate(45deg); }
   details.panel:not([open]) { gap: 0; }
   .desc { line-height: 1.55; color: var(--text-2); font-size: 13.5px; overflow-wrap: anywhere; }
+  /* Block, not flex: WebKit leaves a code block's sideways scrollbar out of a flex item's height, so it covers the link below. */
+  details.about { display: block; }
+  details.about > * + * { margin-top: 10px; }
 
   .progress { max-width: 760px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
   .progress-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; background: var(--panel); }
   .bar { width: 220px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
   .bar > div { height: 100%; background: var(--ok); transform-origin: left; transition: transform 300ms var(--ease-out); }
   .panel .bar { width: 120px; }
+  .bar.bad > div { background: var(--warn); }
   .step { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); font-size: 13px; }
   .row-actions { display: flex; gap: 8px; }
   .banner.stuck { align-items: flex-start; }
@@ -845,9 +850,10 @@
   .dock.dropping { background: var(--accent-bg); }
   .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; font-size: 13px; }
   .dock-row.top { align-items: flex-start; }
-  .dock-row.top > .eyebrow { line-height: 30px; }
   .note-input { flex: 1; min-width: 220px; min-height: 30px; padding: 6px 12px; font-size: 13px; resize: vertical; }
   .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .choice.passed { color: var(--ok-text); }
+  .choice.failed { color: var(--warn-text); }
   .choice.passed :global(svg) { color: var(--ok); }
   .choice.failed :global(svg) { color: var(--warn); }
   .choice.on.passed { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-text); }
@@ -855,6 +861,7 @@
   .choice.on.moved { border-color: var(--accent); background: var(--accent-bg); }
   .then { display: flex; gap: 8px; align-items: center; cursor: pointer; }
   .then input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+  .send { margin-left: auto; display: flex; align-items: center; gap: 12px; text-align: right; }
   .record { white-space: normal; text-align: center; }
   .record.passed { border-color: var(--ok-border); background: var(--ok-bg); color: var(--ok-text); }
   .record.failed { border-color: var(--warn-border); background: var(--warn-bg); color: var(--warn-text); }
@@ -873,7 +880,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .bar > div, .chev { transition: none; }
+    .bar > div, .chev, details.panel summary::before { transition: none; }
     .appear { transition: opacity 150ms var(--ease-out); }
     @starting-style {
       .appear { transform: none; }
@@ -888,9 +895,20 @@
   :global(html[data-theme='brutal']) .repos:not(.inset) { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
   :global(html[data-theme='brutal']) .repos.inset { border-top: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .log { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .choices .choice.on.on { transform: translate(3px, 3px); box-shadow: none; }
   :global(html[data-theme='brutal']) .builds .btn { box-shadow: 2px 2px 0 var(--line); }
   :global(html[data-theme='brutal']) .builds .btn:hover:not(:disabled) { box-shadow: 3px 3px 0 var(--line); }
   :global(html[data-theme='brutal']) .build { border-top: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .last-note { border: 2px solid var(--line); }
-  :global(html[data-theme='brutal']) .steps .num { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .steps { color: var(--line); font-weight: 600; }
+  :global(html[data-theme='brutal']) .steps .num {
+    width: 24px; height: 24px; border: 2px solid var(--line); border-radius: 6px; background: var(--panel);
+    font-family: var(--mono); font-weight: 700; color: var(--line);
+  }
+  :global(html[data-theme='brutal']) .steps .done { color: var(--line); }
+  :global(html[data-theme='brutal']) .steps .done .num { border-color: var(--line); background: var(--ok-bg); }
+  :global(html[data-theme='brutal']) .steps .current { font-weight: 800; }
+  :global(html[data-theme='brutal']) .steps .current .num { border-color: var(--line); background: var(--selected); color: var(--line); box-shadow: 2px 2px 0 var(--line); }
+  :global(html[data-theme='brutal']) .steps .line { height: 0; background: none; border-top: 2px dashed var(--line); }
+  :global(html[data-theme='brutal']) .steps :is(.done, .current) .line { border-top-style: solid; }
 </style>

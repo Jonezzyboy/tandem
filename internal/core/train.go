@@ -508,13 +508,23 @@ func waitMerged(ctx context.Context, c *change.Change, l *change.Leg, o TrainOpt
 // no edge for. g reads go.mod from disk, so a leg checked out on another
 // branch hides a dependency its own branch adds.
 func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.Leg) []string {
-	data, err := gitx.Run(ctx, l.Dir(), "show", "refs/heads/"+c.BranchOf(l)+":go.mod")
+	ref := "refs/heads/" + c.BranchOf(l)
+	dirs, err := gitx.Run(ctx, l.Dir(), "ls-tree", "-d", "--name-only", ref)
 	if err != nil {
 		return nil
 	}
-	f, err := modfile.ParseLax("go.mod", []byte(data), nil)
-	if err != nil {
-		return nil
+	paths := []string{"go.mod"}
+	for d := range strings.Lines(dirs) {
+		// Match graph.ReadManifest's choice of subdirectories.
+		if d = strings.TrimSpace(d); !strings.HasPrefix(d, ".") && d != "vendor" && d != "node_modules" {
+			paths = append(paths, d+"/go.mod")
+		}
+	}
+	var reqs []*modfile.Require
+	for p, data := range catFiles(ctx, l.Dir(), ref, paths) {
+		if f, err := modfile.ParseLax(p, []byte(data), nil); err == nil {
+			reqs = append(reqs, f.Require...)
+		}
 	}
 	var out []string
 	for i := range c.Legs {
@@ -524,7 +534,7 @@ func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.L
 		}
 		m, _ := graph.ReadManifest(up.Dir())
 		for _, p := range m.Provides {
-			if p.Kind == graph.Go && slices.ContainsFunc(f.Require, func(r *modfile.Require) bool { return r.Mod.Path == p.Name }) {
+			if p.Kind == graph.Go && slices.ContainsFunc(reqs, func(r *modfile.Require) bool { return r.Mod.Path == p.Name }) {
 				out = append(out, up.Name())
 				break
 			}

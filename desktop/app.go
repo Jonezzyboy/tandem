@@ -32,6 +32,8 @@ const (
 	allEvery    = 5 * time.Minute
 
 	checkTimeout = 30 * time.Minute
+	// actionTimeout bounds a user action's git and gh, which hold the change's lock.
+	actionTimeout = 10 * time.Minute
 	// A focused change older than this gets a GitHub refresh straight away.
 	remoteStale = 20 * time.Second
 	inboxStale  = 60 * time.Second
@@ -55,7 +57,9 @@ type App struct {
 	ops      map[string]*sync.Mutex
 	inbox    *Inbox
 	inboxAt  time.Time
-	trains   map[string]context.CancelFunc
+	// reviewBase is the last complete review list, which new requests are found against.
+	reviewBase *Inbox
+	trains     map[string]context.CancelFunc
 	// builds are the tester's npm builds running, by repo and package dir.
 	builds map[string]*runningBuild
 	// goup records each automatic go get by change, leg, dir, module and rev,
@@ -227,7 +231,7 @@ func (a *App) opLock(id string) *sync.Mutex {
 	return a.ops[id]
 }
 
-var errBusy = errors.New("a merge train or another action is using this change: try again once it finishes")
+var errBusy = errors.New("Tandem is busy with this change (a merge train, another action or a background update): try again in a moment")
 
 // claim takes change id's lock for a user action, failing fast instead of
 // queueing behind a long holder such as a merge train and running late.
@@ -321,6 +325,9 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 	if !remote && had {
 		v = core.MergeLocal(prev, v)
 	}
+	if remote && had {
+		keepPRs(prev, &v)
+	}
 	if graphErr == nil {
 		core.MergedPins(ctx, c, g, &v)
 		if a.goUp(ctx, id, c, &v) {
@@ -374,6 +381,19 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 	return v, nil
 }
 
+// keepPRs gives legs whose PR GitHub failed to return the PR the last view had,
+// so a change made meanwhile is still noticed against it on the next good read.
+func keepPRs(prev core.ChangeView, v *core.ChangeView) {
+	for i, l := range v.Legs {
+		if l.PR != nil || l.PRError == "" {
+			continue
+		}
+		if j := slices.IndexFunc(prev.Legs, func(p core.LegView) bool { return p.Repo == l.Repo }); j >= 0 {
+			v.Legs[i].PR = prev.Legs[j].PR
+		}
+	}
+}
+
 // savePRs copies the PR numbers a refresh found onto the change as saved now,
 // so an edit made while GitHub was asked isn't overwritten. While an operation
 // or train holds the change it skips, and a later refresh saves them.
@@ -422,6 +442,10 @@ func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.Cha
 				continue
 			}
 			_, _, err := core.PinTo(ctx, c, l, p.Dir, p.Module, p.Rev, false, "")
+			if ctx.Err() != nil {
+				// Cut off by the refresh's deadline, so the next refresh tries it again.
+				return ran
+			}
 			msg := ""
 			if err != nil {
 				msg = core.FirstLine(err.Error())
@@ -677,9 +701,11 @@ func (a *App) Sync(id string) ([]LegResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
 	out := []LegResult{}
 	if ancestors := core.Ancestors(a.store, c); len(ancestors) > 0 {
-		moved := core.MoveUp(a.ctx, c, ancestors, true)
+		moved := core.MoveUp(ctx, c, ancestors, true)
 		for _, m := range moved {
 			r := LegResult{Leg: m.Leg.Name(), OK: m.Moved && m.Err == nil, Message: m.Message}
 			if m.Err != nil {
@@ -692,7 +718,7 @@ func (a *App) Sync(id string) ([]LegResult, error) {
 		}
 	}
 	g, _ := core.BuildGraph(c)
-	results := core.Sync(a.ctx, c, core.OrderedLegs(c, g.Levels))
+	results := core.Sync(ctx, c, core.OrderedLegs(c, g.Levels))
 	a.saveSyncUndo(id, results)
 	for _, r := range results {
 		out = append(out, LegResult{Leg: r.Leg.Name(), OK: r.OK, Message: r.Message})
@@ -868,8 +894,10 @@ func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
 	if all, err := a.store.List(); err == nil {
 		opts.Stack = core.Stack(all, c)
 	}
-	plans := core.PlanPRs(a.ctx, c, g, opts)
-	core.PublishPRs(a.ctx, c, plans, title, opts)
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	plans := core.PlanPRs(ctx, c, g, opts)
+	core.PublishPRs(ctx, c, plans, title, opts)
 	a.dropSyncUndo(id)
 	err = a.store.Update(id, func(n *change.Change) {
 		req.apply(n)
@@ -984,10 +1012,9 @@ func (a *App) fetchInbox() Inbox {
 	}
 	in.FetchedAt = time.Now()
 	a.mu.Lock()
-	prev := a.inbox
 	a.inbox, a.inboxAt = &in, in.FetchedAt
 	a.mu.Unlock()
-	a.notify(reviewRequests(prev, in)...)
+	a.notify(a.newReviewRequests(in)...)
 	a.emit("inbox", in)
 	return in
 }

@@ -75,8 +75,9 @@
     </div>
   {:else}
     <div class="body">
-      <p class="muted small">Each repo gets the <span class="mono">{view.branch}</span> branch, or the one you name for it below, from a freshly fetched base and has it checked out, unless it holds uncommitted work. Tandem works out where it goes in the merge order from its manifests.</p>
+      <p class="muted small">Each repo gets <span class="mono">{view.branch}</span>, or a branch you name, cut from a freshly fetched base and checked out unless it holds uncommitted work. Its place in the merge order comes from its manifests.</p>
       <ExistingBranches branch={view.branch} bind:selected exclude={view.legs.map((l) => l.repo)} />
+      <RepoPicker bind:selected exclude={view.legs.map((l) => l.repo)} />
       {#if selected.length}
         <div class="branches">
           <span class="eyebrow">Branch</span>
@@ -90,7 +91,6 @@
           {/each}
         </div>
       {/if}
-      <RepoPicker bind:selected exclude={view.legs.map((l) => l.repo)} />
     </div>
     <div class="foot">
       <span class="muted small">{selected.length ? selected.map((r) => own[r] ? `${r} (${own[r]})` : r).join(', ') : 'Nothing picked yet'}</span>
@@ -102,9 +102,9 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); }
+  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
   .sheet {
-    position: fixed; top: 56px; bottom: 40px; left: 50%; transform: translateX(-50%);
+    position: fixed; z-index: 31; top: 56px; bottom: 40px; left: 50%; transform: translateX(-50%);
     width: min(760px, calc(100vw - 80px)); background: var(--bg); border: 1px solid var(--line-2);
     border-radius: 16px; display: flex; flex-direction: column; box-shadow: 0 24px 60px var(--shadow);
   }
@@ -117,7 +117,8 @@
   .result { display: grid; grid-template-columns: 16px auto; gap: 4px 10px; align-items: center; font-size: 13px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
   .result span:last-child { grid-column: 2; }
   .note { font-size: 13px; color: var(--text-2); }
-  .branches { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; flex-shrink: 0; }
+  /* Padded so the inputs' neo-brutal shadows aren't clipped by the scroll box. */
+  .branches { display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow: auto; flex-shrink: 0; padding: 0 4px 4px 0; }
   .branch-row { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 12px; align-items: center; font-size: 13px; }
   .branch-row .input { min-height: 32px; font-size: 12px; }
   .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

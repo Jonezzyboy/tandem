@@ -41,8 +41,10 @@ func (a *App) Pin(id string) ([]PinItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
 	out := []PinItem{}
-	for _, r := range core.Pin(a.ctx, c, g, true, true) {
+	for _, r := range core.Pin(ctx, c, g, true, true) {
 		it := PinItem{Leg: r.Downstream.Name(), Module: r.Module, Rev: r.Rev}
 		switch {
 		case r.Skipped != "":
@@ -318,7 +320,9 @@ func (a *App) Clean(ids []string) ([]CleanResult, error) {
 func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
 	unlock, err := a.claimFiles(cc.Change.ID)
 	if err == nil {
-		err = core.Clean(a.ctx, cc)
+		ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+		err = core.Clean(ctx, cc)
+		cancel()
 		unlock()
 	}
 	r := CleanResult{ID: cc.Change.ID, OK: err == nil, Message: done}
@@ -372,8 +376,10 @@ func (a *App) Switch(id string, toBase bool) ([]LegResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
 	out := []LegResult{}
-	for _, r := range core.Switch(a.ctx, c, toBase) {
+	for _, r := range core.Switch(ctx, c, toBase) {
 		lr := LegResult{Leg: r.Leg.Name(), OK: r.Err == nil, Message: "on " + r.To}
 		if r.Skipped {
 			lr.Message = "worktree, always on " + r.To
