@@ -139,8 +139,12 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 	}
 	var entries []prbody.Entry
 	for _, p := range plans {
-		if p.State.PR != nil && p.State.PR.State != "CLOSED" {
+		switch {
+		case p.State.PR != nil && p.State.PR.State != "CLOSED":
 			entries = append(entries, prbody.Entry{Level: p.Level, Repo: p.Leg.Repo, Number: p.State.PR.Number, URL: p.State.PR.URL})
+		case p.State.PR == nil && p.Leg.PR != 0:
+			// gh pr view failed; the saved number keeps the leg in the table.
+			entries = append(entries, prbody.Entry{Level: p.Level, Repo: p.Leg.Repo, Number: p.Leg.PR, URL: p.Leg.PRURL})
 		}
 	}
 	for _, p := range plans {

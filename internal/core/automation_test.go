@@ -40,7 +40,8 @@ case "$1 $2" in
 "stack link")
   echo "$repo $*" >> "$FAKE_GH_DIR/linked" ;;
 "pr edit")
-  echo "$repo $*" >> "$FAKE_GH_DIR/edited" ;;
+  echo "$repo $*" >> "$FAKE_GH_DIR/edited"
+  if [ "$4" = --body-file ]; then cat > "$FAKE_GH_DIR/$repo.body"; fi ;;
 "run view")
   echo "--- FAIL: TestThing (30.00s) timeout" ;;
 "run rerun")
@@ -1172,6 +1173,21 @@ func TestPlanPRsOpensANewPRForWorkAfterAMerge(t *testing.T) {
 	f.commit(*api, "followup.txt", "more")
 	if p := plan(); p.Action != PRCreate {
 		t.Errorf("follow-up work after the merge: %v %q", p.Action, p.Note)
+	}
+}
+
+func TestPublishPRsListsALegWhosePRCouldNotBeRead(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	g, _ := BuildGraph(c)
+	api, _ := c.Leg("api")
+	api.PR, api.PRURL = 8, "https://github.com/acme/api/pull/8"
+	f.pr("proto", 7, "OPEN", "", green)
+	plans := PlanPRs(context.Background(), c, g, PROptions{})
+	PublishPRs(context.Background(), c, plans, "Retries", PROptions{})
+	body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body"))
+	if !strings.Contains(string(body), "[#8](https://github.com/acme/api/pull/8)") {
+		t.Errorf("proto's Related PRs left out api #8:\n%s", body)
 	}
 }
 
