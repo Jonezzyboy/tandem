@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
   import { fade } from 'svelte/transition'
+  import { quintOut } from 'svelte/easing'
   import {
     actions, addRoot, checkUpdate, installUpdate, keycaps, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, shortcutFromEvent, themes,
     upgradeCommand, type NotifyKind, type ThemeId, type TriageSettings,
@@ -716,7 +717,7 @@
 </div>
 
 {#snippet tick(key: string)}
-  {#if saved === key}<span class="saved small" transition:fade={{ duration: 150 }}><Icon name="tick" size={12} />Saved</span>{/if}
+  {#if saved === key}<span class="saved small" transition:fade={{ duration: 150, easing: quintOut }}><Icon name="tick" size={12} />Saved</span>{/if}
 {/snippet}
 
 <style>
@@ -762,6 +763,9 @@
   }
   .theme, .app-icon, .mode { transition: transform 160ms var(--ease-out); }
   .theme:active, .app-icon:active, .mode:active { transform: scale(0.98); }
+  @media (prefers-reduced-motion: reduce) {
+    .jump button:active, .theme:active, .app-icon:active, .mode:active { transform: none; }
+  }
   .theme:hover { border-color: var(--line-2); }
   .theme.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .theme-label { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 2px; font-size: 14px; }

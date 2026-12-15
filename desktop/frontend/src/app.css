@@ -191,6 +191,7 @@ select.input {
 
 @media (prefers-reduced-motion: reduce) {
   .sheet[role='dialog'] { transition: opacity 200ms var(--ease-out); }
+  .btn:active:not(:disabled), .icon-btn:active:not(:disabled) { transform: none; }
 }
 
 .prose :first-child { margin-top: 0; }

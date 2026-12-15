@@ -485,6 +485,8 @@ html[data-theme='brutal'] :is(.btn, .input) {
   box-shadow: 3px 3px 0 var(--line);
   font-weight: 700;
 }
+/* Lighter than typed text, so an empty field doesn't read as filled in. */
+html[data-theme='brutal'] .input::placeholder { font-weight: 500; }
 html[data-theme='brutal'] :is(.btn, .picker-trigger) {
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
@@ -492,7 +494,6 @@ html[data-theme='brutal'] .btn:disabled {
   box-shadow: none;
 }
 html[data-theme='brutal'] :is(.btn, .picker-trigger):hover:not(:disabled) {
-  transform: translate(-1px, -1px);
   box-shadow: 4px 4px 0 var(--line);
   border-color: var(--line);
 }
@@ -601,7 +602,6 @@ html[data-theme='brutal'] nav .quick-switch {
   transition: opacity 120ms, transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
 html[data-theme='brutal'] nav .quick-switch:hover:not(:disabled) {
-  transform: translate(-1px, -1px);
   background: var(--raised);
   box-shadow: 3px 3px 0 var(--line);
 }
@@ -696,7 +696,6 @@ html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon) {
 }
 html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon):hover {
   border-color: var(--line);
-  transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0 var(--line);
 }
 html[data-theme='brutal'] :is(.theme, .modes .mode, .app-icon):active {
@@ -818,11 +817,16 @@ html[data-theme='brutal'] .palette .item[aria-selected='true'] .kind {
 html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
   border: 2px solid var(--line);
 }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, nav .quick-switch, .theme, .modes .mode, .app-icon):hover:not(:disabled, :active, [aria-expanded='true']) {
+    transform: translate(-1px, -1px);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, .theme, .modes .mode, .app-icon) {
     transition: box-shadow 120ms ease;
   }
-  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
     transform: none;
   }
 }

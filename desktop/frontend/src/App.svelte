@@ -2,6 +2,8 @@
   import { onMount } from 'svelte'
   import { top } from './lib/stacks'
   import { activeEntries, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
+  import { fly } from 'svelte/transition'
+  import { leave } from './lib/motion'
   import { actions, initSettings, prefs, saveSettings, secretKey, shortcutFor, shortcutFromEvent } from './lib/settings.svelte'
   import { api } from './lib/api'
   import Sidebar from './components/Sidebar.svelte'
@@ -123,7 +125,7 @@
   </main>
   {#if app.palette}<CommandPalette {run} onclose={() => (app.palette = false)} />{/if}
   {#if app.error}
-    <div class="toast" role="alert">
+    <div class="toast" role="alert" out:fly={leave(8)}>
       <span class="toast-icon"><Icon name="alert" color="var(--warn)" /></span>
       <span class="selectable toast-text">{app.error}</span>
       <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => (app.error = '')}><Icon name="close" size={14} /></button>

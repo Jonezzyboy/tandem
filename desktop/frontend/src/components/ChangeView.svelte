@@ -559,7 +559,7 @@
         {:else}
           <button class="link branch-btn" onclick={() => (branchDraft = view.branch)} style="--wails-draggable: no-drag"
             title="The change's branch: click to point it at another; one that doesn't exist yet is renamed from {view.branch}.{ownCount ? ` Repos on their own branch keep it; click a repo's branch below to change just that one.` : ''}"><Icon name="branch" size={11} />{view.branch}</button><span>·</span>
-          {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own</span><span>·</span>{/if}
+          {#if ownCount}<span title={view.legs.filter((l) => l.branch !== view.branch).map((l) => `${l.name}: ${l.branch}`).join('\n')}>{ownCount} repo{ownCount === 1 ? '' : 's'} on {ownCount === 1 ? 'its' : 'their'} own branch</span><span>·</span>{/if}
         {/if}
         {#if view.worktrees}
           <span title="Each repo has its own worktree under the change, so the clones stay on their branches">worktrees</span>
@@ -572,9 +572,6 @@
               title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
           {:else}
             <span class="warn">not checked out</span>
-            <span>·</span>
-            <button class="link" disabled={switching} onclick={() => switchTo(false)} style="--wails-draggable: no-drag"
-              title="Check out {ownBranches ? 'its branch' : view.branch} in every repo (⌘⇧O)">{switching ? 'switching…' : 'check out'}</button>
           {/if}
         {:else}
           <span>no repos yet</span>
@@ -610,6 +607,14 @@
                 <button role="menuitem" disabled={undoing} onclick={() => { close(); undoSync() }}
                   title="Put {undoLegs.join(', ')} back on the commits they had before the last sync"><span class="label">{undoing ? 'Undoing…' : 'Undo sync'}</span></button>
               {/if}
+              <button role="menuitem" disabled={!view.legs.some((l) => l.pr)} onclick={() => { close(); app.trainOpen = true }} title={trainState.full}>
+                <span class="label">{trainRunning ? 'Train running…' : 'Merge train…'}</span>
+                <span class="keys">{keys('mergeTrain')}</span>
+              </button>
+            </div>
+            <div role="separator"></div>
+            <div role="group" aria-label="Review">
+              <div class="menu-heading eyebrow" aria-hidden="true">Review</div>
               <button role="menuitem" onclick={() => { close(); diffOpen = true }} title="Every leg's committed changes in merge order, with a Viewed tick per file">
                 <span class="label">Review diff…</span>
               </button>
@@ -623,10 +628,6 @@
                 <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
                 {#if failingChecks.length}<span class="hint warn">{failingChecks.length} failing</span>{/if}
                 <span class="keys">{keys('runChecks')}</span>
-              </button>
-              <button role="menuitem" disabled={!view.legs.some((l) => l.pr)} onclick={() => { close(); app.trainOpen = true }} title={trainState.full}>
-                <span class="label">{trainRunning ? 'Train running…' : 'Merge train…'}</span>
-                <span class="keys">{keys('mergeTrain')}</span>
               </button>
             </div>
             <div role="separator"></div>
@@ -781,7 +782,7 @@
                 {/each}
               </ul>
             </div>
-            <button class="btn small" disabled={switching} onclick={() => switchTo(false)}>
+            <button class="btn small" disabled={switching} onclick={() => switchTo(false)} title="Check out {ownBranches ? 'its branch' : view.branch} in every repo ({keys('checkOut')})">
               <Icon name="sync" size={14} spin={switching} />Switch to {ownBranches ? 'their branches' : view.branch}
             </button>
           </div>
@@ -831,15 +832,14 @@
             {#if legBranch?.leg === l.name}
               <input class="input mono leg-branch" bind:value={legBranch.value} use:selectAll onkeydown={legBranchKey} onblur={saveLegBranch} aria-label="Branch for {l.name}" />
             {:else}
-              <span class="mono"><button class="link mono quiet" onclick={() => (legBranch = { leg: l.name, value: l.branch })}
-                title="Point {l.name} alone at another branch; one that doesn't exist yet is renamed from {l.branch}">{l.branch}</button> → {l.base}</span>
+              <span class="mono branch-line"><button class="link mono quiet" onclick={() => (legBranch = { leg: l.name, value: l.branch })}
+                title="{l.branch}&#10;Click to point {l.name} alone at another branch; one that doesn't exist yet is renamed from it">{l.branch}</button><span class="base">→ {l.base}</span></span>
             {/if}
             <span class="small" class:warn={local.warn} class:muted={!local.warn} title={localTitle(l)}>{local.text}</span>
           </div>
           <div class="stack">
             {#if l.pr}
               <a href={l.pr.url} class="mono" onclick={(e) => { e.preventDefault(); api.openURL(l.pr!.url) }}>#{l.pr.number}</a>
-              {#if l.pr.draft}<span class="small muted">draft</span>{/if}
             {:else if l.prError}
               <span class="small warn" title={l.prError}>GitHub error</span>
             {:else}
@@ -1126,7 +1126,7 @@
   .tools :global(.icon-btn:disabled) { opacity: 0.4; }
 
   /* The panel takes the window's leftover height and scrolls inside it. */
-  .panel { flex: 1 1 0; min-height: 320px; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+  .panel { flex: 1 0 auto; min-height: 320px; display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
   .tabs { display: flex; align-items: center; gap: 12px; padding: 8px 16px 8px 10px; border-bottom: 1px solid var(--line); }
   .tabs [role='tablist'] { display: flex; gap: 4px; margin-right: auto; }
   [role='tab'] { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -1134,8 +1134,11 @@
   @media (hover: hover) and (pointer: fine) {
     [role='tab'][aria-selected='false']:hover { color: var(--text); }
   }
-  .tabpanel { flex: 1; min-height: 0; overflow: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+  .tabpanel { flex: 1; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
   .tabpanel > * { flex-shrink: 0; }
+  .branch-line { display: flex; gap: 0.5ch; min-width: 0; }
+  .branch-line > .link { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .branch-line > .base { flex-shrink: 0; }
   .tabpanel p { margin: 0; }
   .check-list { display: flex; flex-direction: column; gap: 6px; }
   .check-leg { font-size: 12px; color: var(--muted); margin-top: 6px; }
