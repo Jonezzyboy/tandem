@@ -559,6 +559,25 @@ func holder(st testrun.State, key, repo string) *testrun.Session {
 	return nil
 }
 
+// sessionRepo is the repo named name in s, if s holds it.
+func sessionRepo(s *testrun.Session, name string) *testrun.Repo {
+	if s == nil {
+		return nil
+	}
+	if i := slices.IndexFunc(s.Repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, name) }); i >= 0 {
+		return &s.Repos[i]
+	}
+	return nil
+}
+
+// takeOver gives r, just switched, the branch and work had recorded to go
+// back to; r's own stash, what the earlier test left, stays aside as Left.
+func takeOver(r, had testrun.Repo) testrun.Repo {
+	r.Left = cmp.Or(r.Stash, had.Left)
+	r.From, r.Stash, r.Earlier = had.From, had.Stash, had.Earlier
+	return r
+}
+
 // session loads the state and the change keyed key under test in it.
 func (a *App) session(key string) (testrun.State, *testrun.Session, error) {
 	st, err := a.testStore().Load()
@@ -628,9 +647,15 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 		if r, err := workspace.Resolve(a.codeRoots(), sr.Name); err == nil {
 			t.Dir = r.Path
 		}
-		if o := holder(st, req.Key, sr.Name); o != nil {
-			// Builds are keyed by the name the holder used, which may be spelled differently.
-			a.stopBuilds(o.Repos[slices.IndexFunc(o.Repos, func(r testrun.Repo) bool { return testrun.SameRepo(r.Name, sr.Name) })].Name)
+		o := holder(st, req.Key, sr.Name)
+		stop := sr.Name
+		// Builds are keyed by the name the session used, which may be spelled differently,
+		// and its stash belongs to the clone it recorded.
+		if had := sessionRepo(cmp.Or(o, prev), sr.Name); had != nil {
+			stop, t.Dir = had.Name, cmp.Or(had.Dir, t.Dir)
+		}
+		a.stopBuilds(stop)
+		if o != nil {
 			r, err := testrun.Release(ctx, o, sr.Name)
 			if err != nil {
 				step := testrun.Step{Repo: sr.Name, Done: true, Message: "couldn't take it from " + o.Key + ": " + core.FirstLine(err.Error())}
@@ -648,8 +673,8 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 		if prev != nil {
 			return
 		}
-		if _, ok := released[r.Name]; ok {
-			return
+		if tk, ok := released[r.Name]; ok {
+			r = takeOver(r, tk.repo)
 		}
 		if early == nil {
 			early = &testrun.Session{Key: req.Key, Title: req.Title, URL: req.URL, Started: time.Now().UTC()}
@@ -675,11 +700,8 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 			continue
 		}
 		steps[i].Message += " · taken from " + tk.from.Key
-		// What the repo goes back to, and the work put back, are what it had before the first test took it.
-		// Begin's own stash here holds what testing tk.from left, which stays aside.
 		left := s.Repos[j].Stash
-		s.Repos[j].From, s.Repos[j].Stash, s.Repos[j].Earlier = tk.repo.From, tk.repo.Stash, tk.repo.Earlier
-		s.Repos[j].Left = cmp.Or(left, tk.repo.Left)
+		s.Repos[j] = takeOver(s.Repos[j], tk.repo)
 		if left != "" && tk.repo.Left != "" {
 			steps[i].Message += " · older changes left by testing are still in git stash"
 		}
@@ -693,8 +715,7 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 				continue
 			}
 			p := prev.Repos[k]
-			s.Repos[i].Left = cmp.Or(s.Repos[i].Stash, p.Left)
-			s.Repos[i].From, s.Repos[i].Stash, s.Repos[i].Earlier = p.From, p.Stash, p.Earlier
+			s.Repos[i] = takeOver(s.Repos[i], p)
 			s.Repos[i].Workspaces, s.Repos[i].GoClean = p.Workspaces, p.GoClean
 		}
 	}
