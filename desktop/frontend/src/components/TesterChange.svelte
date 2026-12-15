@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   import { enter, pop } from '@lib/motion'
   import { api, errorText } from '@lib/api'
@@ -63,11 +63,13 @@
   // Skipped while another git operation runs in the repos: two fetches at once fight over git's ref lock.
   const tick = setInterval(() => { if (session && !tester.pulling && !tester.finishing && !tester.starting && !tester.recording) loadStatus(id) }, 60_000)
   onDestroy(() => clearInterval(tick))
+  // A boolean, so a refreshed session object doesn't refetch.
+  const testing = $derived(!!session)
   $effect(() => {
-    if (session) {
+    if (testing) untrack(() => {
       loadStatus(id)
       loadBuilds(id)
-    }
+    })
   })
 
   // The build whose output is open, by buildKey.

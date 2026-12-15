@@ -115,14 +115,19 @@ export function queueCI(item: QueueItem): QueueCI {
   return 'passing'
 }
 
+// queueSeq drops a slow reply that lands after a newer read or pushed queue.
+let queueSeq = 0
+
 export async function loadQueue(force = false) {
+  const n = ++queueSeq
   tester.queueLoading = true
   try {
-    tester.queue = await api.testerQueue(force)
+    const q = await api.testerQueue(force)
+    if (n === queueSeq) tester.queue = q
   } catch (e) {
     fail(e)
   } finally {
-    tester.queueLoading = false
+    if (n === queueSeq) tester.queueLoading = false
   }
 }
 
@@ -264,7 +269,7 @@ export function initTester() {
   on<TestStep>('tester-step', (s) => {
     if (tester.starting) tester.steps[s.repo] = s
   })
-  on<TesterQueue>('tester-queue', (q) => { tester.queue = q })
+  on<TesterQueue>('tester-queue', (q) => { queueSeq++; tester.queue = q; tester.queueLoading = false })
   on<BuildEvent>('tester-build', (ev) => {
     const b = (tester.builds[buildKey(ev)] ??= { running: true, ok: false, error: '', lines: [], at: Date.now() })
     if (ev.done) {

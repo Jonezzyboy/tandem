@@ -73,12 +73,18 @@ export async function checkOut(id: string, toBase = false) {
   }
 }
 
+// Sequence numbers drop a slow reply that lands after a newer read or pushed event.
+let cleanSeq = 0
+let changesSeq = 0
+let inboxSeq = 0
+
 export function loadCleanPlan() {
+  const n = ++cleanSeq
   app.cleanLoading = true
   api.cleanPlan()
-    .then((p) => { app.cleanPlan = p })
+    .then((p) => { if (n === cleanSeq) app.cleanPlan = p })
     .catch(fail)
-    .finally(() => (app.cleanLoading = false))
+    .finally(() => { if (n === cleanSeq) app.cleanLoading = false })
 }
 
 function recordTrain(ev: TrainEvent) {
@@ -91,16 +97,18 @@ function recordTrain(ev: TrainEvent) {
 
 // loadChanges rereads the change list, which picks up changes td made while the app was open.
 export function loadChanges() {
-  api.changes().then((c) => { app.changes = c }).catch(fail)
+  const n = ++changesSeq
+  api.changes().then((c) => { if (n === changesSeq) app.changes = c }).catch(fail)
 }
 
 export function loadInbox(force: boolean) {
   loadChanges()
+  const n = ++inboxSeq
   app.inboxLoading = true
   api.inbox(force)
-    .then((i) => { app.inbox = i })
+    .then((i) => { if (n === inboxSeq) app.inbox = i })
     .catch(fail)
-    .finally(() => (app.inboxLoading = false))
+    .finally(() => { if (n === inboxSeq) app.inboxLoading = false })
 }
 
 // log adds to a change's activity and its saved history; entries the backend
@@ -161,8 +169,8 @@ export function init() {
     viewSeq[v.id] = (viewSeq[v.id] ?? 0) + 1
     app.views[v.id] = v
   })
-  on<ChangeSummary[]>('changes', (c) => { app.changes = c })
-  on<Inbox>('inbox', (i) => { app.inbox = i })
+  on<ChangeSummary[]>('changes', (c) => { changesSeq++; app.changes = c })
+  on<Inbox>('inbox', (i) => { inboxSeq++; app.inbox = i; app.inboxLoading = false })
   on<CheckEvent>('check', recordCheck)
   on<TrainEvent>('train', recordTrain)
   on<{ change: string; text: string; tone: Activity['tone'] }>('activity', (a) => log(a.change, a.text, a.tone, true))
