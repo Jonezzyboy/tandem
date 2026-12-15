@@ -494,8 +494,13 @@ func (a *App) TesterPlan(key string) (TesterPlan, error) {
 // mergedPRs is the newest merged PR per repo whose title names key, with
 // Branch set to the branch it merged into.
 func (a *App) mergedPRs(ctx context.Context, key string) []TestPR {
+	owners := a.owners()
+	// With no owner the search would span all of GitHub.
+	if len(owners) == 0 {
+		return nil
+	}
 	args := []string{key, "--merged", "--sort=updated"}
-	for _, o := range a.owners() {
+	for _, o := range owners {
 		args = append(args, "--owner="+o)
 	}
 	found, err := gh.Search(ctx, args...)

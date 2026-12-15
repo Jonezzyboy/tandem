@@ -280,6 +280,20 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	}
 }
 
+func TestMergedPRsSearchesNothingWithoutOwners(t *testing.T) {
+	bin := t.TempDir()
+	called := filepath.Join(bin, "called")
+	put(t, filepath.Join(bin, "gh"), "#!/bin/sh\ntouch "+called+"\necho '[]'\n", 0o755)
+	t.Setenv("PATH", bin)
+	a := NewApp(change.Store{Home: t.TempDir()}, []string{t.TempDir()})
+	if got := a.mergedPRs(context.Background(), "DEV-1"); got != nil {
+		t.Errorf("mergedPRs = %+v", got)
+	}
+	if _, err := os.Stat(called); err == nil {
+		t.Error("gh search ran with no owners")
+	}
+}
+
 func TestTesterStartTakesARepoSpelledDifferently(t *testing.T) {
 	a, _ := testerFixture(t)
 	startTesting(t, a, "DEV-1")
