@@ -242,6 +242,43 @@ func TestTrainMergesInOrderAndPinsDownstream(t *testing.T) {
 	}
 }
 
+func TestTrainPushesALegPinnedToTwoUpstreamsOnce(t *testing.T) {
+	f := newFixture(t)
+	repos := []workspace.Repo{
+		f.repo("proto", "module example.com/proto\n\ngo 1.26\n"),
+		f.repo("lib", "module example.com/lib\n\ngo 1.26\n"),
+		f.repo("api", "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\nrequire example.com/lib v1.0.0\n"),
+	}
+	c, _, err := Start(context.Background(), f.store, "DEV-1", "Retries", repos, StartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range c.Legs {
+		f.commit(l, "work.txt", "work")
+		run(t, l.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1")
+	}
+	pushes := filepath.Join(f.ghDir, "api.pushes")
+	write(t, filepath.Join(f.root, "..", "origins", "api.git", "hooks", "post-receive"), "#!/bin/sh\necho push >> "+pushes+"\n", 0o755)
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("lib", 2, "OPEN", "APPROVED", green)
+	f.pr("api", 3, "OPEN", "APPROVED", green)
+	g, err := BuildGraph(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []TrainEvent
+	if err := RunTrain(context.Background(), c, g, fastTrain(&events)); err != nil {
+		t.Fatalf("train: %v\nevents: %+v", err, events)
+	}
+	if got, _ := os.ReadFile(pushes); string(got) != "push\n" {
+		t.Errorf("api pushed %d times, want once", strings.Count(string(got), "push"))
+	}
+	api, _ := c.Leg("api")
+	if gomod := run(t, api.Dir(), "git", "show", "origin/DEV-1:go.mod"); strings.Count(gomod, "// pinned") != 2 {
+		t.Errorf("pushed go.mod lacks both pins:\n%s", gomod)
+	}
+}
+
 func TestTrainStopsWhenPinnedLegFailsCI(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
@@ -1213,6 +1250,26 @@ func TestWaitReadyCountsSettleFromThePushedHead(t *testing.T) {
 	}
 	if waited := time.Since(<-pushed); waited < o.Settle {
 		t.Errorf("took the new head as having no CI after %s, under Settle", waited)
+	}
+}
+
+func TestWaitReadyAcceptsAPushOnTopOfThePin(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	pin := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+	other := filepath.Join(t.TempDir(), "api")
+	run(t, f.root, "git", "clone", "--quiet", "-b", "DEV-1", filepath.Join(f.root, "..", "origins", "api.git"), other)
+	write(t, filepath.Join(other, "bot.txt"), "bot", 0o644)
+	run(t, other, "git", "add", ".")
+	run(t, other, "git", "commit", "--quiet", "-m", "update branch")
+	run(t, other, "git", "push", "--quiet", "origin", "DEV-1")
+	head := run(t, other, "git", "rev-parse", "HEAD")
+	write(t, filepath.Join(f.ghDir, "api.json"), fmt.Sprintf(`{"number":2,"url":"u","state":"OPEN","body":"","isDraft":false,"reviewDecision":"APPROVED","headRefOid":"%s","statusCheckRollup":[%s],"mergeCommit":null}`, head, green), 0o644)
+	var events []TrainEvent
+	pr, err := waitReady(context.Background(), c, api, 1, pin, fastTrain(&events))
+	if err != nil || pr.HeadRefOid != head {
+		t.Fatalf("waitReady = %v, %v; want the PR on %s", pr, err, head)
 	}
 }
 
