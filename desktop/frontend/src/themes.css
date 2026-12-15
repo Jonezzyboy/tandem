@@ -579,6 +579,9 @@ html[data-theme='brutal'] nav :is(.item, .change, .stack-head, .part-row, .gear)
 html[data-theme='brutal'] nav .stack.open {
   padding: 6px 8px 8px 6px;
 }
+html[data-theme='brutal'] nav .stack.open > .stack-head {
+  padding-left: 3px;
+}
 /* Room for that shadow inside the scrolling list, which clips its overflow. */
 html[data-theme='brutal'] nav .grow-list {
   margin-right: -4px;
@@ -606,6 +609,30 @@ html[data-theme='brutal'] nav .quick-switch:hover:not(:disabled) {
   box-shadow: 3px 3px 0 var(--line);
 }
 html[data-theme='brutal'] nav .quick-switch:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+html[data-theme='brutal'] nav .parts-toggle {
+  height: 22px;
+  padding: 0 4px 0 6px;
+  border: 2px solid var(--line);
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 700;
+  box-shadow: 2px 2px 0 var(--line);
+  transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+html[data-theme='brutal'] nav .parts-toggle .chevron {
+  color: var(--text);
+}
+html[data-theme='brutal'] nav .parts-toggle:hover {
+  border-color: var(--line);
+  box-shadow: 3px 3px 0 var(--line);
+}
+/* Pressed while its stack is open, as an open menu's button stays pressed. */
+html[data-theme='brutal'] nav .parts-toggle:is(:active, [aria-expanded='true']) {
+  background: var(--selected);
   transform: translate(2px, 2px);
   box-shadow: none;
 }
@@ -818,15 +845,15 @@ html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
   border: 2px solid var(--line);
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  html[data-theme='brutal'] :is(.btn, .picker-trigger, nav .quick-switch, .theme, .modes .mode, .app-icon):hover:not(:disabled, :active, [aria-expanded='true']) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, nav .quick-switch, nav .parts-toggle, .theme, .modes .mode, .app-icon):hover:not(:disabled, :active, [aria-expanded='true']) {
     transform: translate(-1px, -1px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, .theme, .modes .mode, .app-icon) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, nav .parts-toggle, .theme, .modes .mode, .app-icon) {
     transition: box-shadow 120ms ease;
   }
-  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+  html[data-theme='brutal'] :is(.btn, .picker-trigger, .icon-btn, nav .quick-switch, nav .parts-toggle, .theme, .modes .mode, .app-icon):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
     transform: none;
   }
 }
