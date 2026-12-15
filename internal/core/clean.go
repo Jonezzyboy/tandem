@@ -60,8 +60,9 @@ type CleanCandidate struct {
 // ready when each leg's PR merged or closed (or it never had commits), and no
 // repo holds uncommitted or unpushed work for it.
 func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]CleanCandidate, error) {
+	// List still returns the readable changes when another one is corrupt.
 	all, err := store.List()
-	if err != nil {
+	if len(all) == 0 && err != nil {
 		return nil, err
 	}
 	todo := all
@@ -277,15 +278,11 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 }
 
 func changeFiles(cc CleanCandidate) []string {
-	legDirs := map[string]bool{}
-	for _, w := range cc.Worktrees {
-		legDirs[filepath.Clean(w.Path)] = true
-	}
 	var files []string
 	entries, _ := os.ReadDir(cc.Dir)
 	for _, e := range entries {
 		p := filepath.Join(cc.Dir, e.Name())
-		if !e.IsDir() && !legDirs[p] {
+		if !e.IsDir() {
 			files = append(files, p)
 		}
 	}

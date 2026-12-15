@@ -37,3 +37,15 @@ func TestPRTitle(t *testing.T) {
 		t.Error("a title of just the ID was accepted")
 	}
 }
+
+func TestTitlePrefix(t *testing.T) {
+	for _, tc := range []struct{ branch, ticket, want string }{
+		{"login-2", "", "login-2-id"},
+		{"DEV-12-x", "", "DEV-12"},
+		{"dev-12", "https://acme.atlassian.net/browse/DEV-12", "DEV-12"},
+	} {
+		if got := TitlePrefix(&change.Change{ID: "login-2-id", Branch: tc.branch, Ticket: tc.ticket}); got != tc.want {
+			t.Errorf("TitlePrefix(%q, %q) = %q, want %q", tc.branch, tc.ticket, got, tc.want)
+		}
+	}
+}

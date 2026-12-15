@@ -22,3 +22,11 @@ func TestNewPRViewLinksFailedChecks(t *testing.T) {
 		t.Errorf("FailedChecks = %+v, want %+v", got, want)
 	}
 }
+
+func TestBlockersCountsAPRClosedWithoutMerging(t *testing.T) {
+	for state, want := range map[string][]string{"CLOSED": {"PR closed without merging"}, "MERGED": nil} {
+		if got := (LegState{PR: &gh.PR{State: state}}).Blockers(); !slices.Equal(got, want) {
+			t.Errorf("%s Blockers = %q, want %q", state, got, want)
+		}
+	}
+}

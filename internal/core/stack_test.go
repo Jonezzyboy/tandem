@@ -304,6 +304,16 @@ func TestStartIgnoresAnUnreadableChange(t *testing.T) {
 	}
 }
 
+func TestCleanCandidatesSkipsAnUnreadableChange(t *testing.T) {
+	f := newFixture(t)
+	f.change()
+	write(t, filepath.Join(f.store.Home, "BROKEN", "change.json"), "{not json", 0o644)
+	cands, err := CleanCandidates(context.Background(), f.store)
+	if err != nil || len(cands) != 1 || cands[0].Change.ID != "DEV-1" {
+		t.Fatalf("CleanCandidates = %+v, %v", cands, err)
+	}
+}
+
 func TestStartAddsAWorktreeToALegacyWorktreeChange(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

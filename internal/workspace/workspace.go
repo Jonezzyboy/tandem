@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jonezzyboy/tandem/internal/gitx"
@@ -51,22 +52,7 @@ func Resolve(roots []string, arg string) (Repo, error) {
 		}
 		return Repo{}, fmt.Errorf("no clone of %s under %s", arg, strings.Join(roots, ", "))
 	}
-	var found []Repo
-	for _, root := range roots {
-		vendors, err := os.ReadDir(root)
-		if err != nil {
-			continue
-		}
-		for _, v := range vendors {
-			// Dot dirs include the tandem home, whose legacy worktrees would otherwise match.
-			if strings.HasPrefix(v.Name(), ".") {
-				continue
-			}
-			if p := filepath.Join(root, v.Name(), arg); isRepo(p) {
-				found = append(found, Repo{Name: v.Name() + "/" + arg, Path: p})
-			}
-		}
-	}
+	found := slices.DeleteFunc(List(roots), func(r Repo) bool { return filepath.Base(r.Path) != arg })
 	switch len(found) {
 	case 0:
 		return Repo{}, fmt.Errorf("no repo named %s under %s", arg, strings.Join(roots, ", "))
@@ -129,6 +115,7 @@ func List(roots []string) []Repo {
 			continue
 		}
 		for _, v := range vendors {
+			// Dot dirs include the tandem home, whose legacy worktrees would otherwise match.
 			if strings.HasPrefix(v.Name(), ".") {
 				continue
 			}

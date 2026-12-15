@@ -43,8 +43,10 @@ type PROptions struct {
 }
 
 // TitlePrefix leads a change's PR titles: the Jira key in its branch, else its ID.
+// A lowercase key counts only when it is the ticket's, as a branch like login-2 reads as one.
 func TitlePrefix(c *change.Change) string {
-	if key, _ := jira.KeyInBranch(c.Branch); key != "" {
+	key, upper := jira.KeyInBranch(c.Branch)
+	if t, ok := jira.Parse(c.Ticket); key != "" && (upper || ok && t.Key == key) {
 		return key
 	}
 	return c.ID
