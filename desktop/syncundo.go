@@ -30,7 +30,9 @@ func (a *App) SyncPlan(id string) ([]SyncPreview, error) {
 		return nil, err
 	}
 	g, _ := core.BuildGraph(c)
-	steps := core.PlanSync(a.ctx, c, core.OrderedLegs(c, g.Levels))
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	steps := core.PlanSync(ctx, c, core.OrderedLegs(c, g.Levels))
 	out := make([]SyncPreview, len(steps))
 	for i, s := range steps {
 		out[i] = SyncPreview{Leg: s.Leg.Name(), Commands: s.Commands, Skip: s.Skip, Conflicts: s.Conflicts}
@@ -71,7 +73,7 @@ func (a *App) dropSyncUndo(id string) {
 }
 
 // CanUndoSync reports which legs the last sync rebased, while it can still be
-// undone: until the next publish.
+// undone: until a publish pushes every leg.
 func (a *App) CanUndoSync(id string) []string {
 	var u syncUndo
 	data, err := os.ReadFile(filepath.Join(a.store.Dir(id), syncUndoFile))

@@ -364,3 +364,40 @@ func TestStopBuildsWaitsForOnlyThatRepo(t *testing.T) {
 	default:
 	}
 }
+
+func TestAlsoBuildMatchesReposWhateverTheirCase(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	a.settings.Tester.AlsoBuild = []AlsoBuild{{When: "acme/ui", Build: "acme/console/static"}}
+	repos := []testrun.Repo{{Name: "Acme/UI", Dir: "/x/ui"}}
+	if got := a.alsoBuilds(repos); len(got) != 1 || got[0].Repo != "acme/console" {
+		t.Errorf("alsoBuilds = %+v", got)
+	}
+	if dir, err := a.buildRoot(repos, "acme/ui"); err != nil || dir != "/x/ui" {
+		t.Errorf("ui root = %q, %v", dir, err)
+	}
+	b := &runningBuild{done: make(chan struct{})}
+	b.cancel = sync.OnceFunc(func() { close(b.done) })
+	a.builds["Acme/UI\x00static"] = b
+	a.stopBuilds("acme/ui")
+	select {
+	case <-b.done:
+	default:
+		t.Error("Acme/UI's build still running")
+	}
+}
+
+func TestTesterPullStopsBuildsFirst(t *testing.T) {
+	a, _ := testerFixture(t)
+	startTesting(t, a, "DEV-1")
+	b := &runningBuild{done: make(chan struct{})}
+	b.cancel = sync.OnceFunc(func() { close(b.done) })
+	a.builds["acme/api\x00ui"] = b
+	if _, err := a.TesterPull("DEV-1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.done:
+	default:
+		t.Error("build still running after pull")
+	}
+}
