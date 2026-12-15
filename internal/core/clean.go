@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gitx"
@@ -222,7 +223,7 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		}
 		cc.Branches = append(cc.Branches, branchRef(ctx, l, c.BranchOf(l)))
 	}
-	cc.Files = changeFiles(cc)
+	listDir(&cc)
 	return cc, nil
 }
 
@@ -273,20 +274,27 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 	if len(why) > 0 {
 		cc.Ready, cc.Reason = false, strings.Join(why, "; ")
 	}
-	cc.Files = changeFiles(cc)
+	listDir(&cc)
 	return cc
 }
 
-func changeFiles(cc CleanCandidate) []string {
-	var files []string
+// listDir sets the files clean deletes, and warns of folders it leaves, such
+// as a worktree td remove left behind.
+func listDir(cc *CleanCandidate) {
 	entries, _ := os.ReadDir(cc.Dir)
+	var kept []string
 	for _, e := range entries {
 		p := filepath.Join(cc.Dir, e.Name())
-		if !e.IsDir() {
-			files = append(files, p)
+		switch {
+		case !e.IsDir():
+			cc.Files = append(cc.Files, p)
+		case !slices.ContainsFunc(cc.Worktrees, func(w WorktreeRef) bool { return filepath.Clean(w.Path) == p }):
+			kept = append(kept, e.Name())
 		}
 	}
-	return files
+	if len(kept) > 0 {
+		cc.Warnings = append(cc.Warnings, fmt.Sprintf("%s stays: it still holds %s", cc.Dir, strings.Join(kept, ", ")))
+	}
 }
 
 func unpushed(ctx context.Context, c *change.Change, l *change.Leg) int {
@@ -396,7 +404,7 @@ func Clean(ctx context.Context, cc CleanCandidate) error {
 			errs = append(errs, err)
 		}
 	}
-	if err := os.Remove(cc.Dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(cc.Dir); err != nil && !errors.Is(err, os.ErrNotExist) && !errors.Is(err, syscall.ENOTEMPTY) {
 		errs = append(errs, fmt.Errorf("left %s in place: %w", cc.Dir, err))
 	}
 	// A nested ID's parents go too once empty; a non-empty one fails the remove and stays.

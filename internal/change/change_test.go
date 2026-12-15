@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -209,5 +210,49 @@ func TestWriteFileConcurrentWritersNeverMix(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(path)); len(entries) != 1 {
 		t.Errorf("temp files left behind: %d entries", len(entries))
+	}
+}
+
+func TestConcurrentUpdatesAllLand(t *testing.T) {
+	s := Store{Home: t.TempDir()}
+	if err := s.Save(&Change{ID: "X-1"}); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			err := s.Update("X-1", func(c *Change) {
+				c.Reviewers = append(c.Reviewers, strconv.Itoa(i))
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if got, _ := s.Load("X-1"); len(got.Reviewers) != 20 {
+		t.Errorf("reviewers = %v, want all 20 updates", got.Reviewers)
+	}
+}
+
+func TestListSkipsLeftoverWorktree(t *testing.T) {
+	s := Store{Home: t.TempDir()}
+	if err := s.Save(&Change{ID: "X-1"}); err != nil {
+		t.Fatal(err)
+	}
+	wt := filepath.Join(s.Home, "Y-2", "api")
+	if err := os.MkdirAll(filepath.Join(wt, "node_modules", "Z-3"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: elsewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A change.json inside the worktree would be listed if List walked into it.
+	if err := os.WriteFile(filepath.Join(wt, "node_modules", "Z-3", file), []byte(`{"id":"Y-2/api/node_modules/Z-3"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.List()
+	if err != nil || len(all) != 1 || all[0].ID != "X-1" {
+		t.Errorf("List = %v, %v; want only X-1", all, err)
 	}
 }

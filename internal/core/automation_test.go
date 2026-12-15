@@ -1086,6 +1086,36 @@ func TestCleanAfterAWorktreeWasDeletedByHand(t *testing.T) {
 	}
 }
 
+func TestCleanKeepsAWorktreeOfARemovedLeg(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
+	c, _, err := Start(context.Background(), f.store, "DEV-3", "", []workspace.Repo{proto, api}, StartOptions{Worktrees: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := c.RemoveLeg("api")
+	if err != nil || f.store.Save(c) != nil {
+		t.Fatal(err)
+	}
+	cands, err := CleanCandidates(context.Background(), f.store)
+	if err != nil || len(cands) != 1 || !cands[0].Ready {
+		t.Fatalf("candidates: %+v %v", cands, err)
+	}
+	if !slices.ContainsFunc(cands[0].Warnings, func(w string) bool { return strings.Contains(w, "holds api") }) {
+		t.Errorf("warnings %q don't name the leftover worktree", cands[0].Warnings)
+	}
+	if err := Clean(context.Background(), cands[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(left.Worktree, "go.mod")); err != nil {
+		t.Errorf("removed leg's worktree was touched: %v", err)
+	}
+	if f.store.Exists("DEV-3") {
+		t.Error("change file kept")
+	}
+}
+
 func TestTrainRefusesUnpushedWorkOnALegItRepins(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
