@@ -33,6 +33,10 @@ func TestLevelsCycle(t *testing.T) {
 	if err == nil || err.Error() != "dependency cycle between a, b" {
 		t.Fatalf("err = %v", err)
 	}
+	_, err = Levels([]string{"a", "b", "c"}, []Edge{{From: "a", To: "b"}, {From: "b", To: "a"}, {From: "a", To: "c"}})
+	if err == nil || err.Error() != "dependency cycle between a, b" {
+		t.Fatalf("downstream of a cycle: err = %v", err)
+	}
 }
 
 func write(t *testing.T, path, data string) {
