@@ -28,3 +28,9 @@ const branchKey = /(?:^|\/)([A-Za-z][A-Za-z0-9_]+-[0-9]+)(?:$|[/._-])/
 export function keyInBranch(branch: string): string {
   return branch.trim().match(branchKey)?.[1].toUpperCase() ?? ''
 }
+
+// looksShared tells a developer's tester link from a Jira link or key.
+export function looksShared(text: string): boolean {
+  const t = text.trim()
+  return t.startsWith('tandem://') || t.includes('github.io/tandem/test') || /^[A-Za-z0-9_-]{40,}$/.test(t)
+}

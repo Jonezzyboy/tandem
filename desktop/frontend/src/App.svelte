@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { top } from './lib/stacks'
-  import { activeEntries, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
   import { fly } from 'svelte/transition'
   import { leave } from './lib/motion'
-  import { actions, initSettings, prefs, saveSettings, secretKey, shortcutFor, shortcutFromEvent } from './lib/settings.svelte'
+  import { top } from './lib/stacks'
+  import { activeEntries, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
+  import { initSettings, modeActions, prefs, saveSettings, secretKey, shortcutFor } from './lib/settings.svelte'
+  import { shortcutFromEvent } from './lib/keys'
   import { api } from './lib/api'
   import Sidebar from './components/Sidebar.svelte'
   import ChangeView from './components/ChangeView.svelte'
@@ -17,7 +18,7 @@
   import TesterHome from './components/TesterHome.svelte'
   import TesterChange from './components/TesterChange.svelte'
   import TesterRecent from './components/TesterRecent.svelte'
-  import { initTester } from './lib/tester.svelte'
+  import { initTester, loadQueue } from './lib/tester.svelte'
   import Icon from './components/Icon.svelte'
 
   const testerMode = $derived(prefs.settings.mode === 'tester')
@@ -60,7 +61,8 @@
         return navigate({ name: 'settings' })
       case 'refresh':
         // The open ChangeView refreshes itself, to show it's working.
-        if (currentId()) window.dispatchEvent(new CustomEvent('tandem:command', { detail: id }))
+        if (testerMode) loadQueue(true)
+        else if (currentId()) window.dispatchEvent(new CustomEvent('tandem:command', { detail: id }))
         else loadInbox(true)
         return
       default:
@@ -75,7 +77,7 @@
     secretKey(e)
     const pressed = shortcutFromEvent(e)
     if (!pressed) return
-    const action = actions.find((a) => shortcutFor(a.id) === pressed)
+    const action = modeActions().find((a) => shortcutFor(a.id) === pressed)
     if (action && (action.scope === 'app' || currentId())) {
       e.preventDefault()
       run(action.id)
@@ -86,7 +88,7 @@
       return
     }
     const jump = /^meta\+([1-9])$/.exec(pressed)
-    if (jump) {
+    if (jump && !testerMode) {
       const entry = activeEntries()[Number(jump[1]) - 1]
       if (entry) {
         e.preventDefault()

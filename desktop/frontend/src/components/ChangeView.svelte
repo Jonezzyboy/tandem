@@ -281,7 +281,7 @@
       if (view && !refreshing) refresh()
       return
     }
-    if (!view || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen || threadsOpen || cleaning || stackOpen || addOpen || edgesOpen) return
+    if (!view || app.palette || app.composer || app.trainOpen || shareOpen || syncOpen || diffOpen || impactOpen || threadsOpen || cleaning || stackOpen || addOpen || edgesOpen) return
     switch (command) {
       case 'shareTester':
         shareOpen = true
