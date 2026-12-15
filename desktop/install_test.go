@@ -78,6 +78,11 @@ func TestStreamCommand(t *testing.T) {
 	if err != nil || len(lines) != 2 || lines[0] != "one" || lines[1] != "two" {
 		t.Errorf("lines = %q, err = %v", lines, err)
 	}
+	lines = nil
+	err = streamCommand(context.Background(), func(l string) { lines = append(lines, l) }, "/bin/sh", "-c", "head -c 100000 /dev/zero | tr '\\0' x; echo; echo after")
+	if err != nil || len(lines) != 2 || len(lines[0]) != 100000 || lines[1] != "after" {
+		t.Errorf("long line: %d lines, err = %v", len(lines), err)
+	}
 	err = streamCommand(context.Background(), func(string) {}, "/bin/sh", "-c", "echo nope; exit 3")
 	if err == nil || err.Error() != "sh: nope" {
 		t.Errorf("failure error = %v", err)

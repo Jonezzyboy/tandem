@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/testrun"
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -195,33 +195,15 @@ func caskInstalled(ctx context.Context, brew string) bool {
 	return err == nil && strings.TrimSpace(string(out)) != ""
 }
 
-// streamCommand runs name, passing each line of its combined output to line.
+// streamCommand runs name, passing each non-blank line of its combined output to line.
 func streamCommand(ctx context.Context, line func(string), name string, args ...string) error {
-	cmd := exec.CommandContext(ctx, name, args...)
-	// brew's children (curl, git) hold the output open, so stopping must kill the whole group.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 5 * time.Second
-	r, w := io.Pipe()
-	cmd.Stdout, cmd.Stderr = w, w
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	done := make(chan struct{})
 	var last string
-	go func() {
-		s := bufio.NewScanner(r)
-		for s.Scan() {
-			if t := strings.TrimSpace(s.Text()); t != "" {
-				last = t
-				line(t)
-			}
+	err := testrun.Stream(ctx, "", name, args, func(s string) {
+		if t := strings.TrimSpace(s); t != "" {
+			last = t
+			line(t)
 		}
-		close(done)
-	}()
-	err := cmd.Wait()
-	w.Close()
-	<-done
+	})
 	if err != nil && last != "" {
 		return fmt.Errorf("%s: %s", filepath.Base(name), last)
 	}
