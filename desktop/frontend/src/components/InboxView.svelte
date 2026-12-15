@@ -12,7 +12,7 @@
   // PRs that belong to a change are reached through the change, listed above.
   const others = $derived((app.inbox?.mine ?? []).filter((it) => !it.changeId))
   const needAction = $derived(app.changes.filter((c) => c.remote && c.blocked > 0))
-  const ready = $derived(app.changes.filter((c) => c.remote && c.blocked === 0 && c.legs > 0))
+  const ready = $derived(app.changes.filter((c) => c.remote && !c.merged && c.blocked === 0 && c.legs > 0))
 
   const cleanable = $derived((app.cleanPlan ?? []).filter((c) => c.ready))
   let cleaning = $state(false)

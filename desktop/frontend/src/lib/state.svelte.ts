@@ -120,12 +120,22 @@ export function log(id: string, text: string, tone: Activity['tone'] = 'muted', 
 }
 
 export async function loadHistory(id: string) {
-  const entries = await api.history(id)
-  app.activity[id] = entries.slice(0, 300).map((e) => ({ at: Date.parse(e.at), text: e.text, tone: e.tone }))
+  const saved = (await api.history(id)).map((e) => ({ at: Date.parse(e.at), text: e.text, tone: e.tone }))
+  // Entries logged just before may not be saved yet, so they're kept.
+  const pending = (app.activity[id] ?? []).filter((a) => !saved.some((e) => e.text === a.text))
+  app.activity[id] = [...pending, ...saved].sort((a, b) => b.at - a.at).slice(0, 300)
 }
 
 export function fail(e: unknown) {
   app.error = errorText(e)
+}
+
+// openLink opens a clicked link in the browser instead of the app's webview.
+export function openLink(e: MouseEvent) {
+  const a = (e.target as HTMLElement).closest('a')
+  if (!a) return
+  e.preventDefault()
+  api.openURL(a.href).catch(fail)
 }
 
 // A check's events replace its earlier entry, so the panel shows one row per
@@ -170,7 +180,11 @@ export function init() {
   on<{ change: string; text: string; tone: Activity['tone'] }>('activity', (a) => log(a.change, a.text, a.tone, true))
   on<string>('error', (e) => { app.error = e })
   on('share-link', takeLink)
-  on<string>('open', (id) => navigate(id ? { name: 'change', id } : { name: 'inbox' }))
+  on<string>('open', (id) => {
+    // Notifications are sent in either mode; tester mode has no change pages.
+    if (prefs.settings.mode === 'tester') navigate({ name: 'ready' })
+    else navigate(id ? { name: 'change', id } : { name: 'inbox' })
+  })
   window.addEventListener('focus', () => {
     api.windowActive(true)
     api.focus(currentId())
