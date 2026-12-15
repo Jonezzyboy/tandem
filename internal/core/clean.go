@@ -29,11 +29,12 @@ type BranchRef struct {
 	SHA string
 }
 
-// SwitchRef is a repo that has the change's branch checked out and must move
+// SwitchRef is a repo that has the change's Branch checked out and must move
 // to Base before the branch can be deleted.
 type SwitchRef struct {
 	Repo   string
 	Source string
+	Branch string
 	Base   string
 }
 
@@ -216,7 +217,7 @@ func DiscardCandidate(ctx context.Context, store change.Store, id string) (Clean
 		if l.Worktree != "" {
 			cc.Worktrees = append(cc.Worktrees, WorktreeRef{Path: l.Worktree, Source: l.Source})
 		} else if s.OnBranch() {
-			cc.Switches = append(cc.Switches, SwitchRef{Repo: l.Repo, Source: l.Source, Base: l.Base})
+			cc.Switches = append(cc.Switches, SwitchRef{Repo: l.Repo, Source: l.Source, Branch: c.BranchOf(l), Base: l.Base})
 		}
 		cc.Branches = append(cc.Branches, branchRef(ctx, l, c.BranchOf(l)))
 	}
@@ -262,7 +263,7 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 		if l.Worktree != "" {
 			cc.Worktrees = append(cc.Worktrees, WorktreeRef{Path: l.Worktree, Source: l.Source})
 		} else if deletable && s.OnBranch() {
-			cc.Switches = append(cc.Switches, SwitchRef{Repo: l.Repo, Source: l.Source, Base: l.Base})
+			cc.Switches = append(cc.Switches, SwitchRef{Repo: l.Repo, Source: l.Source, Branch: c.BranchOf(l), Base: l.Base})
 		}
 		if deletable {
 			cc.Branches = append(cc.Branches, ref)
@@ -355,6 +356,10 @@ func Clean(ctx context.Context, cc CleanCandidate) error {
 	}
 	var errs []error
 	for _, s := range cc.Switches {
+		// The user may have moved the clone to other work since the plan.
+		if gitx.CurrentBranch(ctx, s.Source) != s.Branch {
+			continue
+		}
 		if err := gitx.Switch(ctx, s.Source, s.Base); err != nil {
 			errs = append(errs, fmt.Errorf("%s: switching to %s: %w", s.Repo, s.Base, err))
 		}
