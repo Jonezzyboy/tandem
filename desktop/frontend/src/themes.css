@@ -485,6 +485,8 @@ html[data-theme='brutal'] :is(.btn, .input) {
   box-shadow: 3px 3px 0 var(--line);
   font-weight: 700;
 }
+/* Lighter than typed text, so an empty field doesn't read as filled in. */
+html[data-theme='brutal'] .input::placeholder { font-weight: 500; }
 html[data-theme='brutal'] :is(.btn, .picker-trigger) {
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }

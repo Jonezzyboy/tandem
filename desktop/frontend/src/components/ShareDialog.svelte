@@ -131,7 +131,7 @@
   .unpushed { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 8px; background: var(--warn-row); border: 1px solid var(--warn-border); }
   .grow { flex: 1; min-width: 0; }
   .tag { padding: 5px 10px; border-radius: 8px; background: var(--raised); font-size: 12px; }
-  .link { padding: 8px 12px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line); overflow-wrap: anywhere; color: var(--muted); max-height: 84px; overflow-y: auto; }
+  .link { padding: 8px 12px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .foot { display: flex; align-items: center; gap: 12px; padding: 14px 22px; border-top: 1px solid var(--line); }
   .foot span { flex: 1; min-width: 0; }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */

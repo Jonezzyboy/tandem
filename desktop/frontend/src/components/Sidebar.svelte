@@ -302,7 +302,7 @@
           <span class="id-line"><span class="mono id" title={root.id}>{keyInBranch(root.id) || root.id}</span><span class="count">{entry.parts.length} parts</span></span>
           {#if n < 9}<Kbd keys={['⌘', String(n + 1)]} />{/if}
         </span>
-        <span class="title strong">{name || 'Untitled change'}</span>
+        <span class="title">{name || 'Untitled change'}</span>
         <span class="segments" role="img" aria-label={barLabel(entry)}>
           {#each entry.parts as p (p.id)}<span class="seg {partState(p)}"></span>{/each}
         </span>
@@ -554,7 +554,6 @@
   .chevron.open { transform: rotate(90deg); }
   .stack-name { flex: 1; min-width: 0; gap: 3px; padding: 6px 8px 8px; }
   .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .title.strong { font-weight: 600; }
   .segments { display: flex; gap: 3px; margin-top: 3px; }
   .seg { flex: 1; height: 4px; border-radius: 2px; }
   .seg, .dot { background: var(--line-2); }

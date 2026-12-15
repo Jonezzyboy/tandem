@@ -88,13 +88,12 @@
         <div class="eyebrow">{g.label} · {g.list.length}</div>
         <div class="group">
         {#each g.list as c (c.id)}
-          <button class="row link" onclick={() => navigate({ name: 'change', id: c.id })}>
+          <button class="row link change" onclick={() => navigate({ name: 'change', id: c.id })}>
             <div class="repo mono accent" title={c.id}>{c.id}</div>
             <div class="stack">
               <span class="title">{c.title || 'Untitled change'}</span>
               <span class="small {c.tone}">{c.headline}</span>
             </div>
-            <div class="age"></div>
             <span class="go small">Open</span>
           </button>
         {/each}
@@ -195,6 +194,10 @@
   .group .row.link:hover { background: var(--raised); }
   .group .row.link:active { background: var(--hover); }
   .row.error { grid-template-columns: 16px minmax(0, 1fr) 0 auto; }
+  .row.change { grid-template-columns: 180px minmax(0, 1fr) auto; }
+  .group { container-type: inline-size; }
+  /* A narrow window gives the title the room; each ID keeps its full text in a tooltip. */
+  @container (max-width: 700px) { .row.change { grid-template-columns: 120px minmax(0, 1fr) auto; } }
   .row.skeleton { height: 64px; padding: 0; animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.5; } }
   .go { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }

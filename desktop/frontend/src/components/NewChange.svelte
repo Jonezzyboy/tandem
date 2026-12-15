@@ -172,7 +172,7 @@
             <button class="icon-btn unlink" aria-label="Unlink from Jira, keep the ID" title="Unlink from Jira" onclick={unlink}><Icon name="close" size={14} /></button>
           </div>
         {/if}
-        <span class="small muted">{ticket ? '' : 'A Jira link fills in the ID and title and keeps the link, as does a ticket key in the branch name. '}{worktrees ? 'The branch name in every repo’s worktree.' : 'The branch name in every repo. Clean repos switch to it; any with uncommitted work stay put.'} Repos that already have it keep their commits.</span>
+        <span class="small muted">{ticket ? '' : 'A Jira link fills in the ID and title. '}The ID is the branch in every repo{worktrees ? '’s worktree' : ''}.</span>
       </div>
       {#if keyBranches.length}
         <div class="key-branches small">
@@ -200,6 +200,7 @@
             <span class="small muted">Pick repos from the list →</span>
           {/each}
         </div>
+        <span class="small muted">{worktrees ? '' : 'Clean repos switch to the branch; any with uncommitted work stay put. '}Repos that already have it keep their commits.</span>
       </div>
       <label class="mode">
         <input type="checkbox" bind:checked={worktrees} />

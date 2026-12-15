@@ -69,7 +69,8 @@
         {#each levels as lvl, i}
           {#if i > 0}<span class="muted">→</span>{/if}
           <div class="level">
-            {#each view.legs.filter((l) => l.level === lvl) as l (l.repo)}<span class="chip mono">{l.name}</span>{/each}
+            <span class="eyebrow">Step {i + 1}</span>
+            <div class="chips">{#each view.legs.filter((l) => l.level === lvl) as l (l.repo)}<span class="chip mono">{l.name}</span>{/each}</div>
           </div>
         {/each}
       </div>
@@ -132,7 +133,8 @@
   section { display: flex; flex-direction: column; gap: 8px; }
   section p { margin: 0; }
   .order { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
-  .level { display: flex; flex-direction: column; gap: 4px; }
+  .level { display: flex; flex-direction: column; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip { padding: 4px 9px; border: 1px solid var(--line-2); border-radius: 7px; font-size: 12.5px; }
   .edge { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; font-size: 13px; }
   .grow { flex: 1; }
