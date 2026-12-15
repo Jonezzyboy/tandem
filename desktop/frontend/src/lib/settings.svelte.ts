@@ -1,5 +1,6 @@
 import * as App from '@wailsjs/go/main/App'
 import { errorText, on } from './api'
+import { unassignable } from './keys'
 import type { Update } from './types'
 
 export type ThemeId = 'system' | 'graphite' | 'paper' | 'midnight' | 'forest' | 'contrast' | 'cyperbunk' | 'dalmatian' | 'blueprint' | 'riso' | 'abyss' | 'lacquer' | 'brutal'
@@ -142,13 +143,6 @@ export function modeActions(): Action[] {
     .map((a) => (a.testerLabel ? { ...a, label: a.testerLabel } : a))
 }
 
-// Owned by macOS or the app's jump-to-change keys; never assignable.
-const reserved = new Set([
-  'meta+q', 'meta+w', 'meta+h', 'meta+m', 'meta+c', 'meta+v', 'meta+x', 'meta+a', 'meta+z',
-  'meta+shift+z', 'meta+tab', 'meta+ ', 'meta+alt+h',
-  ...Array.from({ length: 9 }, (_, i) => `meta+${i + 1}`),
-])
-
 export const prefs = $state({
   settings: {
     theme: 'graphite', appIcon: '', keys: {}, editors: {}, mergeMethod: 'squash', draftPRs: true,
@@ -182,29 +176,10 @@ export function shortcutFor(id: string): string {
   return prefs.settings.keys[id] ?? actions.find((a) => a.id === id)?.default ?? ''
 }
 
-const glyphs: Record<string, string> = { meta: '⌘', ctrl: '⌃', alt: '⌥', shift: '⇧' }
-const keyNames: Record<string, string> = {
-  arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', enter: '↩', escape: 'Esc',
-  backspace: '⌫', delete: '⌦', tab: '⇥', ' ': 'Space',
-}
-
-export function keycaps(shortcut: string): string[] {
-  if (!shortcut) return []
-  const parts = shortcut.split('+')
-  // "meta++" is a literal plus key.
-  const key = shortcut.endsWith('++') ? '+' : parts[parts.length - 1]
-  const mods = parts.slice(0, shortcut.endsWith('++') ? -2 : -1)
-  return [...mods.map((m) => glyphs[m] ?? m), keyNames[key] ?? key.toUpperCase()]
-}
-
 // problem explains why shortcut cannot be given to action id, or is "".
 export function problem(id: string, shortcut: string): string {
-  const parts = shortcut.split('+')
-  // ⌥ alone types characters (⌥3 is # on a UK keyboard).
-  if (!parts.some((p) => p === 'meta' || p === 'ctrl')) {
-    return 'Include ⌘ or ⌃ so typing never triggers it'
-  }
-  if (reserved.has(shortcut)) return 'Reserved by macOS or for jumping to a change'
+  const rule = unassignable(shortcut)
+  if (rule) return rule
   const taken = actions.find((a) => a.id !== id && shortcutFor(a.id) === shortcut)
   return taken ? `Already used by “${taken.label}”` : ''
 }

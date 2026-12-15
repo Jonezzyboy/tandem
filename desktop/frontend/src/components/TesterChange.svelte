@@ -1,3 +1,8 @@
+<script module lang="ts">
+  // An unrecorded verdict note and attachments by ticket, kept when the page changes.
+  const unrecorded = new Map<string, { note: string; files: { name: string; data: string; url: string; image: boolean }[] }>()
+</script>
+
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte'
   import { fly, scale } from 'svelte/transition'
@@ -170,7 +175,8 @@
   const mainVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome !== 'moved'))
   const otherVerdicts = $derived((verdicts ?? []).filter((v) => v.outcome === 'moved'))
   let withChecks = $state(true)
-  let files = $state<{ name: string; data: string; url: string; image: boolean }[]>([])
+  const kept = untrack(() => unrecorded.get(id))
+  let files = $state<{ name: string; data: string; url: string; image: boolean }[]>(kept?.files ?? [])
   let dropping = $state(false)
   // Files still being read, which recording must wait for.
   let reading = $state(0)
@@ -202,7 +208,11 @@
       addFiles(images)
     }
   }
-  let note = $state('')
+  let note = $state(kept?.note ?? '')
+  onDestroy(() => {
+    if (note.trim() || files.length) unrecorded.set(id, { note, files: $state.snapshot(files) })
+    else unrecorded.delete(id)
+  })
   let thenBack = $state(true)
   let justRecorded = $state('')
   let problems = $state<string[]>([])
@@ -223,7 +233,10 @@
     justRecorded = res.message
     problems = res.problems ?? []
     // With a problem the tester stays here to see it, and the files stay to retry in Jira.
-    if (thenBack && !problems.length) await backToMain(res.message)
+    if (problems.length) return
+    note = ''
+    files = []
+    if (thenBack) await backToMain(res.message)
   }
 
   function prText(pr: TestPR | null): { text: string; tone: string } {

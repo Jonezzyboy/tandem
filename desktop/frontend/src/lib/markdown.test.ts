@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { renderMarkdown } from './markdown.ts'
+import { continueList, renderMarkdown } from './markdown.ts'
 
 // The preview is shown with {@html} in a page that can call the app's Go methods.
 test('renderMarkdown shows raw HTML and unsafe links as text', () => {
@@ -28,4 +28,14 @@ test('renderMarkdown keeps safe links and formatting', () => {
 
 test('renderMarkdown shows an uppercase scheme as text, as OpenURL refuses it', () => {
   assert.equal(renderMarkdown('[a](HTTPS://example.com)'), '<p>a</p>\n')
+})
+
+test('continueList carries a list on, and an empty item ends it', () => {
+  assert.deepEqual(continueList('- item'), { insert: '\n- ' })
+  assert.deepEqual(continueList('  9. item'), { insert: '\n  10. ' })
+  assert.deepEqual(continueList('3) item'), { insert: '\n4) ' })
+  assert.deepEqual(continueList('- [x] done'), { insert: '\n- [ ] ' })
+  assert.deepEqual(continueList('- '), { end: 2 })
+  assert.deepEqual(continueList('1. [ ] '), { end: 7 })
+  assert.equal(continueList('plain text'), null)
 })

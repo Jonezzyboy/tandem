@@ -2,11 +2,12 @@
   import { onDestroy, onMount, tick as flush } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   import { enter, pop } from '@lib/motion'
-  import { ClipboardSetText } from '@wailsjs/runtime/runtime'
+  import { copier } from '@lib/copy.svelte'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
   import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds, checkingLegs } from '@lib/state.svelte'
-  import { editorLabel, keycaps, shortcutFor } from '@lib/settings.svelte'
+  import { editorLabel, shortcutFor } from '@lib/settings.svelte'
+  import { keycaps } from '@lib/keys'
   import type { CILog, CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
   import Description from './Description.svelte'
   import ShareDialog from './ShareDialog.svelte'
@@ -504,19 +505,8 @@
     return false
   }
 
-  let copied = $state(false)
-  let copiedTimer: ReturnType<typeof setTimeout>
-  async function copySlack() {
-    try {
-      await ClipboardSetText(slackText)
-      copied = true
-      clearTimeout(copiedTimer)
-      copiedTimer = setTimeout(() => (copied = false), 2000)
-    } catch (e) {
-      fail(e)
-    }
-  }
-  onDestroy(() => clearTimeout(copiedTimer))
+  const clip = copier()
+  onDestroy(clip.stop)
 
   let tab = $state<'checks' | 'activity'>('checks')
   const tabs: Record<string, HTMLButtonElement> = $state({})
@@ -638,9 +628,9 @@
                 <span class="keys">{keys('shareTester')}</span>
               </button>
               {#if slackText}
-                <button role="menuitem" onclick={copySlack} title={slackText}>
+                <button role="menuitem" onclick={() => clip.copy(slackText)} title={slackText}>
                   <span class="label">Copy for Slack</span>
-                  {#if copied}<span class="hint ok">Copied</span>{/if}
+                  {#if clip.copied}<span class="hint ok">Copied</span>{/if}
                 </button>
               {/if}
               {#if onTop && view.legs.length}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { slide } from 'svelte/transition'
+  import { still } from '@lib/motion'
   import { api } from '@lib/api'
   import { isKey, looksShared, parseTicket } from '@lib/jira'
   import { navigate, openShared } from '@lib/state.svelte'
@@ -10,7 +11,6 @@
   import Icon from './Icon.svelte'
   import Picker from './Picker.svelte'
 
-  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // Jira is reread every two minutes while the page is open.
   const AUTO_REFRESH = 120_000
@@ -213,7 +213,7 @@
 
   <div class="scroll">
   {#if done}
-    <section class="done" class:bad={!done.outcome.done} aria-label="Testing finished" transition:slide={{ duration: reduceMotion ? 0 : 220 }}>
+    <section class="done" class:bad={!done.outcome.done} aria-label="Testing finished" transition:slide={{ duration: still ? 0 : 220 }}>
       <div class="done-head">
         <div class="stack">
           <span class="strong">{done.outcome.done ? `Every repo is back on main` : `Some repos are still on ${done.key}`}</span>
