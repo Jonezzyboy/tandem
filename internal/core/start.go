@@ -181,7 +181,7 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 	return c, results, err
 }
 
-func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res *AddResult) {
+func prepareLeg(ctx context.Context, branch string, ancestors []*change.Change, res *AddResult) (gitx.Base, bool) {
 	r := res.Repo
 	if gitx.HasRemote(ctx, r.Path, "origin") {
 		if err := gitx.Fetch(ctx, r.Path); err != nil {
@@ -190,10 +190,16 @@ func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res 
 	}
 	base, stackedOn, err := legBase(ctx, r, branch, ancestors)
 	res.StackedOn = stackedOn
-	if err != nil {
-		res.Err = err
+	res.Err = err
+	return base, err == nil
+}
+
+func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res *AddResult) {
+	base, ok := prepareLeg(ctx, branch, ancestors, res)
+	if !ok {
 		return
 	}
+	r := res.Repo
 	if res.Created, res.Err = workspace.CreateBranch(ctx, r.Path, branch, base); res.Err != nil {
 		return
 	}
@@ -206,18 +212,11 @@ func addLeg(ctx context.Context, branch string, ancestors []*change.Change, res 
 }
 
 func addWorktreeLeg(ctx context.Context, dir, branch string, ancestors []*change.Change, res *AddResult) {
-	r := res.Repo
-	if gitx.HasRemote(ctx, r.Path, "origin") {
-		if err := gitx.Fetch(ctx, r.Path); err != nil {
-			res.Warning = "fetch failed, used local refs"
-		}
-	}
-	base, stackedOn, err := legBase(ctx, r, branch, ancestors)
-	res.StackedOn = stackedOn
-	if err != nil {
-		res.Err = err
+	base, ok := prepareLeg(ctx, branch, ancestors, res)
+	if !ok {
 		return
 	}
+	r := res.Repo
 	dst := filepath.Join(dir, filepath.Base(r.Name))
 	if res.Created, res.Err = workspace.AddWorktree(ctx, r.Path, dst, branch, base); res.Err != nil {
 		return

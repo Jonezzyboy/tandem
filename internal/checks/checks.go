@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/graph"
 	"gopkg.in/yaml.v3"
 )
 
@@ -70,9 +71,8 @@ func Detect(root string) ([]Check, error) {
 		return nil, err
 	}
 	for _, e := range entries {
-		n := e.Name()
-		if e.IsDir() && !strings.HasPrefix(n, ".") && n != "vendor" && n != "node_modules" {
-			dirs = append(dirs, filepath.Join(root, n))
+		if e.IsDir() && graph.ScanDir(e.Name()) {
+			dirs = append(dirs, filepath.Join(root, e.Name()))
 		}
 	}
 	var out []Check

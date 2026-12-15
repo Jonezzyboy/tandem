@@ -515,8 +515,7 @@ func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.L
 	}
 	paths := []string{"go.mod"}
 	for d := range strings.Lines(dirs) {
-		// Match graph.ReadManifest's choice of subdirectories.
-		if d = strings.TrimSpace(d); !strings.HasPrefix(d, ".") && d != "vendor" && d != "node_modules" {
+		if d = strings.TrimSpace(d); graph.ScanDir(d) {
 			paths = append(paths, d+"/go.mod")
 		}
 	}

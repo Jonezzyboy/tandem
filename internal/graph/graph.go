@@ -39,6 +39,12 @@ type Manifest struct {
 	Requires []Package
 }
 
+// ScanDir reports whether a repo subdirectory named name is scanned for
+// manifests and checks.
+func ScanDir(name string) bool {
+	return !strings.HasPrefix(name, ".") && name != "vendor" && name != "node_modules"
+}
+
 // ReadManifest scans dir and its immediate subdirectories, so monorepos laid
 // out as backend/ + frontend/ are covered.
 func ReadManifest(dir string) (Manifest, error) {
@@ -49,9 +55,8 @@ func ReadManifest(dir string) (Manifest, error) {
 		return m, err
 	}
 	for _, e := range entries {
-		n := e.Name()
-		if e.IsDir() && !strings.HasPrefix(n, ".") && n != "vendor" && n != "node_modules" {
-			dirs = append(dirs, filepath.Join(dir, n))
+		if e.IsDir() && ScanDir(e.Name()) {
+			dirs = append(dirs, filepath.Join(dir, e.Name()))
 		}
 	}
 	var errs []error
@@ -256,11 +261,10 @@ func Language(dir string) string {
 	}
 	for _, o := range order {
 		for _, e := range entries {
-			n := e.Name()
-			if !e.IsDir() || strings.HasPrefix(n, ".") || n == "vendor" || n == "node_modules" {
+			if !e.IsDir() || !ScanDir(e.Name()) {
 				continue
 			}
-			if _, err := os.Stat(filepath.Join(dir, n, o.file)); err == nil {
+			if _, err := os.Stat(filepath.Join(dir, e.Name(), o.file)); err == nil {
 				return o.lang
 			}
 		}

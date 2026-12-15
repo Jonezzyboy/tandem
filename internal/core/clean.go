@@ -278,15 +278,11 @@ func candidate(ctx context.Context, store change.Store, c *change.Change) CleanC
 }
 
 func changeFiles(cc CleanCandidate) []string {
-	legDirs := map[string]bool{}
-	for _, w := range cc.Worktrees {
-		legDirs[filepath.Clean(w.Path)] = true
-	}
 	var files []string
 	entries, _ := os.ReadDir(cc.Dir)
 	for _, e := range entries {
 		p := filepath.Join(cc.Dir, e.Name())
-		if !e.IsDir() && !legDirs[p] {
+		if !e.IsDir() {
 			files = append(files, p)
 		}
 	}
