@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -215,6 +216,11 @@ func (s Store) Save(c *Change) error {
 // SavePRs copies found's PR numbers onto the change as saved now, so a long
 // operation doesn't write back a stale copy over edits made meanwhile.
 func (s Store) SavePRs(found *Change) error {
+	unlock, err := s.lock(found.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := s.Load(found.ID)
 	if err != nil {
 		return err
@@ -253,12 +259,35 @@ func (s Store) SaveBranch(c *Change) error {
 // Update reloads id, applies fn and saves it, so a long operation writes only
 // the fields it changed over edits made meanwhile. It fails if id was removed.
 func (s Store) Update(id string, fn func(*Change)) error {
+	unlock, err := s.lock(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	c, err := s.Load(id)
 	if err != nil {
 		return err
 	}
 	fn(c)
 	return s.Save(c)
+}
+
+const lockFile = ".lock"
+
+// lock serialises load-modify-save of id across goroutines and processes.
+func (s Store) lock(id string) (func(), error) {
+	if err := ValidateID(id); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(s.Dir(id), lockFile), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return func() { f.Close() }, nil
 }
 
 func writeJSON(dir, name string, v any) error {
@@ -334,6 +363,10 @@ func (s Store) List() ([]*Change, error) {
 			return fs.SkipDir
 		}
 		if !s.Exists(id) {
+			// A worktree left behind by td remove, which may hold node_modules and the like.
+			if _, err := os.Lstat(filepath.Join(path, ".git")); err == nil {
+				return fs.SkipDir
+			}
 			return nil
 		}
 		c, err := s.Load(id)

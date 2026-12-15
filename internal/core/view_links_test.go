@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
@@ -28,5 +29,14 @@ func TestBlockersCountsAPRClosedWithoutMerging(t *testing.T) {
 		if got := (LegState{PR: &gh.PR{State: state}}).Blockers(); !slices.Equal(got, want) {
 			t.Errorf("%s Blockers = %q, want %q", state, got, want)
 		}
+	}
+}
+
+func TestBlockersTellsAFailedPRLookupFromNoPR(t *testing.T) {
+	if got := (LegState{}).Blockers(); !slices.Equal(got, []string{"no PR"}) {
+		t.Errorf("no PR: Blockers = %q", got)
+	}
+	if got := (LegState{PRErr: errors.New("gh: timeout")}).Blockers(); !slices.Equal(got, []string{"couldn't read the PR"}) {
+		t.Errorf("lookup failed: Blockers = %q", got)
 	}
 }

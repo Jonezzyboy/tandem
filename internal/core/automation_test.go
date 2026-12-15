@@ -40,7 +40,8 @@ case "$1 $2" in
 "stack link")
   echo "$repo $*" >> "$FAKE_GH_DIR/linked" ;;
 "pr edit")
-  echo "$repo $*" >> "$FAKE_GH_DIR/edited" ;;
+  echo "$repo $*" >> "$FAKE_GH_DIR/edited"
+  if [ "$4" = --body-file ]; then cat > "$FAKE_GH_DIR/$repo.body"; fi ;;
 "run view")
   echo "--- FAIL: TestThing (30.00s) timeout" ;;
 "run rerun")
@@ -238,6 +239,43 @@ func TestTrainMergesInOrderAndPinsDownstream(t *testing.T) {
 	merged, _ = os.ReadFile(filepath.Join(f.ghDir, "merged"))
 	if string(merged) != "proto\napi\n" {
 		t.Errorf("rerun merged again: %q", merged)
+	}
+}
+
+func TestTrainPushesALegPinnedToTwoUpstreamsOnce(t *testing.T) {
+	f := newFixture(t)
+	repos := []workspace.Repo{
+		f.repo("proto", "module example.com/proto\n\ngo 1.26\n"),
+		f.repo("lib", "module example.com/lib\n\ngo 1.26\n"),
+		f.repo("api", "module example.com/api\n\ngo 1.26\n\nrequire example.com/proto v1.0.0\nrequire example.com/lib v1.0.0\n"),
+	}
+	c, _, err := Start(context.Background(), f.store, "DEV-1", "Retries", repos, StartOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range c.Legs {
+		f.commit(l, "work.txt", "work")
+		run(t, l.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1")
+	}
+	pushes := filepath.Join(f.ghDir, "api.pushes")
+	write(t, filepath.Join(f.root, "..", "origins", "api.git", "hooks", "post-receive"), "#!/bin/sh\necho push >> "+pushes+"\n", 0o755)
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("lib", 2, "OPEN", "APPROVED", green)
+	f.pr("api", 3, "OPEN", "APPROVED", green)
+	g, err := BuildGraph(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []TrainEvent
+	if err := RunTrain(context.Background(), c, g, fastTrain(&events)); err != nil {
+		t.Fatalf("train: %v\nevents: %+v", err, events)
+	}
+	if got, _ := os.ReadFile(pushes); string(got) != "push\n" {
+		t.Errorf("api pushed %d times, want once", strings.Count(string(got), "push"))
+	}
+	api, _ := c.Leg("api")
+	if gomod := run(t, api.Dir(), "git", "show", "origin/DEV-1:go.mod"); strings.Count(gomod, "// pinned") != 2 {
+		t.Errorf("pushed go.mod lacks both pins:\n%s", gomod)
 	}
 }
 
@@ -1086,6 +1124,36 @@ func TestCleanAfterAWorktreeWasDeletedByHand(t *testing.T) {
 	}
 }
 
+func TestCleanKeepsAWorktreeOfARemovedLeg(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	api := f.repo("api", "module example.com/api\n\ngo 1.26\n")
+	c, _, err := Start(context.Background(), f.store, "DEV-3", "", []workspace.Repo{proto, api}, StartOptions{Worktrees: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := c.RemoveLeg("api")
+	if err != nil || f.store.Save(c) != nil {
+		t.Fatal(err)
+	}
+	cands, err := CleanCandidates(context.Background(), f.store)
+	if err != nil || len(cands) != 1 || !cands[0].Ready {
+		t.Fatalf("candidates: %+v %v", cands, err)
+	}
+	if !slices.ContainsFunc(cands[0].Warnings, func(w string) bool { return strings.Contains(w, "holds api") }) {
+		t.Errorf("warnings %q don't name the leftover worktree", cands[0].Warnings)
+	}
+	if err := Clean(context.Background(), cands[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(left.Worktree, "go.mod")); err != nil {
+		t.Errorf("removed leg's worktree was touched: %v", err)
+	}
+	if f.store.Exists("DEV-3") {
+		t.Error("change file kept")
+	}
+}
+
 func TestTrainRefusesUnpushedWorkOnALegItRepins(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
@@ -1145,6 +1213,21 @@ func TestPlanPRsOpensANewPRForWorkAfterAMerge(t *testing.T) {
 	}
 }
 
+func TestPublishPRsListsALegWhosePRCouldNotBeRead(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	g, _ := BuildGraph(c)
+	api, _ := c.Leg("api")
+	api.PR, api.PRURL = 8, "https://github.com/acme/api/pull/8"
+	f.pr("proto", 7, "OPEN", "", green)
+	plans := PlanPRs(context.Background(), c, g, PROptions{})
+	PublishPRs(context.Background(), c, plans, "Retries", PROptions{})
+	body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body"))
+	if !strings.Contains(string(body), "[#8](https://github.com/acme/api/pull/8)") {
+		t.Errorf("proto's Related PRs left out api #8:\n%s", body)
+	}
+}
+
 func TestWaitReadyCountsSettleFromThePushedHead(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
@@ -1167,6 +1250,26 @@ func TestWaitReadyCountsSettleFromThePushedHead(t *testing.T) {
 	}
 	if waited := time.Since(<-pushed); waited < o.Settle {
 		t.Errorf("took the new head as having no CI after %s, under Settle", waited)
+	}
+}
+
+func TestWaitReadyAcceptsAPushOnTopOfThePin(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	pin := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+	other := filepath.Join(t.TempDir(), "api")
+	run(t, f.root, "git", "clone", "--quiet", "-b", "DEV-1", filepath.Join(f.root, "..", "origins", "api.git"), other)
+	write(t, filepath.Join(other, "bot.txt"), "bot", 0o644)
+	run(t, other, "git", "add", ".")
+	run(t, other, "git", "commit", "--quiet", "-m", "update branch")
+	run(t, other, "git", "push", "--quiet", "origin", "DEV-1")
+	head := run(t, other, "git", "rev-parse", "HEAD")
+	write(t, filepath.Join(f.ghDir, "api.json"), fmt.Sprintf(`{"number":2,"url":"u","state":"OPEN","body":"","isDraft":false,"reviewDecision":"APPROVED","headRefOid":"%s","statusCheckRollup":[%s],"mergeCommit":null}`, head, green), 0o644)
+	var events []TrainEvent
+	pr, err := waitReady(context.Background(), c, api, 1, pin, fastTrain(&events))
+	if err != nil || pr.HeadRefOid != head {
+		t.Fatalf("waitReady = %v, %v; want the PR on %s", pr, err, head)
 	}
 }
 
@@ -1199,6 +1302,32 @@ func TestTrainNamesALocalRebaseRatherThanItsFiles(t *testing.T) {
 	for _, tc := range TrainPreflight(context.Background(), c, g) {
 		if tc.Leg.Repo == api.Repo && !slices.ContainsFunc(tc.Problems, func(p string) bool { return strings.Contains(p, "rebased locally") }) {
 			t.Errorf("api problems: %v", tc.Problems)
+		}
+	}
+}
+
+func TestSyncLeavesAConflictedLegAsItWas(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	api, _ := c.Leg("api")
+	other := filepath.Join(t.TempDir(), "api")
+	run(t, f.root, "git", "clone", "--quiet", "-b", "main", filepath.Join(f.root, "..", "origins", "api.git"), other)
+	write(t, filepath.Join(other, "work.txt"), "theirs", 0o644)
+	run(t, other, "git", "add", ".")
+	run(t, other, "git", "commit", "--quiet", "-m", "conflicting work")
+	run(t, other, "git", "push", "--quiet", "origin", "main")
+	before := run(t, api.Dir(), "git", "rev-parse", "HEAD")
+
+	res := Sync(context.Background(), c, []*change.Leg{api})
+	if res[0].OK || !strings.Contains(res[0].Message, "conflict") {
+		t.Errorf("sync = %+v, want a conflict", res[0])
+	}
+	if after := run(t, api.Dir(), "git", "rev-parse", "HEAD"); after != before {
+		t.Errorf("HEAD moved from %s to %s", before, after)
+	}
+	for _, d := range []string{"rebase-merge", "rebase-apply"} {
+		if _, err := os.Stat(filepath.Join(api.Dir(), run(t, api.Dir(), "git", "rev-parse", "--git-path", d))); !os.IsNotExist(err) {
+			t.Errorf("%s left behind: %v", d, err)
 		}
 	}
 }

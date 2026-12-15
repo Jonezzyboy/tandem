@@ -302,43 +302,63 @@ func RunTrain(ctx context.Context, c *change.Change, g Graph, o TrainOptions) er
 // pinLevel re-points downstream legs at the merge commits of level lvl and
 // pushes, recording the pushed head each downstream must show before it merges.
 func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA, expectHead map[string]string, o TrainOptions) error {
+	var downs []string
+	byDown := map[string][]graph.Edge{}
 	for _, e := range goEdges(g) {
 		if g.Levels[e.From] != lvl || mergedSHA[e.To] != "" {
 			continue
 		}
-		sha := mergedSHA[e.From]
-		if sha == "" {
-			return fmt.Errorf("%s merged but GitHub reported no merge commit to pin to", e.From)
+		if _, seen := byDown[e.To]; !seen {
+			downs = append(downs, e.To)
 		}
-		down, err := c.Leg(e.To)
+		byDown[e.To] = append(byDown[e.To], e)
+	}
+	for _, to := range downs {
+		down, err := c.Leg(to)
 		if err != nil {
 			return err
 		}
-		// Preflight skipped this leg, so it may be off the branch or have go.mod edits PinTo refuses.
-		if pinnedTo(ctx, down, e.Dir, e.Via, sha, branchTip(ctx, down, c.BranchOf(down))) {
-			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
-			continue
+		push := false
+		var pinned []graph.Edge
+		for _, e := range byDown[to] {
+			sha := mergedSHA[e.From]
+			if sha == "" {
+				return fmt.Errorf("%s merged but GitHub reported no merge commit to pin to", e.From)
+			}
+			// Preflight skipped this leg, so it may be off the branch or have go.mod edits PinTo refuses.
+			if pinnedTo(ctx, down, e.Dir, e.Via, sha, branchTip(ctx, down, c.BranchOf(down))) {
+				o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[to], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
+				continue
+			}
+			changed, committed, err := PinTo(ctx, c, down, e.Dir, e.Via, sha, true, fmt.Sprintf("Pin %s to merged %s", e.Via, ShortSHA(sha)))
+			if err != nil {
+				return err
+			}
+			// A pin committed earlier but never pushed still has to reach the PR.
+			if !changed && unpushed(ctx, c, down) == 0 {
+				o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[to], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
+				continue
+			}
+			push = push || committed || !changed
+			pinned = append(pinned, e)
 		}
-		changed, committed, err := PinTo(ctx, c, down, e.Dir, e.Via, sha, true, fmt.Sprintf("Pin %s to merged %s", e.Via, ShortSHA(sha)))
-		if err != nil {
-			return err
-		}
-		// A pin committed earlier but never pushed still has to reach the PR.
-		if !changed && unpushed(ctx, c, down) == 0 {
-			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " already at " + ShortSHA(sha)})
-			continue
-		}
-		if committed || !changed {
+		if push {
 			if err := PushBranch(ctx, c, down, false); err != nil {
-				return fmt.Errorf("%s: pinned %s but the push failed: %w", down.Name(), e.Via, err)
+				var vias []string
+				for _, e := range pinned {
+					vias = append(vias, e.Via)
+				}
+				return fmt.Errorf("%s: pinned %s but the push failed: %w", down.Name(), strings.Join(vias, ", "), err)
 			}
 			head, err := gitx.Run(ctx, down.Dir(), "rev-parse", "refs/heads/"+c.BranchOf(down))
 			if err != nil {
 				return err
 			}
-			expectHead[down.Repo] = head
+			expectHead[to] = head
 		}
-		o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[e.To], Phase: "pinned", Detail: e.Via + " → " + ShortSHA(sha) + ", pushed"})
+		for _, e := range pinned {
+			o.OnEvent(TrainEvent{Leg: down.Name(), Level: g.Levels[to], Phase: "pinned", Detail: e.Via + " → " + ShortSHA(mergedSHA[e.From]) + ", pushed"})
+		}
 	}
 	return nil
 }
@@ -375,7 +395,7 @@ func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, ex
 		case pr.State != "OPEN":
 			return nil, fmt.Errorf("%s: PR #%d was closed", l.Name(), pr.Number)
 		}
-		onHead := expectHead == "" || pr.HeadRefOid == expectHead
+		onHead := expectHead == "" || pr.HeadRefOid == expectHead || builtOn(ctx, l.Dir(), expectHead, pr.HeadRefOid)
 		if onHead && onHeadAt.IsZero() {
 			onHeadAt = time.Now()
 		}
@@ -423,6 +443,16 @@ func waitReady(ctx context.Context, c *change.Change, l *change.Leg, lvl int, ex
 			return nil, err
 		}
 	}
+}
+
+// builtOn reports whether head descends from base, as when someone pushes on
+// top of a pin.
+func builtOn(ctx context.Context, dir, base, head string) bool {
+	if head == "" || !haveCommit(ctx, dir, head) {
+		return false
+	}
+	_, err := gitx.Run(ctx, dir, "merge-base", "--is-ancestor", base, head)
+	return err == nil
 }
 
 func allRerun(failed []gh.Check, rerun map[string]bool) bool {

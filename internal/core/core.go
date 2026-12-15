@@ -114,6 +114,9 @@ func (s LegState) OnBranch() bool {
 
 // Blockers lists what stands between a leg and merging.
 func (s LegState) Blockers() []string {
+	if s.PRErr != nil {
+		return []string{"couldn't read the PR"}
+	}
 	if s.PR == nil {
 		return []string{"no PR"}
 	}

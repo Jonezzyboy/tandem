@@ -39,7 +39,7 @@ func runStatus(ctx context.Context, e *env, args []string) error {
 		case *offline:
 		case s.PR != nil && s.PR.State == "MERGED":
 			merged++
-		case s.PR != nil && s.PR.State == "CLOSED", len(s.Blockers()) > 0:
+		case len(s.Blockers()) > 0:
 			blockers++
 		}
 	}

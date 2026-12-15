@@ -219,6 +219,9 @@ func runClean(ctx context.Context, e *env, args []string) error {
 			fmt.Fprintf(e.out, "  delete file      %s\n", f)
 		}
 		fmt.Fprintf(e.out, "  remove dir       %s (only if empty)\n", cc.Dir)
+		for _, w := range cc.Warnings {
+			fmt.Fprintf(e.out, "  %s %s\n", e.ui.Orange("warning"), w)
+		}
 	}
 	if len(ready) == 0 {
 		fmt.Fprintln(e.out, "nothing to clean")
