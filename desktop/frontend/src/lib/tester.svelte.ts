@@ -135,7 +135,7 @@ export async function loadState() {
 }
 
 export async function loadStatus(key: string) {
-  if (tester.statusKey !== key) tester.status = []
+  if (tester.statusKey !== key) Object.assign(tester, { status: [], buildTargets: [] })
   tester.statusKey = key
   if (!session(key)) {
     tester.status = []
