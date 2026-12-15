@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { api } from '@lib/api'
-  import { fail } from '@lib/state.svelte'
+  import { openLink } from '@lib/state.svelte'
   import { continueList, htmlToMarkdown, isListLine, renderMarkdown } from '@lib/markdown'
 
   let { value = $bindable(), id, placeholder = '' }: { value: string; id: string; placeholder?: string } = $props()
@@ -61,13 +60,6 @@
       a.setSelectionRange(Math.max(start, selStart + firstDelta), Math.max(start, selEnd + totalDelta))
     }
   }
-
-  function onPreviewClick(e: MouseEvent) {
-    const link = (e.target as HTMLElement).closest('a')
-    if (!link) return
-    e.preventDefault()
-    api.openURL(link.href).catch(fail)
-  }
 </script>
 
 <div class="editor">
@@ -80,7 +72,7 @@
     <textarea {id} class="input" bind:this={area} bind:value {placeholder} onpaste={onPaste} onkeydown={onKey} spellcheck="true"></textarea>
   {:else}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="preview prose selectable" onclick={onPreviewClick}>
+    <div class="preview prose selectable" onclick={openLink}>
       {#if value.trim()}{@html html}{:else}<p class="muted">Nothing to preview.</p>{/if}
     </div>
   {/if}

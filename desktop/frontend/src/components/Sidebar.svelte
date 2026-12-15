@@ -7,7 +7,8 @@
   import Icon from './Icon.svelte'
   import Kbd from './Kbd.svelte'
   import Avatar from './Avatar.svelte'
-  import { installUpdate, keycaps, prefs, restartToUpdate, shortcutFor } from '@lib/settings.svelte'
+  import { installUpdate, prefs, restartToUpdate, shortcutFor } from '@lib/settings.svelte'
+  import { keycaps } from '@lib/keys'
   import type { ChangeSummary } from '@lib/types'
 
   const reviewCount = $derived(app.inbox?.review?.length ?? 0)

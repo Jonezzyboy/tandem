@@ -3,10 +3,10 @@
   import { fade } from 'svelte/transition'
   import { quintOut } from 'svelte/easing'
   import {
-    addRoot, modeActions, checkUpdate, installUpdate, keycaps, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, themes,
+    addRoot, modeActions, checkUpdate, installUpdate, restartToUpdate, languages, notifyKinds, prefs, problem, saveSettings, shortcutFor, themes,
     upgradeCommand, type NotifyKind, type ThemeId, type TriageSettings,
   } from '@lib/settings.svelte'
-  import { shortcutFromEvent } from '@lib/keys'
+  import { keycaps, shortcutFromEvent } from '@lib/keys'
   import * as App from '@wailsjs/go/main/App'
   import { api, errorText } from '@lib/api'
   import type { JiraAccount, NotifyStatus, RootInfo } from '@lib/types'

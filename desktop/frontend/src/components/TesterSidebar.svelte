@@ -1,6 +1,7 @@
 <script lang="ts">
   import { app, navigate } from '@lib/state.svelte'
-  import { keycaps, prefs, shortcutFor } from '@lib/settings.svelte'
+  import { prefs, shortcutFor } from '@lib/settings.svelte'
+  import { keycaps } from '@lib/keys'
   import { onDestroy } from 'svelte'
   import { finish, tester } from '@lib/tester.svelte'
   import { ago } from '@lib/format'
