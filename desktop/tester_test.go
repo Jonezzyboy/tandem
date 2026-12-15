@@ -280,6 +280,43 @@ func TestTesterStartTakesARepoFromAnotherChange(t *testing.T) {
 	}
 }
 
+func TestTesterTakeoverSavesTheTakenRepoAsItSwitches(t *testing.T) {
+	a, api := testerFixture(t)
+	sh(t, api, "git", "switch", "--quiet", "-c", "mine")
+	put(t, filepath.Join(api, "app.txt"), "mine\n", 0o644)
+	startTesting(t, a, "DEV-1")
+	st, _ := a.TesterState()
+	want := st.Session("DEV-1").Repos[0]
+	var saved *testrun.Session
+	a.emit = func(event string, v any) {
+		if step, ok := v.(testrun.Step); ok && event == "tester-step" && step.Done && saved == nil {
+			st, _ := a.testStore().Load()
+			saved = st.Session("DEV-2")
+		}
+	}
+	startTesting(t, a, "DEV-2")
+	if saved == nil || len(saved.Repos) != 1 {
+		t.Fatalf("saved mid-start: %+v", saved)
+	}
+	if r := saved.Repos[0]; r.From != "mine" || r.Stash != want.Stash || r.Stash == "" {
+		t.Errorf("saved repo %+v, want From mine and stash %s", r, want.Stash)
+	}
+}
+
+func TestMergedPRsSearchesNothingWithoutOwners(t *testing.T) {
+	bin := t.TempDir()
+	called := filepath.Join(bin, "called")
+	put(t, filepath.Join(bin, "gh"), "#!/bin/sh\ntouch "+called+"\necho '[]'\n", 0o755)
+	t.Setenv("PATH", bin)
+	a := NewApp(change.Store{Home: t.TempDir()}, []string{t.TempDir()})
+	if got := a.mergedPRs(context.Background(), "DEV-1"); got != nil {
+		t.Errorf("mergedPRs = %+v", got)
+	}
+	if _, err := os.Stat(called); err == nil {
+		t.Error("gh search ran with no owners")
+	}
+}
+
 func TestTesterStartTakesARepoSpelledDifferently(t *testing.T) {
 	a, _ := testerFixture(t)
 	startTesting(t, a, "DEV-1")

@@ -133,7 +133,7 @@ func Build(ctx context.Context, dir, npm string, onLine func(string)) error {
 	}
 	for _, args := range [][]string{install, {"run", "build"}} {
 		onLine("$ " + filepath.Base(tool) + " " + strings.Join(args, " "))
-		if err := stream(ctx, dir, tool, args, onLine); err != nil {
+		if err := Stream(ctx, dir, tool, args, onLine); err != nil {
 			return err
 		}
 	}
@@ -160,10 +160,11 @@ func exists(path string) bool {
 	return err == nil
 }
 
-func stream(ctx context.Context, dir, name string, args []string, onLine func(string)) error {
+// Stream runs name in dir, passing each line of its combined output to onLine.
+func Stream(ctx context.Context, dir, name string, args []string, onLine func(string)) error {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
-	// npm's children (sh, node) hold the output open, so stopping must kill the whole group.
+	// Children (npm's node, brew's curl) hold the output open, so stopping must kill the whole group.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
