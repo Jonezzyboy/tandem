@@ -132,8 +132,10 @@ func (a *App) TrainPlan(id string) (TrainPlan, error) {
 	if err != nil {
 		return TrainPlan{}, err
 	}
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
 	p := TrainPlan{Legs: []TrainLeg{}}
-	for _, tc := range core.TrainPreflight(a.ctx, c, g) {
+	for _, tc := range core.TrainPreflight(ctx, c, g) {
 		tl := TrainLeg{Repo: tc.Leg.Repo, Name: tc.Leg.Name(), Level: tc.Level, Merged: tc.Merged, Problems: tc.Problems}
 		if tl.Problems == nil {
 			tl.Problems = []string{}
@@ -263,7 +265,9 @@ type CleanItem struct {
 
 // CleanPlan lists every change with exactly what cleaning it would remove.
 func (a *App) CleanPlan() ([]CleanItem, error) {
-	cands, err := core.CleanCandidates(a.ctx, a.store)
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	cands, err := core.CleanCandidates(ctx, a.store)
 	if err != nil {
 		return nil, err
 	}
@@ -308,7 +312,9 @@ func (a *App) Clean(ids []string) ([]CleanResult, error) {
 	if len(ids) == 0 {
 		return out, nil
 	}
-	cands, err := core.CleanCandidates(a.ctx, a.store, ids...)
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	cands, err := core.CleanCandidates(ctx, a.store, ids...)
+	cancel()
 	if err != nil {
 		return nil, err
 	}
@@ -348,7 +354,9 @@ func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
 // DiscardPlan lists what deleting change id now would remove, and the
 // unlanded work that goes with it.
 func (a *App) DiscardPlan(id string) (CleanItem, error) {
-	cc, err := core.DiscardCandidate(a.ctx, a.store, id)
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	cc, err := core.DiscardCandidate(ctx, a.store, id)
 	if err != nil {
 		return CleanItem{}, err
 	}
@@ -357,7 +365,9 @@ func (a *App) DiscardPlan(id string) (CleanItem, error) {
 
 // Discard deletes change id whether or not its work landed.
 func (a *App) Discard(id string) (CleanResult, error) {
-	cc, err := core.DiscardCandidate(a.ctx, a.store, id)
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	cc, err := core.DiscardCandidate(ctx, a.store, id)
+	cancel()
 	if err != nil {
 		return CleanResult{}, err
 	}

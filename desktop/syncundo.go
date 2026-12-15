@@ -30,7 +30,9 @@ func (a *App) SyncPlan(id string) ([]SyncPreview, error) {
 		return nil, err
 	}
 	g, _ := core.BuildGraph(c)
-	steps := core.PlanSync(a.ctx, c, core.OrderedLegs(c, g.Levels))
+	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+	defer cancel()
+	steps := core.PlanSync(ctx, c, core.OrderedLegs(c, g.Levels))
 	out := make([]SyncPreview, len(steps))
 	for i, s := range steps {
 		out[i] = SyncPreview{Leg: s.Leg.Name(), Commands: s.Commands, Skip: s.Skip, Conflicts: s.Conflicts}
