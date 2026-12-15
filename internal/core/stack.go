@@ -56,8 +56,9 @@ func child(all []*change.Change, c *change.Change) *change.Change {
 // second. It refuses a parent that already has a part on top, since stacks are
 // a straight line.
 func NextPartName(store change.Store, parent *change.Change) (string, error) {
+	// List still returns the readable changes when another one is corrupt.
 	all, err := store.List()
-	if err != nil {
+	if len(all) == 0 && err != nil {
 		return "", err
 	}
 	if top := child(all, parent); top != nil {

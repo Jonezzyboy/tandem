@@ -60,8 +60,9 @@ type CleanCandidate struct {
 // ready when each leg's PR merged or closed (or it never had commits), and no
 // repo holds uncommitted or unpushed work for it.
 func CleanCandidates(ctx context.Context, store change.Store, ids ...string) ([]CleanCandidate, error) {
+	// List still returns the readable changes when another one is corrupt.
 	all, err := store.List()
-	if err != nil {
+	if len(all) == 0 && err != nil {
 		return nil, err
 	}
 	todo := all
