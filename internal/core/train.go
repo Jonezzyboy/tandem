@@ -129,6 +129,9 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 				tc.Problems = append(tc.Problems, "stacked on "+on+": merge that part first, then this leg moves onto its own base")
 			}
 			tc.Problems = append(tc.Problems, readiness(s.PR, !repinned[s.Leg.Repo])...)
+			if len(s.Conflicts) > 0 {
+				tc.Problems = append(tc.Problems, conflictProblem(s.Leg.BaseRef, s.Conflicts))
+			}
 			if mods := uncommitted[s.Leg.Repo]; len(mods) > 0 {
 				tc.Problems = append(tc.Problems, "go.mod updated to the merged "+strings.Join(mods, ", ")+" but not committed: commit and push it")
 			}
@@ -570,4 +573,13 @@ func hiddenUpstreams(ctx context.Context, c *change.Change, g Graph, l *change.L
 		}
 	}
 	return out
+}
+
+// conflictProblem names up to three of the files a rebase onto base would clash on.
+func conflictProblem(base string, files []string) string {
+	shown := strings.Join(files[:min(3, len(files))], ", ")
+	if len(files) > 3 {
+		shown += fmt.Sprintf(" and %d more", len(files)-3)
+	}
+	return "will conflict with " + base + " on " + shown + ": rebase it by hand first"
 }
