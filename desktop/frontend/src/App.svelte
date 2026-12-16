@@ -135,6 +135,12 @@
       {/if}
       <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => { app.error = ''; app.retry = null }}><Icon name="close" size={14} /></button>
     </div>
+  {:else if app.notice}
+    <div class="toast" class:ok={app.notice.ok} role="status" out:fly={leave(8)}>
+      <span class="toast-icon"><Icon name={app.notice.ok ? 'check' : 'alert'} color={app.notice.ok ? 'var(--ok)' : 'var(--warn)'} /></span>
+      <span class="selectable toast-text">{app.notice.text}</span>
+      <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => (app.notice = null)}><Icon name="close" size={14} /></button>
+    </div>
   {/if}
 </div>
 
@@ -165,6 +171,8 @@
     @starting-style { opacity: 0; transform: translateY(8px); }
   }
   /* Icon and close button sit on the first line of text, however many lines it wraps to. */
+  .toast.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+  .toast.ok .toast-close { color: var(--ok-text); }
   .toast-icon { display: flex; flex-shrink: 0; margin-top: 1px; }
   .toast-text { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }
   .toast .btn { flex-shrink: 0; margin: -3px 0; }

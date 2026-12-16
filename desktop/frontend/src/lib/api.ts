@@ -102,6 +102,7 @@ const calls = {
   takeShareLink: () => App.TakeShareLink(),
   waitFree: (id: string) => App.WaitFree(id),
   busy: () => App.Busy() as unknown as Promise<{ change: string; what: string }[]>,
+  notifyQueued: (id: string, body: string) => App.NotifyQueued(id, body),
 }
 
 export const api = retryable(calls)
