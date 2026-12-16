@@ -177,6 +177,8 @@ select.input {
 /* Svelte's scale transition needs a box to transform. */
 .pop { display: inline-flex; flex-shrink: 0; }
 
+.scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
+
 /* Dialogs hang from the top of the window, so they grow down from there. The command palette has
    no .sheet and stays instant: it opens too often to animate. */
 .scrim:has(+ .sheet[role='dialog']) {
