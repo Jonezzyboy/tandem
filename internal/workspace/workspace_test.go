@@ -1,10 +1,14 @@
 package workspace
 
 import (
+	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/jonezzyboy/tandem/internal/gitx"
 )
 
 func mkRepo(t *testing.T, path string) {
@@ -55,5 +59,39 @@ func TestList(t *testing.T) {
 	}
 	if strings.Join(names, ",") != "acme/api,acme/linked,acme/web" {
 		t.Errorf("List = %v", names)
+	}
+}
+
+func TestAddWorktreeReusesOnlyItsOwnCheckout(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_AUTHOR_NAME", "Test")
+	t.Setenv("GIT_AUTHOR_EMAIL", "test@example.com")
+	t.Setenv("GIT_COMMITTER_NAME", "Test")
+	t.Setenv("GIT_COMMITTER_EMAIL", "test@example.com")
+	ctx := context.Background()
+	clone := func() string {
+		dir := t.TempDir()
+		for _, args := range [][]string{{"init", "--quiet", "-b", "main"}, {"commit", "--quiet", "--allow-empty", "-m", "init"}} {
+			if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		return dir
+	}
+	src, other := clone(), clone()
+	dst := filepath.Join(t.TempDir(), "wt")
+	base := gitx.Base{Ref: "main"}
+	if created, err := AddWorktree(ctx, src, dst, "DEV-1", base); err != nil || !created {
+		t.Fatalf("first add = %v, %v", created, err)
+	}
+	if created, err := AddWorktree(ctx, src, dst, "DEV-1", base); err != nil || created {
+		t.Errorf("re-add of the same branch = %v, %v, want reused", created, err)
+	}
+	if _, err := AddWorktree(ctx, src, dst, "DEV-2", base); err == nil {
+		t.Error("reused a checkout on another branch")
+	}
+	if _, err := AddWorktree(ctx, other, dst, "DEV-1", base); err == nil {
+		t.Error("reused another repo's checkout")
 	}
 }

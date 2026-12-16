@@ -85,10 +85,14 @@ func CreateBranch(ctx context.Context, src, branch string, base gitx.Base) (bool
 
 // AddWorktree checks out branch at dst, reusing a local or remote branch of
 // that name before cutting a new one from base. It reports whether the branch
-// was created; dst already being a worktree is not an error.
+// was created. A worktree already at dst is reused only if it is src's and on
+// branch, since a leftover checkout of another repo or branch would get the leg's pushes.
 func AddWorktree(ctx context.Context, src, dst, branch string, base gitx.Base) (bool, error) {
 	if isRepo(dst) {
-		return false, nil
+		if sameRepo(ctx, src, dst) && gitx.CurrentBranch(ctx, dst) == branch {
+			return false, nil
+		}
+		return false, fmt.Errorf("%s already holds another checkout: move it aside first", dst)
 	}
 	var args []string
 	created := true
@@ -104,6 +108,16 @@ func AddWorktree(ctx context.Context, src, dst, branch string, base gitx.Base) (
 		return false, err
 	}
 	return created, nil
+}
+
+func sameRepo(ctx context.Context, src, dst string) bool {
+	common, err := gitx.Run(ctx, dst, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return false
+	}
+	want, _ := filepath.EvalSymlinks(filepath.Join(src, ".git"))
+	got, _ := filepath.EvalSymlinks(common)
+	return got != "" && got == want
 }
 
 // List returns every <root>/<vendor>/<repo> clone, skipping dot dirs.
