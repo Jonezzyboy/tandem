@@ -325,7 +325,8 @@
           <div class="part-wrap" role="listitem">
             <button class="change part-row" class:active={currentChange === p.id} class:done={p.merged}
               onclick={() => { if (!justDragged) navigate({ name: 'change', id: p.id }) }} title="{p.id} · {p.headline}">
-              <span class="num mono">{p.part}</span>
+              <span class="num mono"><span class="n">{p.part}</span>{#if p.merged}<svg class="tick" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2"
+                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2l2.2 2.2 4.8-5" /></svg>{/if}</span>
               <span class="title">{p.title || p.id}</span>
               {#if p.checkedOut}<span class="live" title="Checked out in every repo" aria-label="checked out"></span>{/if}
               <span class="dot {partState(p)}" role="img" aria-label={STATES[partState(p)]}></span>
@@ -582,6 +583,7 @@
   .dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; }
   .num { flex-shrink: 0; width: 16px; text-align: right; font-size: 12px; color: var(--muted); }
   .part-row.active .num { color: var(--accent-text); }
+  .tick { display: none; }
   .merged-fold {
     align-self: flex-start; margin: 0 0 2px 22px; padding: 2px 6px;
     border: 0; border-radius: 6px; background: none; font-size: 12px; color: var(--muted); cursor: pointer;
@@ -681,6 +683,17 @@
   }
   :global(html[data-theme='brutal']) nav .stack.open .part-row.done .num {
     background: var(--ok-bg);
+  }
+  /* A merged part's marker shows a tick; its number stays for screen readers. */
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.done .num .n {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.done .tick {
+    display: block;
   }
   :global(html[data-theme='brutal']) nav .stack.open .part-row.active .num {
     background: var(--line);
