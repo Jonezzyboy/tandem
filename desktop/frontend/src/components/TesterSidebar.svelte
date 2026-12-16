@@ -193,4 +193,24 @@
   .mode { color: var(--ok-text); }
   .gear { width: 34px; height: 34px; }
   .gear.active { background: var(--selected); color: var(--text); }
+  /* Tester sidebar: the "Testing now" cards. */
+  :global(html[data-theme='brutal']) nav :is(.now, .many) {
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .now.active {
+    box-shadow: inset 0 0 0 2px var(--line), 4px 4px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .now:has(> .now-open:active) {
+    transform: translate(2px, 2px);
+    box-shadow: 2px 2px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .many .row + .row {
+    border-top: 2px solid var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .idle {
+    border: 2px dashed var(--line);
+    border-radius: 8px;
+  }
 </style>

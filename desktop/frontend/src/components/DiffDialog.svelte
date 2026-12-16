@@ -221,4 +221,10 @@
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .body { border: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .code { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .viewed-bar {
+    height: 10px;
+    border: 2px solid var(--line);
+    border-radius: 0;
+    background: #fff;
+  }
 </style>

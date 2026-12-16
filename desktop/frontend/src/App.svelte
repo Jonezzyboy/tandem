@@ -173,4 +173,13 @@
   @media (prefers-reduced-motion: reduce) {
     .toast { transition: opacity 200ms var(--ease-out); }
   }
+  :global(html[data-theme='brutal']) .toast {
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    color: var(--line);
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) .toast .toast-close:hover:not(:disabled) {
+    background: #fff;
+  }
 </style>

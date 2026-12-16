@@ -630,4 +630,74 @@
   .gear.active { background: var(--selected); color: var(--text); }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .update { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
+  /* Room for the active row's shadow inside an open stack's border. */
+  :global(html[data-theme='brutal']) nav .stack.open {
+    padding: 6px 8px 8px 6px;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open > .stack-head {
+    padding-left: 3px;
+  }
+  /* Room for the active row's shadow inside the scrolling list, which clips its overflow. */
+  :global(html[data-theme='brutal']) nav .grow-list {
+    margin-right: -4px;
+    padding: 0 4px 4px 0;
+  }
+  :global(html[data-theme='brutal']) nav .quick-switch {
+    z-index: 2;
+    right: 9px;
+    bottom: 9px;
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--line);
+    box-shadow: 2px 2px 0 var(--line);
+    transition: opacity 120ms, transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  }
+  :global(html[data-theme='brutal']) nav .quick-switch:hover:not(:disabled) {
+    background: var(--raised);
+    box-shadow: 3px 3px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .quick-switch:active:not(:disabled) {
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+  :global(html[data-theme='brutal']) nav .parts-toggle {
+    height: 22px;
+    padding: 0 4px 0 6px;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--text);
+    font-weight: 700;
+    box-shadow: 2px 2px 0 var(--line);
+    transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  }
+  :global(html[data-theme='brutal']) nav .parts-toggle .chevron {
+    color: var(--text);
+  }
+  :global(html[data-theme='brutal']) nav .parts-toggle:hover {
+    border-color: var(--line);
+    box-shadow: 3px 3px 0 var(--line);
+  }
+  /* Pressed while its stack is open, as an open menu's button stays pressed. */
+  :global(html[data-theme='brutal']) nav .parts-toggle:is(:active, [aria-expanded='true']) {
+    background: var(--selected);
+    transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    :global(html[data-theme='brutal']) nav :is(.quick-switch, .parts-toggle):hover:not(:disabled, :active, [aria-expanded='true']) {
+      transform: translate(-1px, -1px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(html[data-theme='brutal']) nav :is(.quick-switch, .parts-toggle) {
+      transition: box-shadow 120ms ease;
+    }
+    :global(html[data-theme='brutal']) nav :is(.quick-switch, .parts-toggle):is(:hover, :active, [aria-expanded='true']):not(:disabled) {
+      transform: none;
+    }
+  }
 </style>

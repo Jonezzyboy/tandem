@@ -203,4 +203,17 @@
   .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .grow { flex: 1; min-width: 200px; }
   .reason { width: auto; }
+  /* Review threads: one outlined list, each PR's threads as flat outlined cards inside it. */
+  :global(html[data-theme='brutal']) .leg-list {
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 4px 4px 0 var(--line);
+  }
+  :global(html[data-theme='brutal']) .leg-list > .leg + .leg {
+    border-top: 2px solid var(--line);
+  }
+  :global(html[data-theme='brutal']) :is(.thread, .thread > .hunk) {
+    border: 2px solid var(--line);
+    border-radius: 6px;
+  }
 </style>
