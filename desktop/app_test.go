@@ -234,14 +234,10 @@ func TestEditorCommand(t *testing.T) {
 	}
 }
 
-func TestEditorSettingsDefaultsAndMigration(t *testing.T) {
+func TestEditorSettingsDefaults(t *testing.T) {
 	d := defaultSettings()
 	if d.Editors["go"] != "goland" || d.Editors["php"] != "phpstorm" || d.Editors["js"] != "webstorm" || d.Editors["other"] != "cmd:" {
 		t.Errorf("defaults = %v", d.Editors)
-	}
-	old := normalize(Settings{Editor: "  zed  "})
-	if old.Editors["other"] != "cmd:zed" || old.Editor != "" || old.Editors["go"] != "goland" {
-		t.Errorf("migration = %+v", old)
 	}
 	kept := normalize(Settings{Editors: map[string]string{"go": "vscode"}})
 	if kept.Editors["go"] != "vscode" || kept.Editors["php"] != "phpstorm" {

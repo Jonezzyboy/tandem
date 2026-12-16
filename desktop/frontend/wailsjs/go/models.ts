@@ -1396,7 +1396,6 @@ export namespace main {
 	export class TesterSettings {
 	    statuses: string[];
 	    cloneMissing: boolean;
-	    readyStatus?: string;
 	    alsoBuild: AlsoBuild[];
 	
 	    static createFrom(source: any = {}) {
@@ -1407,7 +1406,6 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.statuses = source["statuses"];
 	        this.cloneMissing = source["cloneMissing"];
-	        this.readyStatus = source["readyStatus"];
 	        this.alsoBuild = this.convertValues(source["alsoBuild"], AlsoBuild);
 	    }
 	
@@ -1434,7 +1432,6 @@ export namespace main {
 	    appIcon: string;
 	    keys: Record<string, string>;
 	    editors: Record<string, string>;
-	    editor?: string;
 	    mergeMethod: string;
 	    draftPRs: boolean;
 	    triage: triage.Config;
@@ -1456,7 +1453,6 @@ export namespace main {
 	        this.appIcon = source["appIcon"];
 	        this.keys = source["keys"];
 	        this.editors = source["editors"];
-	        this.editor = source["editor"];
 	        this.mergeMethod = source["mergeMethod"];
 	        this.draftPRs = source["draftPRs"];
 	        this.triage = this.convertValues(source["triage"], triage.Config);
