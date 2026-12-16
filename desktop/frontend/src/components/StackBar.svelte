@@ -26,7 +26,8 @@
     {#if gap}<li class="gap muted" aria-hidden="true">…</li>{/if}
     <li>
       <button class="sq mono {p.state}" aria-current={p.state === 'current' ? 'page' : undefined} onclick={() => go(p.id)}
-        aria-label="Part {p.n}: {p.title || p.branch}, {p.text}" title="{p.branch}{p.title ? ` · ${p.title}` : ''} · {p.text}">{p.n}</button>
+        aria-label="Part {p.n}: {p.title || p.branch}, {p.text}" title="{p.branch}{p.title ? ` · ${p.title}` : ''} · {p.text}"><span class="n">{p.n}</span>{#if p.state === 'merged'}<svg class="tick" width="12" height="12"
+          viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.2l2.2 2.2 4.8-5" /></svg>{/if}</button>
     </li>
   {/each}
 </ol>
@@ -79,21 +80,26 @@
   .dot.warn { background: var(--warn); }
   .dot.failing { background: var(--danger); }
 
-  /* Neo-brutal: outlined squares that lift on hover; the current part sits pressed in. */
+  .tick { display: none; }
+
+  /* Neo-brutal: the sidebar's part markers; merged shows a tick, the current part is solid. */
   :global(html[data-theme='brutal']) .squares { gap: 8px; }
   :global(html[data-theme='brutal']) .sq {
+    position: relative; box-sizing: border-box; width: 22px; height: 22px;
     border: 2px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--line); font-weight: 700;
-    box-shadow: 2px 2px 0 var(--line); transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+    transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
   }
   :global(html[data-theme='brutal']) .sq.merged { background: var(--ok-bg); }
+  :global(html[data-theme='brutal']) .sq.merged .n { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  :global(html[data-theme='brutal']) .sq.merged .tick { display: block; }
   :global(html[data-theme='brutal']) .sq.failing { background: var(--warn-bg); }
-  :global(html[data-theme='brutal']) .sq.current { background: var(--selected); color: var(--line); box-shadow: none; transform: translate(2px, 2px); }
+  :global(html[data-theme='brutal']) .sq.current { background: var(--line); color: var(--raised); }
   @media (hover: hover) and (pointer: fine) {
-    :global(html[data-theme='brutal']) .sq:not(.current):hover { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--line); }
+    :global(html[data-theme='brutal']) .sq:not(.current):hover { transform: translate(-1px, -1px); box-shadow: 2px 2px 0 var(--line); }
   }
-  :global(html[data-theme='brutal']) .sq:active:not(.current) { transform: translate(2px, 2px); box-shadow: none; }
+  :global(html[data-theme='brutal']) .sq:active:not(.current) { transform: none; box-shadow: none; }
   @media (prefers-reduced-motion: reduce) {
     :global(html[data-theme='brutal']) .sq { transition: box-shadow 120ms ease; }
-    :global(html[data-theme='brutal']) .sq:is(:hover, :active, .current) { transform: none; }
+    :global(html[data-theme='brutal']) .sq:is(:hover, :active) { transform: none; }
   }
 </style>
