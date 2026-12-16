@@ -203,7 +203,8 @@ func (a *App) StartTrain(id, method string) error {
 	if saveErr := a.store.SavePRs(c); saveErr != nil && err == nil {
 		err = saveErr
 	}
-	go a.refresh(id, true)
+	// While the train is still registered, so its own merges aren't notified again.
+	a.refresh(id, true)
 	if errors.Is(err, context.Canceled) {
 		return errors.New("train stopped; merged legs stay merged, and running it again carries on")
 	}
