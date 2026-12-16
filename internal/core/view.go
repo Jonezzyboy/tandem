@@ -63,6 +63,10 @@ type LegView struct {
 	// Pins are Go requirements on merged upstream legs still to commit here.
 	Pins     []PinView `json:"pins,omitempty"`
 	Blockers []string  `json:"blockers"`
+	// Conflicts are the files a rebase onto Base would clash on.
+	Conflicts []string `json:"conflicts,omitempty"`
+	// ParentPart is the stack part whose branch this leg is based on.
+	ParentPart string `json:"parentPart,omitempty"`
 }
 
 type PRView struct {
@@ -130,6 +134,7 @@ func BuildView(c *change.Change, g Graph, graphErr error, states []LegState, rem
 			Branch: s.Branch, Current: s.Status.Current, OnBranch: s.OnBranch(),
 			Base: s.Leg.Base, BaseRef: s.Leg.BaseRef, Level: g.Levels[s.Leg.Repo],
 			Ahead: s.Status.Ahead, Behind: s.Status.Behind, Dirty: s.Status.Dirty, Blockers: []string{},
+			Conflicts: s.Conflicts,
 		}
 		if s.StatusErr != nil {
 			lv.LocalError = FirstLine(s.StatusErr.Error())
