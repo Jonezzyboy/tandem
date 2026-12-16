@@ -844,6 +844,22 @@ html[data-theme='brutal'] .palette .item[aria-selected='true'] .kind {
 html[data-theme='brutal'] :is(.tag, .pill:not(.skip)) {
   border: 2px solid var(--line);
 }
+/* Flat, small and shadowless, so a status label never reads as a button. */
+html[data-theme='brutal'] .pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font: 700 11px/1.5 var(--mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+html[data-theme='brutal'] .pill.open {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+html[data-theme='brutal'] .pill.blocked {
+  background: var(--warn-bg);
+}
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   html[data-theme='brutal'] :is(.btn, .picker-trigger, nav .quick-switch, nav .parts-toggle, .theme, .modes .mode, .app-icon):hover:not(:disabled, :active, [aria-expanded='true']) {
     transform: translate(-1px, -1px);
