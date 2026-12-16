@@ -490,7 +490,12 @@ html[data-theme='brutal'] .input::placeholder { font-weight: 500; }
 html[data-theme='brutal'] :is(.btn, .picker-trigger) {
   transition: transform 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
+/* Flat and grey, keeping the solid outline a faded one would lose. */
 html[data-theme='brutal'] .btn:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--line) 12%, var(--bg));
+  color: color-mix(in srgb, var(--line) 50%, var(--bg));
+  border-color: var(--line);
   box-shadow: none;
 }
 html[data-theme='brutal'] :is(.btn, .picker-trigger):hover:not(:disabled) {

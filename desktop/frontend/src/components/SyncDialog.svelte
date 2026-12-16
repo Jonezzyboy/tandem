@@ -34,7 +34,7 @@
   {#if !plan}
     <p class="muted small fetching"><Icon name="running" size={14} spin />Fetching every leg to see what's new…</p>
   {:else}
-    <ul class="legs">
+    <ul class="rebases">
       {#each plan as p (p.leg)}
         <li>
           <div class="leg-head">
@@ -74,8 +74,8 @@
   .small { font-size: 12.5px; }
   .lead { margin: 0; font-size: 13.5px; line-height: 1.55; }
   .fetching { display: flex; align-items: center; gap: 8px; margin: 0; }
-  .legs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-  .legs li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
+  .rebases { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .rebases > li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); display: flex; flex-direction: column; gap: 8px; }
   .leg-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
   .strong { font-weight: 500; }
   .cmds { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--nav); font-size: 12px; color: var(--text-2); white-space: pre-wrap; }
@@ -83,4 +83,7 @@
   .conflicts li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
   .conflicts .mono { color: var(--text); }
   .foot { display: flex; justify-content: flex-end; gap: 10px; }
+
+  :global(html[data-theme='brutal']) .rebases > li { border: 2px solid var(--line); border-radius: 8px; background: var(--raised); }
+  :global(html[data-theme='brutal']) :is(.cmds, .conflicts) { border: 2px solid var(--line); border-radius: 6px; }
 </style>
