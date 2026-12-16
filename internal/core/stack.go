@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -288,8 +289,10 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 		return fail(FirstLine(err.Error()))
 	}
 	defer done()
-	if _, err := gitx.Run(ctx, work, "rebase", "--quiet", "--onto", baseRef, oldTip); err != nil {
-		gitx.Run(context.WithoutCancel(ctx), work, "rebase", "--abort")
+	if err := gitx.Rebase(ctx, work, "--onto", baseRef, oldTip); err != nil {
+		if errors.Is(err, gitx.ErrRebasing) {
+			return fail(err.Error())
+		}
 		if ctx.Err() != nil {
 			return fail("stopped moving onto " + base)
 		}
