@@ -60,6 +60,9 @@ func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
 		t.Errorf("third part named %q", n)
 	}
 
+	if CanMoveUp(ctx, part, []*change.Change{c}) {
+		t.Fatal("can move up before the parent merged")
+	}
 	if moved := MoveUp(ctx, part, []*change.Change{c}, false); len(moved) != 0 {
 		t.Fatalf("moved before the parent merged: %+v", moved)
 	}
@@ -70,6 +73,9 @@ func TestPartStacksOnParentAndMovesUpOnceItMerges(t *testing.T) {
 	run(t, proto.Dir(), "git", "commit", "--quiet", "-m", "DEV-1 squashed")
 	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "main")
 	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+	if !CanMoveUp(ctx, part, []*change.Change{c}) {
+		t.Fatal("can't move up once the parent merged")
+	}
 
 	run(t, proto.Dir(), "git", "switch", "--quiet", "DEV-1-2")
 	f.commit(*pl, "local.txt", "not pushed")

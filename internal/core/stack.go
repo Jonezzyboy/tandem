@@ -213,22 +213,38 @@ func MoveUp(ctx context.Context, c *change.Change, ancestors []*change.Change, e
 	var out []MoveResult
 	for i := range c.Legs {
 		l := &c.Legs[i]
-		at := slices.IndexFunc(ancestors, func(a *change.Change) bool { return a.HasBranch(l.Base) })
-		if at < 0 {
-			continue
+		if pl, tip := mergedParent(ctx, l, ancestors); pl != nil {
+			out = append(out, moveLeg(ctx, c, l, tip, pl.Base, pl.BaseRef, explicit))
 		}
-		parent := ancestors[at]
-		pl, err := parent.Leg(l.Repo)
-		if err != nil || pl.Repo != l.Repo {
-			continue
-		}
-		pr, err := ViewPR(ctx, parent, pl)
-		if err != nil || pr == nil || pr.State != "MERGED" || pr.HeadRefOid == "" {
-			continue
-		}
-		out = append(out, moveLeg(ctx, c, l, pr.HeadRefOid, pl.Base, pl.BaseRef, explicit))
 	}
 	return out
+}
+
+// CanMoveUp reports whether MoveUp has a leg to move, touching nothing.
+func CanMoveUp(ctx context.Context, c *change.Change, ancestors []*change.Change) bool {
+	return slices.ContainsFunc(c.Legs, func(l change.Leg) bool {
+		pl, _ := mergedParent(ctx, &l, ancestors)
+		return pl != nil
+	})
+}
+
+// mergedParent finds the ancestor leg l sits on, when that leg's PR has
+// merged, with the merged branch tip.
+func mergedParent(ctx context.Context, l *change.Leg, ancestors []*change.Change) (*change.Leg, string) {
+	at := slices.IndexFunc(ancestors, func(a *change.Change) bool { return a.HasBranch(l.Base) })
+	if at < 0 {
+		return nil, ""
+	}
+	parent := ancestors[at]
+	pl, err := parent.Leg(l.Repo)
+	if err != nil || pl.Repo != l.Repo {
+		return nil, ""
+	}
+	pr, err := ViewPR(ctx, parent, pl)
+	if err != nil || pr == nil || pr.State != "MERGED" || pr.HeadRefOid == "" {
+		return nil, ""
+	}
+	return pl, pr.HeadRefOid
 }
 
 // conflicted holds the moves (repo, branch tip, old base tip, new base tip)

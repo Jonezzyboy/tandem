@@ -467,6 +467,10 @@ func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.Cha
 // reporting each outcome once. It skips while an operation or train holds the
 // change or checks run.
 func (a *App) moveUp(ctx context.Context, id string) {
+	// The PR lookups run unlocked, so a user action isn't refused as busy meanwhile.
+	if c, err := a.store.Load(id); err != nil || c.Parent == "" || !core.CanMoveUp(ctx, c, core.Ancestors(a.store, c)) {
+		return
+	}
 	lock := a.opLock(id)
 	if !lock.TryLock() {
 		return
