@@ -5,11 +5,13 @@ const busyPrefix = 'Tandem is busy with '
 // run again once the change frees.
 export class BusyError extends Error {
   change: string
+  action: string
   retry: () => Promise<unknown>
 
-  constructor(message: string, change: string, retry: () => Promise<unknown>) {
+  constructor(message: string, change: string, action: string, retry: () => Promise<unknown>) {
     super(message)
     this.change = change
+    this.action = action
     this.retry = retry
   }
 }
@@ -26,7 +28,29 @@ export function retryable<T extends object>(fns: T): T {
     return out.catch((e: unknown) => {
       const text = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
       const change = changeOf(args[0])
-      throw text.startsWith(busyPrefix) && change ? new BusyError(text, change, call) : e
+      throw text.startsWith(busyPrefix) && change ? new BusyError(text, change, name, call) : e
     })
   }])) as T
+}
+
+const labels: Record<string, string> = {
+  switchTo: 'Switching branches', sync: 'Sync', undoSync: 'Undoing the sync', publishPRs: 'Publishing PRs',
+  pin: 'Pinning Go modules', commitPins: 'Commit & push', startTrain: 'The merge train', check: 'Checks', pushLeg: 'The push',
+}
+
+function label(action: string): string {
+  if (labels[action]) return labels[action]
+  const words = action.replace(/([A-Z])/g, ' $1').toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+// queuedSummary says how an action run from the queue went, naming the first
+// repo it failed in when its result is per repo.
+export function queuedSummary(action: string, after: string, result: unknown): { text: string; ok: boolean } {
+  const head = `${label(action)} ran once ${after} finished`
+  const legs = Array.isArray(result) ? (result as { leg?: string; ok?: boolean; message?: string }[]) : []
+  const failed = legs.filter((l) => l.ok === false)
+  if (!failed.length) return { text: head, ok: true }
+  const first = failed[0]
+  return { text: `${head}, but ${failed.length} of ${legs.length} repos didn't: ${first.leg}: ${first.message}`, ok: false }
 }

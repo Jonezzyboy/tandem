@@ -37,7 +37,7 @@ export interface Install {
   version: string
 }
 
-export type NotifyKind = 'ci' | 'review' | 'merged' | 'pins' | 'train' | 'requests'
+export type NotifyKind = 'ci' | 'review' | 'merged' | 'pins' | 'train' | 'requests' | 'queued'
 
 export const notifyKinds: { id: NotifyKind; label: string }[] = [
   { id: 'ci', label: 'CI on your PRs fails, or passes after running' },
@@ -46,6 +46,7 @@ export const notifyKinds: { id: NotifyKind; label: string }[] = [
   { id: 'pins', label: 'An upstream merged and go.mod was updated for you' },
   { id: 'train', label: 'The merge train finishes or stops' },
   { id: 'requests', label: 'Someone requests your review' },
+  { id: 'queued', label: 'An action you queued with Run when free has run' },
 ]
 
 export interface TriageSettings {
@@ -151,7 +152,7 @@ export const prefs = $state({
     mode: 'developer',
     tester: { statuses: [], cloneMissing: true, alsoBuild: [] },
     roots: [],
-    notify: { ci: true, review: true, merged: true, pins: true, train: true, requests: true },
+    notify: { ci: true, review: true, merged: true, pins: true, train: true, requests: true, queued: true },
     setupSeen: true,
     autoUpdate: false,
   } as Settings,

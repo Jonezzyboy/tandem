@@ -162,6 +162,10 @@ export function NotificationStatus() {
   return window['go']['main']['App']['NotificationStatus']();
 }
 
+export function NotifyQueued(arg1, arg2) {
+  return window['go']['main']['App']['NotifyQueued'](arg1, arg2);
+}
+
 export function OpenEditor(arg1) {
   return window['go']['main']['App']['OpenEditor'](arg1);
 }

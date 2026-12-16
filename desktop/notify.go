@@ -20,9 +20,16 @@ const (
 	notifyPins     = "pins"
 	notifyTrain    = "train"
 	notifyRequests = "requests"
+	notifyQueued   = "queued"
 )
 
-var notifyKinds = []string{notifyCI, notifyReview, notifyMerged, notifyPins, notifyTrain, notifyRequests}
+var notifyKinds = []string{notifyCI, notifyReview, notifyMerged, notifyPins, notifyTrain, notifyRequests, notifyQueued}
+
+// NotifyQueued reports an action the user queued behind another, once it has
+// run, unless its change is on screen.
+func (a *App) NotifyQueued(id, body string) {
+	a.notify(Note{Kind: notifyQueued, Change: id, Body: body})
+}
 
 // Note is one notification. Change is the change it opens, "" for the Inbox.
 type Note struct {

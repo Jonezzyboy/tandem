@@ -1,5 +1,5 @@
 import { api, errorText, on } from './api'
-import { BusyError } from './busy'
+import { BusyError, queuedSummary } from './busy'
 import { prefs, saveSettings } from './settings.svelte'
 import { group, landed } from './stacks'
 import type { Activity, ChangeSummary, ChangeView, CheckEvent, CleanItem, Inbox, Route, TrainEvent, TrainRun } from './types'
@@ -24,6 +24,8 @@ export const app = $state({
   // busy is what holds each change, and queued its actions waiting to run.
   busy: {} as Record<string, string>,
   queued: {} as Record<string, number>,
+  // notice is a passing outcome toast, such as a queued action finishing.
+  notice: null as { text: string; ok: boolean } | null,
 })
 
 // activeEntries are the changes still in flight, a stack as one entry, in the
@@ -137,15 +139,26 @@ export function fail(e: unknown) {
   app.retry = e instanceof BusyError ? e : null
 }
 
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+export function notice(n: { text: string; ok: boolean }) {
+  app.notice = n
+  clearTimeout(noticeTimer)
+  noticeTimer = setTimeout(() => (app.notice = null), 8000)
+}
+
 export async function runWhenFree() {
   const r = app.retry
   if (!r) return
   app.error = ''
   app.retry = null
   app.queued[r.change] = (app.queued[r.change] ?? 0) + 1
+  const after = app.busy[r.change] || 'the other action'
   try {
     await api.waitFree(r.change)
-    await r.retry()
+    const outcome = queuedSummary(r.action, after, await r.retry())
+    notice(outcome)
+    api.notifyQueued(r.change, outcome.text).catch(() => {})
   } catch (e) {
     fail(e)
   } finally {
