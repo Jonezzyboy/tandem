@@ -1354,3 +1354,24 @@ func TestTrainPreflightBlocksAForecastConflict(t *testing.T) {
 		}
 	}
 }
+
+func TestTrainPreflightBlocksCommitsAfterAMergedPR(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	proto.PR = 1
+	head := run(t, proto.Dir(), "git", "rev-parse", "DEV-1")
+	f.mergedPR("proto", 1, head)
+	prJSON, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.json"))
+	write(t, filepath.Join(f.ghDir, "proto.json"), strings.Replace(string(prJSON), "__HEAD__", head, 1), 0o644)
+	f.commit(*proto, "late.txt", "late")
+	g, _ := BuildGraph(c)
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		if tc.Leg.Repo != proto.Repo {
+			continue
+		}
+		if tc.Merged || !slices.Contains(tc.Problems, "has commits after merged PR #1: publish them first") {
+			t.Errorf("proto = merged %v, problems %q", tc.Merged, tc.Problems)
+		}
+	}
+}

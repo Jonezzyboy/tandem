@@ -100,22 +100,11 @@ func LinkGo(ctx context.Context, s *Session) map[string]string {
 	}
 	for m := range involved {
 		r := &s.Repos[m.repo]
-		if !slices.Contains(r.GoClean, m.dir) && manifestsClean(ctx, r.Dir, m.dir) {
+		if !slices.Contains(r.GoClean, m.dir) && gitx.PathsClean(ctx, r.Dir, gitx.GoManifests(m.dir)...) {
 			r.GoClean = append(r.GoClean, m.dir)
 		}
 	}
 	return notes
-}
-
-// manifestsClean reports whether go.mod and go.sum in dir (relative to the
-// repo) match HEAD.
-func manifestsClean(ctx context.Context, repo, dir string) bool {
-	out, err := gitx.Run(ctx, repo, append([]string{"status", "--porcelain", "--"}, manifestPaths(dir)...)...)
-	return err == nil && out == ""
-}
-
-func manifestPaths(dir string) []string {
-	return []string{path.Join(filepath.ToSlash(dir), "go.mod"), path.Join(filepath.ToSlash(dir), "go.sum")}
 }
 
 // unlinkGo removes the go.work files LinkGo wrote in r and stashes changes to
@@ -129,10 +118,10 @@ func unlinkGo(ctx context.Context, r Repo) ([]string, error) {
 	}
 	var restored []string
 	for _, d := range r.GoClean {
-		if manifestsClean(ctx, r.Dir, d) {
+		if gitx.PathsClean(ctx, r.Dir, gitx.GoManifests(d)...) {
 			continue
 		}
-		changed, err := gitx.Run(ctx, r.Dir, append([]string{"diff", "--name-only", "HEAD", "--"}, manifestPaths(d)...)...)
+		changed, err := gitx.Run(ctx, r.Dir, append([]string{"diff", "--name-only", "HEAD", "--"}, gitx.GoManifests(d)...)...)
 		if err != nil {
 			return restored, err
 		}

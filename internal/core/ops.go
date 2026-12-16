@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -122,8 +123,13 @@ func syncLeg(ctx context.Context, c *change.Change, l *change.Leg, dryRun bool) 
 	if err != nil {
 		return res(FirstLine(err.Error()), false)
 	}
-	if _, err := gitx.Run(ctx, dir, "rebase", "--quiet", l.BaseRef); err != nil {
-		gitx.Run(context.WithoutCancel(ctx), dir, "rebase", "--abort")
+	if err := gitx.Rebase(ctx, dir, l.BaseRef); err != nil {
+		switch {
+		case errors.Is(err, gitx.ErrRebasing):
+			return res(err.Error(), false)
+		case ctx.Err() != nil:
+			return res("stopped rebasing onto "+l.BaseRef+": left unchanged", false)
+		}
 		return res("conflict rebasing onto "+l.BaseRef+": left unchanged, rebase by hand", false)
 	}
 	after, _ := gitx.Run(ctx, dir, "rev-parse", "HEAD")

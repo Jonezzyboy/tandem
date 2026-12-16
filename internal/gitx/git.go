@@ -28,6 +28,34 @@ func Run(ctx context.Context, dir string, args ...string) (string, error) {
 	return strings.TrimRight(stdout.String(), "\n"), nil
 }
 
+// GoManifests are go.mod and go.sum in dir, relative to the repo.
+func GoManifests(dir string) []string {
+	return []string{filepath.Join(dir, "go.mod"), filepath.Join(dir, "go.sum")}
+}
+
+// PathsClean reports whether paths in repo have no uncommitted changes.
+func PathsClean(ctx context.Context, repo string, paths ...string) bool {
+	out, err := Run(ctx, repo, append([]string{"status", "--porcelain", "--"}, paths...)...)
+	return err == nil && out == ""
+}
+
+// ErrRebasing is a rebase refused because one is already in progress.
+var ErrRebasing = errors.New("a rebase is already in progress here: finish or abort it first")
+
+// Rebase runs git rebase and aborts it if it stops part-way. A rebase already
+// in progress is the user's, so it is left alone.
+func Rebase(ctx context.Context, dir string, args ...string) error {
+	_, err := Run(ctx, dir, append([]string{"rebase", "--quiet"}, args...)...)
+	switch {
+	case err == nil:
+		return nil
+	case strings.Contains(err.Error(), "already a rebase-"):
+		return ErrRebasing
+	}
+	Run(context.WithoutCancel(ctx), dir, "rebase", "--abort")
+	return err
+}
+
 func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
 	// Background refreshes run git status; its optional index.lock would make

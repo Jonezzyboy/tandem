@@ -85,8 +85,12 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 	SortByLevel(states, g.Levels)
 	merged := map[string]bool{}
 	mergedSHA := map[string]string{}
+	// A merged PR whose branch has moved on leaves those commits to merge.
+	movedOn := map[string]bool{}
 	for _, s := range states {
-		if s.PR != nil && s.PR.State == "MERGED" {
+		if s.PR != nil && s.PR.State == "MERGED" && !landed(ctx, s.Leg, c.BranchOf(s.Leg), s.PR.HeadRefOid) {
+			movedOn[s.Leg.Repo] = true
+		} else if s.PR != nil && s.PR.State == "MERGED" {
 			merged[s.Leg.Repo] = true
 			mergedSHA[s.Leg.Repo] = s.PR.MergeSHA()
 		}
@@ -122,6 +126,8 @@ func TrainPreflight(ctx context.Context, c *change.Change, g Graph) []TrainCheck
 		case s.PR == nil:
 			tc.Problems = append(tc.Problems, "no PR")
 		case tc.Merged:
+		case movedOn[s.Leg.Repo]:
+			tc.Problems = append(tc.Problems, fmt.Sprintf("has commits after merged PR #%d: publish them first", s.PR.Number))
 		case s.PR.State != "OPEN":
 			tc.Problems = append(tc.Problems, "PR closed without merging")
 		default:

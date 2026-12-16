@@ -2,6 +2,7 @@ package gitx
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,5 +75,33 @@ func TestStatusOfCountsTrackedChangesOnly(t *testing.T) {
 	}
 	if err := Switch(ctx, dir, "main"); err == nil {
 		t.Error("switched away with an uncommitted edit")
+	}
+}
+
+func TestRebaseAbortsOnlyItsOwnRebase(t *testing.T) {
+	ctx := context.Background()
+	dir := repo(t, "main")
+	git(t, dir, "switch", "--quiet", "-c", "DEV-1")
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("ours"), 0o644)
+	git(t, dir, "commit", "--quiet", "-am", "ours")
+	git(t, dir, "switch", "--quiet", "main")
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("theirs"), 0o644)
+	git(t, dir, "commit", "--quiet", "-am", "theirs")
+	git(t, dir, "switch", "--quiet", "DEV-1")
+	merging := filepath.Join(dir, ".git", "rebase-merge")
+
+	if err := Rebase(ctx, dir, "main"); err == nil || errors.Is(err, ErrRebasing) {
+		t.Fatalf("conflicting rebase = %v, want a conflict", err)
+	}
+	if _, err := os.Stat(merging); !os.IsNotExist(err) {
+		t.Fatal("its own conflicted rebase was left in progress")
+	}
+
+	exec.Command("git", "-C", dir, "rebase", "main").Run()
+	if err := Rebase(ctx, dir, "main"); !errors.Is(err, ErrRebasing) {
+		t.Fatalf("rebase over the user's = %v, want ErrRebasing", err)
+	}
+	if _, err := os.Stat(merging); err != nil {
+		t.Fatal("the user's rebase was aborted")
 	}
 }
