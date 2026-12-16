@@ -630,12 +630,72 @@
   .gear.active { background: var(--selected); color: var(--text); }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .update { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
-  /* Room for the active row's shadow inside an open stack's border. */
+  /* An open stack is one card: its head, then its parts on a numbered rail under a rule. */
   :global(html[data-theme='brutal']) nav .stack.open {
-    padding: 6px 8px 8px 6px;
+    padding: 0;
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 4px 4px 0 var(--line);
   }
+  /* Less the card's border, so its ID stays in line with folded rows. */
   :global(html[data-theme='brutal']) nav .stack.open > .stack-head {
-    padding-left: 3px;
+    padding-left: 8px;
+    border-radius: 6px 6px 0 0;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .segments {
+    display: none;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .parts {
+    gap: 8px;
+    padding: 8px;
+    border-top: 2px solid var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .merged-fold {
+    margin: 0 0 -2px 42px;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .part-row {
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+  /* Inside the card, so no shadow of its own; static, so the rail can pass over its fill. */
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.active {
+    position: static;
+    box-shadow: inset 0 0 0 2px var(--line);
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.active .title {
+    font-weight: 600;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .num {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--line);
+    border-radius: 6px;
+    background: var(--raised);
+    color: var(--line);
+    font-weight: 700;
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.done .num {
+    background: var(--ok-bg);
+  }
+  :global(html[data-theme='brutal']) nav .stack.open .part-row.active .num {
+    background: var(--line);
+    color: var(--raised);
+  }
+  /* The rail: each part joins its marker's centre to the next one's, across the 8px gap. */
+  :global(html[data-theme='brutal']) nav .stack.open .part-wrap:not(:last-child)::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 20px;
+    width: 2px;
+    height: calc(100% + 8px);
+    background: var(--line);
+    pointer-events: none;
   }
   /* Room for the active row's shadow inside the scrolling list, which clips its overflow. */
   :global(html[data-theme='brutal']) nav .grow-list {
@@ -681,10 +741,13 @@
     border-color: var(--line);
     box-shadow: 3px 3px 0 var(--line);
   }
-  /* Pressed while its stack is open, as an open menu's button stays pressed. */
-  :global(html[data-theme='brutal']) nav .parts-toggle:is(:active, [aria-expanded='true']) {
-    background: var(--selected);
+  :global(html[data-theme='brutal']) nav .parts-toggle:active {
     transform: translate(2px, 2px);
+    box-shadow: none;
+  }
+  /* Pressed while its stack is open, but unshifted, so it stays in line with the ID. */
+  :global(html[data-theme='brutal']) nav .parts-toggle[aria-expanded='true'] {
+    background: var(--selected);
     box-shadow: none;
   }
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
