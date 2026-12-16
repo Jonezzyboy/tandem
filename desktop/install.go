@@ -114,13 +114,10 @@ func (a *App) UpdateReady() string {
 }
 
 // RestartToUpdate reopens the app on the installed update. It refuses while
-// a merge train runs, since quitting would stop it part-way.
+// an action runs, since quitting would stop it part-way.
 func (a *App) RestartToUpdate() error {
-	a.mu.Lock()
-	trains := len(a.trains)
-	a.mu.Unlock()
-	if trains > 0 {
-		return errors.New("a merge train is running: restart once it finishes")
+	if w := a.stillWorking(); w != "" {
+		return errors.New("Tandem is busy with " + w + ": restart once it finishes")
 	}
 	if a.testBusy.Load() > 0 {
 		return errors.New("testing is switching repos: restart once it finishes")

@@ -98,6 +98,19 @@ func (a *App) Busy() []Busy {
 	return out
 }
 
+// stillWorking names the action quitting now would cut off part-way, or "".
+func (a *App) stillWorking() string {
+	if b := a.Busy(); len(b) > 0 {
+		return b[0].What + " on " + b[0].Change
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.installing {
+		return "installing the update"
+	}
+	return ""
+}
+
 var errChecking = errors.New("local checks are running in this change: try again once they finish")
 
 // claimFiles is claim for actions that rewrite the repos' files, which

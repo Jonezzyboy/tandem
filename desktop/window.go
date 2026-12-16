@@ -113,6 +113,19 @@ func (a *App) beforeClose(ctx context.Context) bool {
 		})
 		return true
 	}
+	if w := a.stillWorking(); w != "" {
+		choice, _ := runtime.MessageDialog(ctx, runtime.MessageDialogOptions{
+			Type:          runtime.QuestionDialog,
+			Title:         "Tandem is still busy with " + w,
+			Message:       "Quitting now stops it part-way, which can leave a repo mid-rebase.",
+			Buttons:       []string{"Wait", "Quit anyway"},
+			DefaultButton: "Wait",
+			CancelButton:  "Wait",
+		})
+		if choice != "Quit anyway" {
+			return true
+		}
+	}
 	// Builds run in their own process group, which would outlive the app.
 	a.stopBuilds("")
 	return a.rememberWindow(ctx)
