@@ -310,7 +310,7 @@
   let threadsOpen = $state(false)
   let undoLegs = $state<string[]>([])
   let undoing = $state(false)
-  const loadUndo = () => api.canUndoSync(id).then((l) => (undoLegs = l))
+  const loadUndo = () => api.canUndoSync(id).then((l) => (undoLegs = l)).catch(() => {})
 
   async function undoSync() {
     undoing = true
@@ -324,9 +324,9 @@
     }
   }
 
-  // Publishing ends the window in which a sync can be undone.
+  // Publishing ends the window in which a sync can be undone, and a queued sync opens one once the lock frees.
   $effect(() => {
-    if (!app.composer) loadUndo()
+    if (!app.composer && !app.busy[id]) loadUndo()
   })
 
   // Changes once a day, so the grouping below reruns at midnight rather than every tick of now.

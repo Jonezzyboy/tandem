@@ -35,7 +35,7 @@ export function retryable<T extends object>(fns: T): T {
 
 const labels: Record<string, string> = {
   switchTo: 'Switching branches', sync: 'Sync', undoSync: 'Undoing the sync', publishPRs: 'Publishing PRs',
-  pin: 'Pinning Go modules', commitPins: 'Commit & push', startTrain: 'The merge train', check: 'Checks', pushLeg: 'The push',
+  pin: 'Pinning Go modules', commitPins: 'Commit & push', check: 'Checks', pushLeg: 'The push',
 }
 
 function label(action: string): string {

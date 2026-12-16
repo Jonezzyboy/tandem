@@ -135,7 +135,7 @@
   const slackText = $derived(done ? slackMessage(ticketKey || view.titlePrefix, title, done.items) : '')
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape') onclose()
+    if (e.key === 'Escape' && !publishing) onclose()
   }
 
   const sharedStep = $derived(new Set((preview?.items ?? []).map((i) => i.level)).size < (preview?.items.length ?? 0))
@@ -154,12 +154,12 @@
 
 <svelte:window onkeydown={onKey} />
 
-<div class="scrim" role="presentation" onclick={onclose}></div>
+<div class="scrim" role="presentation" onclick={() => !publishing && onclose()}></div>
 <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="composer-title">
   <header class="top">
     <h2 id="composer-title">{done ? 'Published' : readying && !creating ? 'Mark PRs ready' : 'Publish PRs'}</h2>
     <span class="muted">{ticketKey || view.titlePrefix} · {view.legs.length} repo{plural(view.legs.length)}</span>
-    <button class="icon-btn close" aria-label="Close" onclick={onclose}><Icon name="close" /></button>
+    <button class="icon-btn close" aria-label="Close" disabled={publishing} onclick={onclose}><Icon name="close" /></button>
   </header>
 
   {#if done}
@@ -266,7 +266,7 @@
         <input type="checkbox" bind:checked={forceWithLease} />Push with --force-with-lease
       </label>
       <span class="grow"></span>
-      <button class="btn" onclick={onclose}>Cancel</button>
+      <button class="btn" disabled={publishing} onclick={onclose}>Cancel</button>
       <button class="btn primary"
               title="Pushes each leg with commits, opens missing PRs, then refreshes the Related PRs block"
               disabled={publishing || planning || acting.length === 0}

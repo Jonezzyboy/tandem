@@ -236,6 +236,8 @@
     if (problems.length) return
     note = ''
     files = []
+    // The page may have closed mid-record and kept these for the next visit.
+    unrecorded.delete(id)
     if (thenBack) await backToMain(res.message)
   }
 
