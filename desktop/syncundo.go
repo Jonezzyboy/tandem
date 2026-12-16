@@ -91,7 +91,7 @@ func (a *App) CanUndoSync(id string) []string {
 // git reset --keep so nothing uncommitted is lost. A leg that has moved on
 // since, by a new commit or a switch, is left alone.
 func (a *App) UndoSync(id string) ([]LegResult, error) {
-	unlock, err := a.claimFiles(id)
+	unlock, err := a.claimFiles(id, "undoing a sync")
 	if err != nil {
 		return nil, err
 	}

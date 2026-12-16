@@ -18,6 +18,8 @@ export function AppIcons():Promise<Array<main.AppIcon>>;
 
 export function BranchRepos(arg1:string):Promise<Array<main.BranchInfo>>;
 
+export function Busy():Promise<Array<main.Busy>>;
+
 export function CanUndoSync(arg1:string):Promise<Array<string>>;
 
 export function CancelTrain(arg1:string):Promise<void>;
@@ -211,5 +213,7 @@ export function Unlink(arg1:string,arg2:string,arg3:string):Promise<void>;
 export function UpdateReady():Promise<string>;
 
 export function Version():Promise<string>;
+
+export function WaitFree(arg1:string):Promise<void>;
 
 export function WindowActive(arg1:boolean):Promise<void>;

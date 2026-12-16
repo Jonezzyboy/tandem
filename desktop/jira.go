@@ -155,7 +155,7 @@ func (a *App) GuessTicket(branch string) JiraTicket {
 // SetTicket links change id to a Jira issue by link or key, or unlinks it
 // when link is empty.
 func (a *App) SetTicket(id, link string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "linking the ticket")
 	if err != nil {
 		return err
 	}

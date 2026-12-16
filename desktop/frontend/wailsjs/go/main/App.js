@@ -26,6 +26,10 @@ export function BranchRepos(arg1) {
   return window['go']['main']['App']['BranchRepos'](arg1);
 }
 
+export function Busy() {
+  return window['go']['main']['App']['Busy']();
+}
+
 export function CanUndoSync(arg1) {
   return window['go']['main']['App']['CanUndoSync'](arg1);
 }
@@ -412,6 +416,10 @@ export function UpdateReady() {
 
 export function Version() {
   return window['go']['main']['App']['Version']();
+}
+
+export function WaitFree(arg1) {
+  return window['go']['main']['App']['WaitFree'](arg1);
 }
 
 export function WindowActive(arg1) {

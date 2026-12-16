@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -34,6 +32,8 @@ const (
 	checkTimeout = 30 * time.Minute
 	// actionTimeout bounds a user action's git and gh, which hold the change's lock.
 	actionTimeout = 10 * time.Minute
+	// refreshTimeout bounds a refresh, background work under the lock included.
+	refreshTimeout = 45 * time.Second
 	// A focused change older than this gets a GitHub refresh straight away.
 	remoteStale = 20 * time.Second
 	inboxStale  = 60 * time.Second
@@ -55,6 +55,7 @@ type App struct {
 	focus    string
 	inflight map[string]bool
 	ops      map[string]*sync.Mutex
+	holders  map[string]string
 	inbox    *Inbox
 	inboxAt  time.Time
 	// reviewBase is the last complete review list, which new requests are found against.
@@ -108,6 +109,7 @@ func NewApp(store change.Store, roots []string) *App {
 		remoteAt:  map[string]time.Time{},
 		inflight:  map[string]bool{},
 		ops:       map[string]*sync.Mutex{},
+		holders:   map[string]string{},
 		trains:    map[string]context.CancelFunc{},
 		builds:    map[string]*runningBuild{},
 		goup:      map[string]string{},
@@ -145,427 +147,6 @@ func (a *App) loadCached() {
 			a.views[c.ID] = v
 		}
 	}
-}
-
-func (a *App) poll(ctx context.Context) {
-	go a.refreshAll()
-	local := time.NewTicker(localEvery)
-	remote := time.NewTicker(remoteEvery)
-	all := time.NewTicker(allEvery)
-	defer local.Stop()
-	defer remote.Stop()
-	defer all.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-local.C:
-			if id := a.focused(); id != "" {
-				go a.refresh(id, false)
-			}
-		case <-remote.C:
-			if id := a.focused(); id != "" {
-				go a.refresh(id, true)
-			}
-		case <-all.C:
-			go a.refreshAll()
-		}
-	}
-}
-
-func (a *App) refreshAll() {
-	all, err := a.store.List()
-	if err != nil {
-		a.emit("error", err.Error())
-	}
-	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
-	sem := make(chan struct{}, 6)
-	var wg sync.WaitGroup
-	a.mu.Lock()
-	views := maps.Clone(a.views)
-	a.mu.Unlock()
-	for _, c := range all {
-		// A merged PR can't change; opening the change still refreshes it.
-		if v, ok := views[c.ID]; ok && allMerged(v) {
-			continue
-		}
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			a.refresh(c.ID, true)
-		})
-	}
-	wg.Go(func() { a.fetchInbox() })
-	wg.Wait()
-}
-
-func (a *App) focused() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.focus
-}
-
-// begin claims key so the same refresh never runs twice at once.
-func (a *App) begin(key string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.inflight[key] {
-		return false
-	}
-	a.inflight[key] = true
-	return true
-}
-
-func (a *App) end(key string) {
-	a.mu.Lock()
-	delete(a.inflight, key)
-	a.mu.Unlock()
-}
-
-func (a *App) opLock(id string) *sync.Mutex {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.ops[id] == nil {
-		a.ops[id] = &sync.Mutex{}
-	}
-	return a.ops[id]
-}
-
-var errBusy = errors.New("Tandem is busy with this change (a merge train, another action or a background update): try again in a moment")
-
-// claim takes change id's lock for a user action, failing fast instead of
-// queueing behind a long holder such as a merge train and running late.
-func (a *App) claim(id string) (func(), error) {
-	lock := a.opLock(id)
-	if !lock.TryLock() {
-		return nil, errBusy
-	}
-	return lock.Unlock, nil
-}
-
-var errChecking = errors.New("local checks are running in this change: try again once they finish")
-
-// claimFiles is claim for actions that rewrite the repos' files, which
-// running checks would read half-changed.
-func (a *App) claimFiles(id string) (func(), error) {
-	unlock, err := a.claim(id)
-	if err != nil {
-		return nil, err
-	}
-	if a.isChecking(id) {
-		unlock()
-		return nil, errChecking
-	}
-	return unlock, nil
-}
-
-func (a *App) isChecking(id string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.checking[id]
-}
-
-// startChecks marks id's checks as running. Checks don't hold the change's
-// lock, so publishing and editing go on meanwhile; claimFiles refuses instead.
-func (a *App) startChecks(id string) (func(), error) {
-	unlock, err := a.claimFiles(id)
-	if err != nil {
-		return nil, err
-	}
-	defer unlock()
-	a.mu.Lock()
-	a.checking[id] = true
-	a.mu.Unlock()
-	return func() {
-		a.mu.Lock()
-		delete(a.checking, id)
-		a.mu.Unlock()
-	}, nil
-}
-
-func (a *App) refresh(id string, remote bool) {
-	key := id + ":local"
-	if remote {
-		key = id + ":remote"
-	}
-	if !a.begin(key) {
-		return
-	}
-	defer a.end(key)
-	// A change cleaned while a refresh was queued is simply gone.
-	if _, err := a.buildView(id, remote); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		a.emit("error", err.Error())
-	}
-}
-
-func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
-	start := time.Now()
-	ctx, cancel := context.WithTimeout(a.ctx, 45*time.Second)
-	defer cancel()
-	if remote {
-		a.moveUp(ctx, id)
-	}
-	c, err := a.store.Load(id)
-	if err != nil {
-		return core.ChangeView{}, err
-	}
-	g, graphErr := core.BuildGraph(c)
-	states := core.Snapshot(ctx, c, remote)
-	if remote {
-		if err := a.savePRs(id, c); err != nil {
-			return core.ChangeView{}, err
-		}
-	}
-	v := core.BuildView(c, g, graphErr, states, remote)
-	all, _ := a.store.List()
-	v.Stack = core.StackEntries(all, c)
-	a.mu.Lock()
-	prev, had := a.views[id]
-	a.mu.Unlock()
-	if !remote && had {
-		v = core.MergeLocal(prev, v)
-	}
-	if remote && had {
-		keepPRs(prev, &v)
-	}
-	if graphErr == nil {
-		core.MergedPins(ctx, c, g, &v)
-		if a.goUp(ctx, id, c, &v) {
-			core.MergedPins(ctx, c, g, &v)
-		}
-		a.pinErrors(id, &v)
-	}
-
-	a.mu.Lock()
-	// A view built while the change was cleaned up mustn't bring it back.
-	if !a.store.Exists(id) {
-		a.mu.Unlock()
-		return v, nil
-	}
-	if !remote && a.remoteAt[id].After(start) {
-		// A remote refresh wrote meanwhile, so this local view is older than it.
-		v = a.views[id]
-		a.mu.Unlock()
-		return v, nil
-	}
-	changed := !had || !sameView(prev, v)
-	a.views[id] = v
-	if remote {
-		a.remoteAt[id] = time.Now()
-	}
-	_, training := a.trains[id]
-	a.mu.Unlock()
-	if remote && had {
-		notes := changeNotes(prev, v)
-		for _, n := range notes {
-			tone := "muted"
-			if strings.Contains(n.Body, "failing") || strings.Contains(n.Body, "changes requested") {
-				tone = "warn"
-			} else if n.Kind != notifyCI || strings.Contains(n.Body, "passed") {
-				tone = "ok"
-			}
-			a.activity(id, n.Body, tone)
-		}
-		if training {
-			// The train reports its own merges.
-			notes = slices.DeleteFunc(notes, func(n Note) bool { return n.Kind == notifyMerged })
-		}
-		a.notify(notes...)
-	}
-
-	if changed {
-		a.persist(v)
-		a.emit("change", v)
-		a.emit("changes", a.Changes())
-	}
-	return v, nil
-}
-
-// keepPRs gives legs whose PR GitHub failed to return the PR the last view had,
-// so a change made meanwhile is still noticed against it on the next good read.
-func keepPRs(prev core.ChangeView, v *core.ChangeView) {
-	for i, l := range v.Legs {
-		if l.PR != nil || l.PRError == "" {
-			continue
-		}
-		if j := slices.IndexFunc(prev.Legs, func(p core.LegView) bool { return p.Repo == l.Repo }); j >= 0 {
-			v.Legs[i].PR = prev.Legs[j].PR
-		}
-	}
-}
-
-// savePRs copies the PR numbers a refresh found onto the change as saved now,
-// so an edit made while GitHub was asked isn't overwritten. While an operation
-// or train holds the change it skips, and a later refresh saves them.
-func (a *App) savePRs(id string, found *change.Change) error {
-	lock := a.opLock(id)
-	if !lock.TryLock() {
-		return nil
-	}
-	defer lock.Unlock()
-	return a.store.SavePRs(found)
-}
-
-// goUp runs go get for pins whose upstream has merged, leaving go.mod and
-// go.sum for the user to commit. It skips legs off their branch or with
-// go.mod/go.sum edits of their own, and anything while an operation or train
-// holds the change or checks run.
-func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.ChangeView) bool {
-	lock := a.opLock(id)
-	if !lock.TryLock() {
-		return false
-	}
-	defer lock.Unlock()
-	if a.isChecking(id) {
-		return false
-	}
-	ran := false
-	for _, lv := range v.Legs {
-		l, err := c.Leg(lv.Repo)
-		if err != nil || !lv.OnBranch {
-			continue
-		}
-		// Decided before any go get, so the first pin's edit doesn't block a second in the same go.mod.
-		clean := map[string]bool{}
-		for _, p := range lv.Pins {
-			if _, ok := clean[p.Dir]; !ok {
-				clean[p.Dir] = core.ManifestsClean(ctx, l, p.Dir)
-			}
-			clean[p.Dir] = clean[p.Dir] || p.Applied
-		}
-		for _, p := range lv.Pins {
-			key := goupKey(id, lv.Repo, p)
-			a.mu.Lock()
-			_, tried := a.goup[key]
-			a.mu.Unlock()
-			if p.Applied || tried || !clean[p.Dir] {
-				continue
-			}
-			_, _, err := core.PinTo(ctx, c, l, p.Dir, p.Module, p.Rev, false, "")
-			if ctx.Err() != nil {
-				// Cut off by the refresh's deadline, so the next refresh tries it again.
-				return ran
-			}
-			msg := ""
-			if err != nil {
-				msg = core.FirstLine(err.Error())
-				a.activity(id, lv.Name+": "+msg, "warn")
-			} else {
-				a.activity(id, fmt.Sprintf("%s: %s merged, so %s is now at %s (uncommitted)", lv.Name, p.Upstream, p.Module, core.ShortSHA(p.Rev)), "ok")
-				a.notify(Note{Kind: notifyPins, Change: id, Body: fmt.Sprintf("%s merged, so %s now requires it. Commit & push to update the PR.", p.Upstream, lv.Name)})
-			}
-			a.mu.Lock()
-			a.goup[key] = msg
-			a.mu.Unlock()
-			ran = true
-		}
-	}
-	return ran
-}
-
-// moveUp moves a part's legs off its parent once the parent's PRs merge,
-// reporting each outcome once. It skips while an operation or train holds the
-// change or checks run.
-func (a *App) moveUp(ctx context.Context, id string) {
-	// The PR lookups run unlocked, so a user action isn't refused as busy meanwhile.
-	if c, err := a.store.Load(id); err != nil || c.Parent == "" || !core.CanMoveUp(ctx, c, core.Ancestors(a.store, c)) {
-		return
-	}
-	lock := a.opLock(id)
-	if !lock.TryLock() {
-		return
-	}
-	defer lock.Unlock()
-	if a.isChecking(id) {
-		return
-	}
-	c, err := a.store.Load(id)
-	if err != nil || c.Parent == "" {
-		return
-	}
-	moves := core.MoveUp(ctx, c, core.Ancestors(a.store, c), false)
-	if err := a.saveMoves(id, moves); err != nil {
-		a.activity(id, err.Error(), "warn")
-		return
-	}
-	for _, m := range moves {
-		msg, tone := m.Message, "ok"
-		switch {
-		case m.Err != nil:
-			msg, tone = core.FirstLine(m.Err.Error()), "warn"
-		case !m.Moved:
-			tone = "warn"
-		}
-		key := strings.Join([]string{"move", id, m.Leg.Repo, msg}, "|")
-		a.mu.Lock()
-		_, told := a.goup[key]
-		a.goup[key] = msg
-		a.mu.Unlock()
-		if told {
-			continue
-		}
-		a.activity(id, fmt.Sprintf("%s: %s merged, %s", m.Leg.Name(), c.Parent, msg), tone)
-		if m.Moved {
-			a.notify(Note{Kind: notifyMerged, Change: id, Body: fmt.Sprintf("%s merged, so %s's %s moved onto %s.", c.Parent, id, m.Leg.Name(), m.To)})
-		}
-	}
-}
-
-// saveMoves writes the new bases of moved legs onto the change as saved now.
-func (a *App) saveMoves(id string, moves []core.MoveResult) error {
-	if !slices.ContainsFunc(moves, func(m core.MoveResult) bool { return m.Moved }) {
-		return nil
-	}
-	return a.store.Update(id, func(n *change.Change) {
-		for _, m := range moves {
-			if l, err := n.Leg(m.Leg.Repo); m.Moved && err == nil {
-				l.Base, l.BaseRef = m.Leg.Base, m.Leg.BaseRef
-			}
-		}
-	})
-}
-
-func goupKey(id, repo string, p core.PinView) string {
-	return strings.Join([]string{id, repo, p.Dir, p.Module, p.Rev}, "|")
-}
-
-func (a *App) pinErrors(id string, v *core.ChangeView) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	for i := range v.Legs {
-		for j := range v.Legs[i].Pins {
-			p := &v.Legs[i].Pins[j]
-			if !p.Applied {
-				p.Error = a.goup[goupKey(id, v.Legs[i].Repo, *p)]
-			}
-		}
-	}
-}
-
-type ActivityUpdate struct {
-	Change string `json:"change"`
-	Text   string `json:"text"`
-	Tone   string `json:"tone"`
-}
-
-func (a *App) activity(id, text, tone string) {
-	a.Record(id, text, tone)
-	a.emit("activity", ActivityUpdate{Change: id, Text: text, Tone: tone})
-}
-
-func sameView(x, y core.ChangeView) bool {
-	x.CheckedAt, y.CheckedAt = time.Time{}, time.Time{}
-	bx, _ := json.Marshal(x)
-	by, _ := json.Marshal(y)
-	return string(bx) == string(by)
-}
-
-func (a *App) persist(v core.ChangeView) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return
-	}
-	change.WriteFile(filepath.Join(a.store.Dir(v.ID), viewFile), data)
 }
 
 type ChangeSummary struct {
@@ -696,7 +277,7 @@ type LegResult struct {
 }
 
 func (a *App) Sync(id string) ([]LegResult, error) {
-	unlock, err := a.claimFiles(id)
+	unlock, err := a.claimFiles(id, "a sync")
 	if err != nil {
 		return nil, err
 	}
@@ -822,211 +403,6 @@ func checkEvent(id, leg string, r checks.Result, done bool) CheckEvent {
 	return ev
 }
 
-type PRRequest struct {
-	Title          string   `json:"title"`
-	Body           string   `json:"body"`
-	Reviewers      []string `json:"reviewers"`
-	Draft          bool     `json:"draft"`
-	Ready          bool     `json:"ready"`
-	ForceWithLease bool     `json:"forceWithLease"`
-}
-
-func (r PRRequest) options() core.PROptions {
-	return core.PROptions{Draft: r.Draft, Ready: r.Ready, ForceWithLease: r.ForceWithLease}
-}
-
-type PlanItem struct {
-	Repo   string `json:"repo"`
-	Name   string `json:"name"`
-	Level  int    `json:"level"`
-	Action string `json:"action"`
-	Ready  bool   `json:"ready"`
-	Note   string `json:"note"`
-	Error  string `json:"error"`
-	Dirty  int    `json:"dirty"`
-	URL    string `json:"url"`
-}
-
-type PRPreview struct {
-	Title string     `json:"title"`
-	Items []PlanItem `json:"items"`
-}
-
-// apply sets the title, body and reviewers the request gives.
-func (r PRRequest) apply(c *change.Change) {
-	if t := strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(r.Title), c.ID)); t != "" {
-		c.Title = t
-	}
-	c.Body = r.Body
-	c.Reviewers = r.Reviewers
-}
-
-func (a *App) prepare(id string, req PRRequest) (*change.Change, string, core.Graph, error) {
-	c, err := a.store.Load(id)
-	if err != nil {
-		return nil, "", core.Graph{}, err
-	}
-	req.apply(c)
-	title, err := core.PRTitle(c, "")
-	if err != nil {
-		return nil, "", core.Graph{}, err
-	}
-	g, err := core.BuildGraph(c)
-	return c, title, g, err
-}
-
-// PlanPRs previews what PublishPRs would do; nothing is pushed or saved.
-func (a *App) PlanPRs(id string, req PRRequest) (PRPreview, error) {
-	c, title, g, err := a.prepare(id, req)
-	if err != nil {
-		return PRPreview{}, err
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
-	defer cancel()
-	return preview(title, core.PlanPRs(ctx, c, g, req.options())), nil
-}
-
-func (a *App) PublishPRs(id string, req PRRequest) (PRPreview, error) {
-	unlock, err := a.claim(id)
-	if err != nil {
-		return PRPreview{}, err
-	}
-	defer unlock()
-	c, title, g, err := a.prepare(id, req)
-	if err != nil {
-		return PRPreview{}, err
-	}
-	opts := req.options()
-	if all, err := a.store.List(); err == nil {
-		opts.Stack = core.Stack(all, c)
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
-	defer cancel()
-	plans := core.PlanPRs(ctx, c, g, opts)
-	core.PublishPRs(ctx, c, plans, title, opts)
-	if !slices.ContainsFunc(plans, func(p *core.PRPlan) bool { return p.Err != nil }) {
-		a.dropSyncUndo(id)
-	}
-	err = a.store.Update(id, func(n *change.Change) {
-		req.apply(n)
-		for i := range n.Legs {
-			if l, err := c.Leg(n.Legs[i].Repo); err == nil && l.PR != 0 {
-				n.Legs[i].PR, n.Legs[i].PRURL = l.PR, l.PRURL
-			}
-		}
-	})
-	if err != nil {
-		return PRPreview{}, err
-	}
-	if openedForReview(plans) {
-		go a.moveTicket(id, a.Settings().Jira.OnPRs)
-	}
-	go a.refresh(id, true)
-	return preview(title, plans), nil
-}
-
-func preview(title string, plans []*core.PRPlan) PRPreview {
-	p := PRPreview{Title: title, Items: []PlanItem{}}
-	for _, pl := range plans {
-		it := PlanItem{Repo: pl.Leg.Repo, Name: pl.Leg.Name(), Level: pl.Level, Ready: pl.Ready, Note: pl.Note, Dirty: pl.State.Status.Dirty}
-		switch pl.Action {
-		case core.PRCreate:
-			it.Action = "create"
-		case core.PRUpdate:
-			it.Action = "update"
-		default:
-			it.Action = "skip"
-		}
-		if pl.Err != nil {
-			it.Error = core.FirstLine(pl.Err.Error())
-		}
-		if pl.State.PR != nil {
-			it.URL = pl.State.PR.URL
-		}
-		p.Items = append(p.Items, it)
-	}
-	return p
-}
-
-type InboxItem struct {
-	Repo      string    `json:"repo"`
-	Number    int       `json:"number"`
-	Title     string    `json:"title"`
-	URL       string    `json:"url"`
-	Author    string    `json:"author"`
-	Draft     bool      `json:"draft"`
-	UpdatedAt time.Time `json:"updatedAt"`
-	ChangeID  string    `json:"changeId"`
-}
-
-type Inbox struct {
-	Review      []InboxItem `json:"review"`
-	Mine        []InboxItem `json:"mine"`
-	ReviewError string      `json:"reviewError"`
-	MineError   string      `json:"mineError"`
-	FetchedAt   time.Time   `json:"fetchedAt"`
-}
-
-// Inbox returns review requests (longest waiting first) and your open PRs,
-// each tagged with the change it belongs to when Tandem tracks it.
-func (a *App) Inbox(force bool) Inbox {
-	a.mu.Lock()
-	cached, at := a.inbox, a.inboxAt
-	a.mu.Unlock()
-	if cached != nil && !force && time.Since(at) < inboxStale {
-		return *cached
-	}
-	return a.fetchInbox()
-}
-
-func (a *App) fetchInbox() Inbox {
-	owners := map[string]string{}
-	all, _ := a.store.List()
-	for _, c := range all {
-		for _, l := range c.Legs {
-			if l.PRURL != "" {
-				owners[l.PRURL] = c.ID
-			}
-		}
-	}
-	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
-	defer cancel()
-	var in Inbox
-	var review, mine []gh.SearchPR
-	var reviewErr, mineErr error
-	var wg sync.WaitGroup
-	// Sorted, so a list cut short at the limit keeps the same PRs from one fetch to the next.
-	wg.Go(func() { review, reviewErr = gh.Search(ctx, "--review-requested=@me", "--state=open", "--sort=updated") })
-	wg.Go(func() { mine, mineErr = gh.Search(ctx, "--author=@me", "--state=open", "--sort=updated") })
-	wg.Wait()
-	convert := func(prs []gh.SearchPR) []InboxItem {
-		out := make([]InboxItem, 0, len(prs))
-		for _, p := range prs {
-			out = append(out, InboxItem{
-				Repo: p.Repository.NameWithOwner, Number: p.Number, Title: p.Title, URL: p.URL,
-				Author: p.Author.Login, Draft: p.IsDraft, UpdatedAt: p.UpdatedAt, ChangeID: owners[p.URL],
-			})
-		}
-		return out
-	}
-	in.Review, in.Mine = convert(review), convert(mine)
-	sort.Slice(in.Review, func(i, j int) bool { return in.Review[i].UpdatedAt.Before(in.Review[j].UpdatedAt) })
-	sort.Slice(in.Mine, func(i, j int) bool { return in.Mine[i].UpdatedAt.After(in.Mine[j].UpdatedAt) })
-	if reviewErr != nil {
-		in.ReviewError = core.FirstLine(reviewErr.Error())
-	}
-	if mineErr != nil {
-		in.MineError = core.FirstLine(mineErr.Error())
-	}
-	in.FetchedAt = time.Now()
-	a.mu.Lock()
-	a.inbox, a.inboxAt = &in, in.FetchedAt
-	a.mu.Unlock()
-	a.notify(a.newReviewRequests(in)...)
-	a.emit("inbox", in)
-	return in
-}
-
 type RepoInfo struct {
 	Name string `json:"name"`
 	Path string `json:"path"`
@@ -1098,7 +474,7 @@ type StartItem struct {
 
 func (a *App) Start(req StartRequest) ([]StartItem, error) {
 	id := strings.TrimSpace(req.ID)
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "adding repos")
 	if err != nil {
 		return nil, err
 	}
@@ -1169,7 +545,7 @@ func (a *App) NextPartName(id string) (string, error) {
 }
 
 func (a *App) Link(id, upstream, downstream string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "linking repos")
 	if err != nil {
 		return err
 	}
@@ -1209,7 +585,7 @@ func (a *App) Reorder(ids []string) error {
 // Rename sets change id's title; a leading title prefix is dropped, as PR
 // titles add it back.
 func (a *App) Rename(id, title string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "a rename")
 	if err != nil {
 		return err
 	}
@@ -1229,7 +605,7 @@ func (a *App) Rename(id, title string) error {
 // RenameStack names the stack whose first part is change id, apart from
 // that part's own title; "" goes back to the part's title.
 func (a *App) RenameStack(id, title string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "a rename")
 	if err != nil {
 		return err
 	}
@@ -1249,7 +625,7 @@ func (a *App) RenameStack(id, title string) error {
 // SetBranch points change id at branch, renaming the current branch in legs
 // that don't have it yet.
 func (a *App) SetBranch(id, branch string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "a branch change")
 	if err != nil {
 		return err
 	}
@@ -1270,7 +646,7 @@ func (a *App) SetBranch(id, branch string) error {
 
 // SetLegBranch points one repo of change id at branch.
 func (a *App) SetLegBranch(id, leg, branch string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "a branch change")
 	if err != nil {
 		return err
 	}

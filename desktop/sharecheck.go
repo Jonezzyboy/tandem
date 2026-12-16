@@ -48,7 +48,7 @@ func (a *App) ShareCheck(id string) ([]Unpushed, error) {
 
 // PushLeg pushes the change's branch in one repo, without forcing.
 func (a *App) PushLeg(id, leg string) error {
-	unlock, err := a.claim(id)
+	unlock, err := a.claim(id, "a push")
 	if err != nil {
 		return err
 	}

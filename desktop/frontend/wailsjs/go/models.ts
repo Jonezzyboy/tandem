@@ -177,6 +177,8 @@ export namespace core {
 	    prError?: string;
 	    pins?: PinView[];
 	    blockers: string[];
+	    conflicts?: string[];
+	    parentPart?: string;
 	
 	    static createFrom(source: any = {}) {
 	        return new LegView(source);
@@ -202,6 +204,8 @@ export namespace core {
 	        this.prError = source["prError"];
 	        this.pins = this.convertValues(source["pins"], PinView);
 	        this.blockers = source["blockers"];
+	        this.conflicts = source["conflicts"];
+	        this.parentPart = source["parentPart"];
 	    }
 	
 		convertValues(a: any, classs: any, asMap: boolean = false): any {
@@ -533,6 +537,20 @@ export namespace main {
 	        this.remote = source["remote"];
 	        this.ahead = source["ahead"];
 	        this.current = source["current"];
+	    }
+	}
+	export class Busy {
+	    change: string;
+	    what: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new Busy(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.change = source["change"];
+	        this.what = source["what"];
 	    }
 	}
 	export class ChangeSummary {
