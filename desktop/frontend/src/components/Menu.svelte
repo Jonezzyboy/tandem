@@ -76,7 +76,7 @@
 <style>
   .menu-root { position: relative; display: inline-flex; }
   .menu {
-    position: absolute; top: calc(100% + 6px); z-index: 30; min-width: 260px; max-height: min(480px, 70vh); overflow: auto;
+    position: absolute; top: calc(100% + 6px); z-index: 30; min-width: 260px; max-height: calc(100vh - 120px); overflow: auto;
     display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--line-2); border-radius: 12px;
     background: var(--raised); box-shadow: 0 18px 40px var(--shadow); font-size: 14px; font-weight: 400;
     transform-origin: top right;
