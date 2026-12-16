@@ -319,4 +319,20 @@
   .name { width: 280px; flex-shrink: 0; }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .slack pre { border: 2px solid var(--line); }
+  /* Flat, small and shadowless, so a status label never reads as a button. */
+  :global(html[data-theme='brutal']) .pill {
+    padding: 1px 6px;
+    border-radius: 4px;
+    font: 700 11px/1.5 var(--mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+  :global(html[data-theme='brutal']) .pill.open {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+  :global(html[data-theme='brutal']) .pill.blocked {
+    background: var(--warn-bg);
+  }
 </style>

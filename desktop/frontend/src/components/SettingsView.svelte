@@ -858,4 +858,23 @@
   :global(html[data-theme='brutal']) .preview { border: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .p-row { border: 2px solid var(--line); }
   :global(html[data-theme='brutal']) .roots li { border: 2px solid var(--line); }
+  /* Settings' section links: an outlined tray of bold tabs. */
+  :global(html[data-theme='brutal']) .jump {
+    border: 2px solid var(--line);
+    border-radius: 8px;
+    box-shadow: 3px 3px 0 var(--line);
+  }
+  /* Bold labels are wider: tighter padding keeps the bar on one line at a normal window size. */
+  :global(html[data-theme='brutal']) .jump button {
+    padding: 0 7px;
+    font-weight: 700;
+    color: var(--line);
+  }
+  :global(html[data-theme='brutal']) .jump button:hover {
+    background: var(--hover);
+  }
+  :global(html[data-theme='brutal']) .jump button[aria-current] {
+    background: var(--selected);
+    box-shadow: inset 0 0 0 2px var(--line);
+  }
 </style>
