@@ -167,7 +167,6 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 30; }
   .sheet {
     position: fixed; top: 6vh; left: 50%; transform: translateX(-50%); z-index: 31; width: min(900px, calc(100vw - 48px));
     max-height: 88vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px;

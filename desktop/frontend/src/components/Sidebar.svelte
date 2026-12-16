@@ -633,7 +633,9 @@
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .update { border: 2px solid var(--line); box-shadow: 4px 4px 0 var(--line); }
   /* An open stack is one card: its head, then its parts on a numbered rail under a rule. */
+  /* Clear of the rows either side, whose 3px active shadow would run into its border. */
   :global(html[data-theme='brutal']) nav .stack.open {
+    margin: 6px 0;
     padding: 0;
     border: 2px solid var(--line);
     border-radius: 8px;

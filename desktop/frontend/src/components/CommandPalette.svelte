@@ -128,7 +128,7 @@
 </div>
 
 <style>
-  .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 40; }
+  .scrim { z-index: 40; }
   .palette {
     position: fixed; top: 14vh; left: 50%; transform: translateX(-50%); z-index: 41;
     width: min(640px, calc(100vw - 48px)); max-height: 64vh; display: flex; flex-direction: column;
