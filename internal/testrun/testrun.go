@@ -548,7 +548,7 @@ func end(ctx context.Context, r Repo, branch string) (st Step) {
 	// this check so a repo that stays under test keeps its go.work.
 	var putBack []string
 	for _, d := range r.GoClean {
-		for _, p := range manifestPaths(d) {
+		for _, p := range gitx.GoManifests(d) {
 			putBack = append(putBack, ":(exclude)"+p)
 		}
 	}

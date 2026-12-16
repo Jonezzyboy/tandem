@@ -161,10 +161,6 @@ func pushedHead(ctx context.Context, c *change.Change, l *change.Leg) (string, s
 	return head, ""
 }
 
-func manifestFiles(dir string) []string {
-	return []string{filepath.Join(dir, "go.mod"), filepath.Join(dir, "go.sum")}
-}
-
 // pinnedTo reports whether the leg's go.mod in dir requires module at a
 // pseudo-version of rev: at ref, or in the working tree when ref is empty.
 func pinnedTo(ctx context.Context, l *change.Leg, dir, module, rev, ref string) bool {
@@ -250,8 +246,7 @@ func branchTip(ctx context.Context, l *change.Leg, branch string) string {
 // ManifestsClean reports whether go.mod and go.sum in dir have no uncommitted
 // changes, so a go get there touches nothing but its own edit.
 func ManifestsClean(ctx context.Context, l *change.Leg, dir string) bool {
-	out, err := gitx.Run(ctx, l.Dir(), append([]string{"status", "--porcelain", "--"}, manifestFiles(dir)...)...)
-	return err == nil && out == ""
+	return gitx.PathsClean(ctx, l.Dir(), gitx.GoManifests(dir)...)
 }
 
 // CommitPins applies any of pins not yet in the working tree, commits go.mod
@@ -314,7 +309,7 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 func commitManifests(ctx context.Context, root string, dirs []string, message string) (bool, error) {
 	var present []string
 	for _, d := range dirs {
-		for _, f := range manifestFiles(d) {
+		for _, f := range gitx.GoManifests(d) {
 			if _, err := os.Stat(filepath.Join(root, f)); err == nil {
 				present = append(present, f)
 			}
@@ -344,7 +339,7 @@ func PinTo(ctx context.Context, c *change.Change, l *change.Leg, dir, module, re
 		return false, false, err
 	}
 	root := l.Dir()
-	files := manifestFiles(dir)
+	files := gitx.GoManifests(dir)
 	if commit && !ManifestsClean(ctx, l, dir) {
 		return false, false, fmt.Errorf("%s has uncommitted go.mod/go.sum changes: commit or discard them first", l.Name())
 	}
