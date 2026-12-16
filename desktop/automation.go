@@ -203,7 +203,8 @@ func (a *App) StartTrain(id, method string) error {
 	if saveErr := a.store.SavePRs(c); saveErr != nil && err == nil {
 		err = saveErr
 	}
-	go a.refresh(id, true)
+	// While the train is still registered, so its own merges aren't notified again.
+	a.refresh(id, true)
 	if errors.Is(err, context.Canceled) {
 		return errors.New("train stopped; merged legs stay merged, and running it again carries on")
 	}
@@ -360,16 +361,27 @@ func (a *App) DiscardPlan(id string) (CleanItem, error) {
 	if err != nil {
 		return CleanItem{}, err
 	}
+	a.mu.Lock()
+	a.discards[id] = cc
+	a.mu.Unlock()
 	return cleanItem(cc), nil
 }
 
-// Discard deletes change id whether or not its work landed.
+// Discard deletes change id whether or not its work landed. It acts on the
+// plan DiscardPlan showed, so a branch that gained commits since is kept.
 func (a *App) Discard(id string) (CleanResult, error) {
-	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
-	cc, err := core.DiscardCandidate(ctx, a.store, id)
-	cancel()
-	if err != nil {
-		return CleanResult{}, err
+	a.mu.Lock()
+	cc, planned := a.discards[id]
+	delete(a.discards, id)
+	a.mu.Unlock()
+	if !planned {
+		ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
+		var err error
+		cc, err = core.DiscardCandidate(ctx, a.store, id)
+		cancel()
+		if err != nil {
+			return CleanResult{}, err
+		}
 	}
 	r := a.clean(cc, "deleted")
 	a.emit("changes", a.Changes())

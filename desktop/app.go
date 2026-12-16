@@ -56,6 +56,8 @@ type App struct {
 	inflight map[string]bool
 	ops      map[string]*sync.Mutex
 	holders  map[string]string
+	// discards are the plans DiscardPlan showed, so Discard deletes no more than that.
+	discards map[string]core.CleanCandidate
 	inbox    *Inbox
 	inboxAt  time.Time
 	// reviewBase is the last complete review list, which new requests are found against.
@@ -110,6 +112,7 @@ func NewApp(store change.Store, roots []string) *App {
 		inflight:  map[string]bool{},
 		ops:       map[string]*sync.Mutex{},
 		holders:   map[string]string{},
+		discards:  map[string]core.CleanCandidate{},
 		trains:    map[string]context.CancelFunc{},
 		builds:    map[string]*runningBuild{},
 		goup:      map[string]string{},

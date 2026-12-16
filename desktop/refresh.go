@@ -75,21 +75,30 @@ func (a *App) focused() string {
 	return a.focus
 }
 
-// begin claims key so the same refresh never runs twice at once.
+// begin claims key so the same refresh never runs twice at once. A refresh
+// asked for while one runs makes that one go again, since it may have read
+// state from before the action that asked.
 func (a *App) begin(key string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.inflight[key] {
+	if _, running := a.inflight[key]; running {
+		a.inflight[key] = true
 		return false
 	}
-	a.inflight[key] = true
+	a.inflight[key] = false
 	return true
 }
 
-func (a *App) end(key string) {
+// end releases key, or reports that its refresh should run again.
+func (a *App) end(key string) bool {
 	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.inflight[key] {
+		a.inflight[key] = false
+		return true
+	}
 	delete(a.inflight, key)
-	a.mu.Unlock()
+	return false
 }
 
 func (a *App) refresh(id string, remote bool) {
@@ -100,10 +109,11 @@ func (a *App) refresh(id string, remote bool) {
 	if !a.begin(key) {
 		return
 	}
-	defer a.end(key)
-	// A change cleaned while a refresh was queued is simply gone.
-	if _, err := a.buildView(id, remote); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		a.emit("error", err.Error())
+	for again := true; again; again = a.end(key) {
+		// A change cleaned while a refresh was queued is simply gone.
+		if _, err := a.buildView(id, remote); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			a.emit("error", err.Error())
+		}
 	}
 }
 

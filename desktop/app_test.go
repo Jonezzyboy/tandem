@@ -234,14 +234,10 @@ func TestEditorCommand(t *testing.T) {
 	}
 }
 
-func TestEditorSettingsDefaultsAndMigration(t *testing.T) {
+func TestEditorSettingsDefaults(t *testing.T) {
 	d := defaultSettings()
 	if d.Editors["go"] != "goland" || d.Editors["php"] != "phpstorm" || d.Editors["js"] != "webstorm" || d.Editors["other"] != "cmd:" {
 		t.Errorf("defaults = %v", d.Editors)
-	}
-	old := normalize(Settings{Editor: "  zed  "})
-	if old.Editors["other"] != "cmd:zed" || old.Editor != "" || old.Editors["go"] != "goland" {
-		t.Errorf("migration = %+v", old)
 	}
 	kept := normalize(Settings{Editors: map[string]string{"go": "vscode"}})
 	if kept.Editors["go"] != "vscode" || kept.Editors["php"] != "phpstorm" {
@@ -361,5 +357,21 @@ func TestStackPartsInSummariesAndJiraHold(t *testing.T) {
 	a.views["DEV-1-2"] = merged
 	if rest := a.unmergedParts("DEV-1-2"); len(rest) != 0 {
 		t.Errorf("whole stack merged, still held by %v", rest)
+	}
+}
+
+func TestRefreshAskedForMidRunGoesAgain(t *testing.T) {
+	a := &App{inflight: map[string]bool{}}
+	if !a.begin("k") || a.begin("k") || a.begin("k") {
+		t.Fatal("begin should claim once and refuse while running")
+	}
+	if !a.end("k") {
+		t.Error("end should ask for one more pass after a refused begin")
+	}
+	if a.end("k") {
+		t.Error("end should release once no refresh was asked for")
+	}
+	if !a.begin("k") {
+		t.Error("key not released")
 	}
 }

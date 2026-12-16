@@ -32,12 +32,8 @@ func TestOutcomeOf(t *testing.T) {
 	}
 }
 
-func TestTesterStatusesMigrateAndDedupe(t *testing.T) {
-	s := normalize(Settings{Tester: TesterSettings{ReadyStatus: "Confirm Fix"}})
-	if !slices.Equal(s.Tester.Statuses, []string{"Confirm Fix"}) || s.Tester.ReadyStatus != "" {
-		t.Errorf("migrated = %+v", s.Tester)
-	}
-	s = normalize(Settings{Tester: TesterSettings{Statuses: []string{" Signoff ", "Confirm Fix", "Signoff", ""}}})
+func TestTesterStatusesDedupe(t *testing.T) {
+	s := normalize(Settings{Tester: TesterSettings{Statuses: []string{" Signoff ", "Confirm Fix", "Signoff", ""}}})
 	if !slices.Equal(s.Tester.Statuses, []string{"Signoff", "Confirm Fix"}) {
 		t.Errorf("statuses = %q", s.Tester.Statuses)
 	}

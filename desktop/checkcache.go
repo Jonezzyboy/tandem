@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -86,8 +87,9 @@ func legState(ctx context.Context, dir string) string {
 	// -z leaves names with spaces or non-ASCII unquoted, so they can be read.
 	for line := range strings.SplitSeq(status, "\x00") {
 		if len(line) > 3 && line[:2] == "??" {
-			if data, err := os.ReadFile(filepath.Join(dir, line[3:])); err == nil {
-				h.Write(data)
+			if f, err := os.Open(filepath.Join(dir, line[3:])); err == nil {
+				io.Copy(h, f)
+				f.Close()
 			}
 		}
 	}

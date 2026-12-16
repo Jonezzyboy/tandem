@@ -33,14 +33,11 @@ type Settings struct {
 	Keys map[string]string `json:"keys"`
 	// Editors maps "go", "php", "js" and "other" to an editor choice; see
 	// cmdPrefix in editors.go.
-	Editors map[string]string `json:"editors"`
-	// Editor is the single editor command of settings before 0.6, read only
-	// to migrate it into Editors["other"].
-	Editor      string        `json:"editor,omitempty"`
-	MergeMethod string        `json:"mergeMethod"`
-	DraftPRs    bool          `json:"draftPRs"`
-	Triage      triage.Config `json:"triage"`
-	Jira        JiraSettings  `json:"jira"`
+	Editors     map[string]string `json:"editors"`
+	MergeMethod string            `json:"mergeMethod"`
+	DraftPRs    bool              `json:"draftPRs"`
+	Triage      triage.Config     `json:"triage"`
+	Jira        JiraSettings      `json:"jira"`
 	// Mode is "developer" or "tester": which sidebar and pages the app shows.
 	Mode   string         `json:"mode"`
 	Tester TesterSettings `json:"tester"`
@@ -73,8 +70,6 @@ type JiraSettings struct {
 type TesterSettings struct {
 	Statuses     []string `json:"statuses"`
 	CloneMissing bool     `json:"cloneMissing"`
-	// ReadyStatus is the single status of 0.19, read only to migrate it.
-	ReadyStatus string `json:"readyStatus,omitempty"`
 	// AlsoBuild adds builds from other repos whenever a repo is under test.
 	AlsoBuild []AlsoBuild `json:"alsoBuild"`
 }
@@ -164,15 +159,12 @@ func normalize(s Settings) Settings {
 	editors := map[string]string{}
 	for _, lang := range languages {
 		choice := strings.TrimSpace(s.Editors[lang])
-		if choice == "" && lang == "other" && strings.TrimSpace(s.Editor) != "" {
-			choice = cmdPrefix + strings.TrimSpace(s.Editor)
-		}
 		if choice == "" {
 			choice = defaultEditors[lang]
 		}
 		editors[lang] = choice
 	}
-	s.Editors, s.Editor = editors, ""
+	s.Editors = editors
 	s.Triage = s.Triage.Normalize()
 	if s.Mode != "tester" {
 		s.Mode = "developer"
@@ -186,10 +178,6 @@ func normalize(s Settings) Settings {
 		s.Jira.Site = "https://" + s.Jira.Site
 	}
 	t := &s.Tester
-	if r := strings.TrimSpace(t.ReadyStatus); r != "" && len(t.Statuses) == 0 {
-		t.Statuses = []string{r}
-	}
-	t.ReadyStatus = ""
 	var statuses []string
 	for _, st := range t.Statuses {
 		if st = strings.TrimSpace(st); st != "" && !slices.Contains(statuses, st) {
