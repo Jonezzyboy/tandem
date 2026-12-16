@@ -25,19 +25,21 @@ func runLink(ctx context.Context, e *env, args []string) error {
 		flags.Usage()
 		return errReported
 	}
-	up, err := c.Leg(rest[0])
+	err = e.store.Edit(c.ID, func(n *change.Change) error {
+		up, err := n.Leg(rest[0])
+		if err != nil {
+			return err
+		}
+		down, err := n.Leg(rest[1])
+		if err != nil {
+			return err
+		}
+		n.AddDeclared(change.Edge{From: up.Repo, To: down.Repo})
+		_, err = core.BuildGraph(n)
+		c = n
+		return err
+	})
 	if err != nil {
-		return err
-	}
-	down, err := c.Leg(rest[1])
-	if err != nil {
-		return err
-	}
-	c.AddDeclared(change.Edge{From: up.Repo, To: down.Repo})
-	if _, err := core.BuildGraph(c); err != nil {
-		return err
-	}
-	if err := e.store.Save(c); err != nil {
 		return err
 	}
 	printEdges(e, c)
@@ -177,14 +179,18 @@ func runRemove(ctx context.Context, e *env, args []string) error {
 		return errReported
 	}
 	var removed []change.Leg
-	for _, name := range rest {
-		l, err := c.RemoveLeg(name)
-		if err != nil {
-			return err
+	err = e.store.Edit(c.ID, func(n *change.Change) error {
+		for _, name := range rest {
+			l, err := n.RemoveLeg(name)
+			if err != nil {
+				return err
+			}
+			removed = append(removed, l)
 		}
-		removed = append(removed, l)
-	}
-	if err := e.store.Save(c); err != nil {
+		c = n
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	for _, l := range removed {
@@ -211,18 +217,22 @@ func runUnlink(ctx context.Context, e *env, args []string) error {
 		flags.Usage()
 		return errReported
 	}
-	up, err := c.Leg(rest[0])
+	err = e.store.Edit(c.ID, func(n *change.Change) error {
+		up, err := n.Leg(rest[0])
+		if err != nil {
+			return err
+		}
+		down, err := n.Leg(rest[1])
+		if err != nil {
+			return err
+		}
+		if !n.RemoveDeclared(change.Edge{From: up.Repo, To: down.Repo}) {
+			return fmt.Errorf("%s → %s is not a declared edge: inferred ones come from manifests and go when the dependency does", up.Name(), down.Name())
+		}
+		c = n
+		return nil
+	})
 	if err != nil {
-		return err
-	}
-	down, err := c.Leg(rest[1])
-	if err != nil {
-		return err
-	}
-	if !c.RemoveDeclared(change.Edge{From: up.Repo, To: down.Repo}) {
-		return fmt.Errorf("%s → %s is not a declared edge: inferred ones come from manifests and go when the dependency does", up.Name(), down.Name())
-	}
-	if err := e.store.Save(c); err != nil {
 		return err
 	}
 	printEdges(e, c)

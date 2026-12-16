@@ -187,8 +187,7 @@ func linkStack(store change.Store, c *change.Change, created bool, results []Add
 		return nil
 	}
 	slices.SortFunc(kids, func(a, b *change.Change) int { return a.Created.Compare(b.Created) })
-	kids[0].Parent = c.ID
-	return store.Save(kids[0])
+	return store.Update(kids[0].ID, func(n *change.Change) { n.Parent = c.ID })
 }
 
 // MoveResult is what MoveUp did to one leg.

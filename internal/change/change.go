@@ -259,6 +259,11 @@ func (s Store) SaveBranch(c *Change) error {
 // Update reloads id, applies fn and saves it, so a long operation writes only
 // the fields it changed over edits made meanwhile. It fails if id was removed.
 func (s Store) Update(id string, fn func(*Change)) error {
+	return s.Edit(id, func(c *Change) error { fn(c); return nil })
+}
+
+// Edit is Update for a change fn may refuse: an error from fn saves nothing.
+func (s Store) Edit(id string, fn func(*Change) error) error {
 	unlock, err := s.lock(id)
 	if err != nil {
 		return err
@@ -268,7 +273,9 @@ func (s Store) Update(id string, fn func(*Change)) error {
 	if err != nil {
 		return err
 	}
-	fn(c)
+	if err := fn(c); err != nil {
+		return err
+	}
 	return s.Save(c)
 }
 
