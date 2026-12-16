@@ -484,10 +484,16 @@
 
   const keys = (action: string) => keycaps(shortcutFor(action)).join('')
   const legsBehind = $derived((view?.legs ?? []).filter((l) => l.behind).length)
-  const busy = $derived(syncing || refreshing || planningDiscard || checking !== null || trainRunning)
+  const held = $derived(app.busy[id] ?? '')
+  const queued = $derived((app.queued[id] ?? 0) > 0)
+  const busy = $derived(syncing || refreshing || planningDiscard || checking !== null || trainRunning || !!held)
   const busyText = $derived(syncing ? 'Syncing…' : refreshing ? 'Refreshing from GitHub…' : planningDiscard ? 'Preparing to delete…'
-    : checking !== null ? 'Running checks…' : trainRunning ? 'Merge train running…' : undefined)
-  const attention = $derived((view ? [offBranch.length > 0, pinLegs.length > 0, !!view.graphError] : []).filter(Boolean).length)
+    : checking !== null ? 'Running checks…' : trainRunning ? 'Merge train running…' : held ? `Busy with ${held}…` : undefined)
+  const conflictLegs = $derived((view?.legs ?? []).filter((l) => l.conflicts?.length))
+  // Sync rebases a part's legs onto its parent's branch like any other base.
+  const restackLegs = $derived((view?.legs ?? []).filter((l) => l.parentPart && l.behind > 0 && l.onBranch && !l.conflicts?.length))
+  const restackParents = $derived([...new Set(restackLegs.map((l) => l.parentPart))])
+  const attention = $derived((view ? [offBranch.length > 0, pinLegs.length > 0, !!view.graphError, conflictLegs.length > 0, restackLegs.length > 0] : []).filter(Boolean).length)
   const trainReady = $derived(trainState.short === 'ready' && !trainRunning)
 
   // Commands that push or switch every repo ask by a second click.
@@ -576,6 +582,9 @@
         {/if}
       </div>
       <div class="actions" style="--wails-draggable: no-drag">
+        {#if held}
+          <span class="small held" role="status">Busy with {held}{queued ? ' · yours runs next' : ''}</span>
+        {/if}
         <span class="small train {trainState.tone}" title={trainState.full}>Merge train: {trainState.short}</span>
         <Menu label="More actions" buttonLabel="More actions{failingChecks.length ? `, ${failingChecks.length} checks failing` : ''}" title={busyText}>
           {#snippet trigger()}{#if busy}<Icon name="running" size={14} spin />{/if}More{#if failingChecks.length}<span class="warn">· {failingChecks.length} failing</span>{/if}<span class="caret"><Icon name="chevron-down" size={14} /></span>{/snippet}
@@ -794,6 +803,28 @@
             </button>
           </div>
         {/if}
+        {#if conflictLegs.length > 0}
+          <div class="item">
+            <Icon name="alert" color="var(--warn)" />
+            <div class="grow-text">
+              {#each conflictLegs as l (l.repo)}
+                <div><span class="mono">{l.name}</span> will conflict with <span class="mono">{l.base}</span> on <span class="mono selectable" title={l.conflicts?.join('\n')}>{l.conflicts?.slice(0, 3).join(', ')}</span>{#if (l.conflicts?.length ?? 0) > 3}{' '}<span class="muted">and {(l.conflicts?.length ?? 0) - 3} more</span>{/if}</div>
+              {/each}
+              <div class="small muted">Sync leaves {conflictLegs.length === 1 ? 'it' : 'them'} as they are: rebase by hand before the merge train gets there.</div>
+            </div>
+          </div>
+        {/if}
+        {#if restackLegs.length > 0}
+          <div class="item">
+            <Icon name="branch" color="var(--warn)" />
+            <div class="grow-text">
+              <span class="mono">{restackParents.join(', ')}</span> {restackParents.length === 1 ? 'has' : 'have'} new commits that <span class="mono">{restackLegs.map((l) => l.name).join(', ')}</span> {restackLegs.length === 1 ? "doesn't" : "don't"} have yet.
+            </div>
+            <button class="btn small" disabled={syncing} onclick={() => (syncOpen = true)} title="Preview, then rebase onto the part below">
+              <Icon name="sync" size={14} spin={syncing} />Restack
+            </button>
+          </div>
+        {/if}
         {#if view.graphError}
           <div class="item">
             <Icon name="alert" color="var(--warn)" />
@@ -1006,6 +1037,8 @@
   .sk-row { height: 58px; border-top: 1px solid var(--line); animation: pulse 1.4s ease-in-out infinite; }
   .sk-row:first-child { border-top: 0; }
   @keyframes pulse { 50% { opacity: 0.5; } }
+  .held { color: var(--text-2); white-space: nowrap; animation: held-in 150ms var(--ease-out) 400ms both; }
+  @keyframes held-in { from { opacity: 0; } }
   .train { white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
   .landed { border: 1px solid var(--ok-border); background: var(--ok-bg); border-radius: 12px; font-size: 13px; }
   .page { padding: 0 calc(32px - var(--scrollbar)) 28px 32px; display: flex; flex-direction: column; gap: 20px; min-height: 100%; }

@@ -404,3 +404,25 @@ func TestPartNamedAfterAnotherChangeIsRefused(t *testing.T) {
 		t.Errorf("DEV-9 was changed: %+v", other)
 	}
 }
+
+func TestSnapshotForecastsConflictsWithANewerBase(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, results, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil || results[0].Err != nil {
+		t.Fatal(err, results[0].Err)
+	}
+	pl := part.Legs[0]
+	f.commit(pl, "shared.txt", "part")
+	if s := Snapshot(ctx, part, false)[0]; s.Status.Behind != 0 || s.Conflicts != nil {
+		t.Fatalf("up to date: behind %d, conflicts %v", s.Status.Behind, s.Conflicts)
+	}
+	run(t, pl.Dir(), "git", "switch", "--quiet", "DEV-1")
+	f.commit(*proto, "shared.txt", "parent")
+	run(t, pl.Dir(), "git", "switch", "--quiet", "DEV-1-2")
+	if s := Snapshot(ctx, part, false)[0]; s.Status.Behind != 1 || !slices.Equal(s.Conflicts, []string{"shared.txt"}) {
+		t.Fatalf("behind %d, conflicts %v, want 1 and shared.txt", s.Status.Behind, s.Conflicts)
+	}
+}

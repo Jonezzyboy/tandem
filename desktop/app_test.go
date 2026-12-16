@@ -268,21 +268,46 @@ func TestGuessTicketSignedOut(t *testing.T) {
 	}
 }
 
-func TestActionsFailFastWhileTheChangeIsHeld(t *testing.T) {
+func TestActionsWaitOutBackgroundButNotOtherHolders(t *testing.T) {
 	a := NewApp(change.Store{Home: t.TempDir()}, nil)
 	if err := a.store.Save(&change.Change{ID: "DEV-1", Branch: "DEV-1"}); err != nil {
 		t.Fatal(err)
 	}
-	lock := a.opLock("DEV-1")
-	lock.Lock()
-	if err := a.Rename("DEV-1", "held"); !errors.Is(err, errBusy) {
-		t.Fatalf("rename while held: %v, want errBusy", err)
+	a.ctx = context.Background()
+	release, err := a.claim("DEV-1", "the merge train")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Rename("DEV-1", "held"); !errors.Is(err, errBusy) || !strings.Contains(err.Error(), "the merge train") {
+		t.Fatalf("rename while held: %v, want errBusy naming the train", err)
 	}
 	if _, err := a.Check("DEV-1", "", false); !errors.Is(err, errBusy) {
 		t.Fatalf("checks while held: %v, want errBusy", err)
 	}
-	lock.Unlock()
-	a.ctx = context.Background()
+	if _, err := a.claim("DEV-1", background); !errors.Is(err, errBusy) {
+		t.Fatalf("background claim while held: %v, want errBusy", err)
+	}
+	if _, err := a.claim("DEV-1", "a sync"); err == nil || !strings.HasPrefix(err.Error(), "Tandem is busy with ") {
+		t.Errorf("busy error %v lost the prefix the UI retries on", err)
+	}
+	if busy := a.Busy(); len(busy) != 1 || busy[0].What != "the merge train" {
+		t.Errorf("Busy() = %+v", busy)
+	}
+	freed := make(chan error)
+	go func() { freed <- a.WaitFree("DEV-1") }()
+	release()
+	if err := <-freed; err != nil {
+		t.Fatalf("WaitFree: %v", err)
+	}
+
+	release, err = a.claim("DEV-1", background)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.AfterFunc(200*time.Millisecond, release)
+	if err := a.Rename("DEV-1", "after a refresh"); err != nil {
+		t.Fatalf("rename behind a background update: %v, want it to wait", err)
+	}
 	t.Cleanup(func() { waitIdle(a) })
 	done, err := a.startChecks("DEV-1")
 	if err != nil {
@@ -301,9 +326,7 @@ func TestActionsFailFastWhileTheChangeIsHeld(t *testing.T) {
 		}
 	}
 	done()
-	lock.Lock()
-	lock.Unlock()
-	unlock, err := a.claim("DEV-1")
+	unlock, err := a.claim("DEV-1", "a rename")
 	if err != nil {
 		t.Fatalf("claim once free: %v", err)
 	}

@@ -1,4 +1,5 @@
 import { api, errorText, on } from './api'
+import { BusyError } from './busy'
 import { prefs, saveSettings } from './settings.svelte'
 import { group, landed } from './stacks'
 import type { Activity, ChangeSummary, ChangeView, CheckEvent, CleanItem, Inbox, Route, TrainEvent, TrainRun } from './types'
@@ -18,6 +19,11 @@ export const app = $state({
   cleanPlan: null as CleanItem[] | null,
   cleanLoading: false,
   error: '',
+  // retry is the refused action behind the shown error, run once its change frees.
+  retry: null as BusyError | null,
+  // busy is what holds each change, and queued its actions waiting to run.
+  busy: {} as Record<string, string>,
+  queued: {} as Record<string, number>,
 })
 
 // activeEntries are the changes still in flight, a stack as one entry, in the
@@ -128,6 +134,23 @@ export async function loadHistory(id: string) {
 
 export function fail(e: unknown) {
   app.error = errorText(e)
+  app.retry = e instanceof BusyError ? e : null
+}
+
+export async function runWhenFree() {
+  const r = app.retry
+  if (!r) return
+  app.error = ''
+  app.retry = null
+  app.queued[r.change] = (app.queued[r.change] ?? 0) + 1
+  try {
+    await api.waitFree(r.change)
+    await r.retry()
+  } catch (e) {
+    fail(e)
+  } finally {
+    app.queued[r.change]--
+  }
 }
 
 // openLink opens a clicked link in the browser instead of the app's webview.
@@ -178,7 +201,9 @@ export function init() {
   on<CheckEvent>('check', recordCheck)
   on<TrainEvent>('train', recordTrain)
   on<{ change: string; text: string; tone: Activity['tone'] }>('activity', (a) => log(a.change, a.text, a.tone, true))
-  on<string>('error', (e) => { app.error = e })
+  on<string>('error', (e) => { app.error = e; app.retry = null })
+  on<{ change: string; what: string }>('busy', (b) => { app.busy[b.change] = b.what })
+  api.busy().then((list) => { for (const b of list ?? []) app.busy[b.change] = b.what }).catch(fail)
   on('share-link', takeLink)
   on<string>('open', (id) => {
     // Notifications are sent in either mode; tester mode has no change pages.

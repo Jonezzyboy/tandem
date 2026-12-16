@@ -41,6 +41,8 @@ export interface LegView {
   prError?: string
   pins?: PinView[]
   blockers: string[]
+  conflicts?: string[]
+  parentPart?: string
 }
 
 export interface EdgeView {

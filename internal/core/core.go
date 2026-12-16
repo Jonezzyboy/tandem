@@ -54,6 +54,8 @@ type LegState struct {
 	StatusErr error
 	PR        *gh.PR
 	PRErr     error
+	// Conflicts are the files a rebase onto the leg's base would clash on.
+	Conflicts []string
 }
 
 // Snapshot reads every leg's local and, with withPR, GitHub state
@@ -67,6 +69,9 @@ func Snapshot(ctx context.Context, c *change.Change, withPR bool) []LegState {
 		out[i].Leg, out[i].Branch = l, c.BranchOf(l)
 		wg.Go(func() {
 			out[i].Status, out[i].StatusErr = gitx.StatusOf(ctx, l.Dir(), c.BranchOf(l), l.BaseRef)
+			if out[i].StatusErr == nil && out[i].Status.Behind > 0 {
+				out[i].Conflicts, _ = gitx.Conflicts(ctx, l.Dir(), "refs/heads/"+c.BranchOf(l), l.BaseRef)
+			}
 		})
 		if withPR {
 			wg.Go(func() {

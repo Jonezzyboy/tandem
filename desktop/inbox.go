@@ -1,0 +1,90 @@
+package main
+
+import (
+	"context"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/jonezzyboy/tandem/internal/core"
+	"github.com/jonezzyboy/tandem/internal/gh"
+)
+
+type InboxItem struct {
+	Repo      string    `json:"repo"`
+	Number    int       `json:"number"`
+	Title     string    `json:"title"`
+	URL       string    `json:"url"`
+	Author    string    `json:"author"`
+	Draft     bool      `json:"draft"`
+	UpdatedAt time.Time `json:"updatedAt"`
+	ChangeID  string    `json:"changeId"`
+}
+
+type Inbox struct {
+	Review      []InboxItem `json:"review"`
+	Mine        []InboxItem `json:"mine"`
+	ReviewError string      `json:"reviewError"`
+	MineError   string      `json:"mineError"`
+	FetchedAt   time.Time   `json:"fetchedAt"`
+}
+
+// Inbox returns review requests (longest waiting first) and your open PRs,
+// each tagged with the change it belongs to when Tandem tracks it.
+func (a *App) Inbox(force bool) Inbox {
+	a.mu.Lock()
+	cached, at := a.inbox, a.inboxAt
+	a.mu.Unlock()
+	if cached != nil && !force && time.Since(at) < inboxStale {
+		return *cached
+	}
+	return a.fetchInbox()
+}
+
+func (a *App) fetchInbox() Inbox {
+	owners := map[string]string{}
+	all, _ := a.store.List()
+	for _, c := range all {
+		for _, l := range c.Legs {
+			if l.PRURL != "" {
+				owners[l.PRURL] = c.ID
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
+	defer cancel()
+	var in Inbox
+	var review, mine []gh.SearchPR
+	var reviewErr, mineErr error
+	var wg sync.WaitGroup
+	// Sorted, so a list cut short at the limit keeps the same PRs from one fetch to the next.
+	wg.Go(func() { review, reviewErr = gh.Search(ctx, "--review-requested=@me", "--state=open", "--sort=updated") })
+	wg.Go(func() { mine, mineErr = gh.Search(ctx, "--author=@me", "--state=open", "--sort=updated") })
+	wg.Wait()
+	convert := func(prs []gh.SearchPR) []InboxItem {
+		out := make([]InboxItem, 0, len(prs))
+		for _, p := range prs {
+			out = append(out, InboxItem{
+				Repo: p.Repository.NameWithOwner, Number: p.Number, Title: p.Title, URL: p.URL,
+				Author: p.Author.Login, Draft: p.IsDraft, UpdatedAt: p.UpdatedAt, ChangeID: owners[p.URL],
+			})
+		}
+		return out
+	}
+	in.Review, in.Mine = convert(review), convert(mine)
+	sort.Slice(in.Review, func(i, j int) bool { return in.Review[i].UpdatedAt.Before(in.Review[j].UpdatedAt) })
+	sort.Slice(in.Mine, func(i, j int) bool { return in.Mine[i].UpdatedAt.After(in.Mine[j].UpdatedAt) })
+	if reviewErr != nil {
+		in.ReviewError = core.FirstLine(reviewErr.Error())
+	}
+	if mineErr != nil {
+		in.MineError = core.FirstLine(mineErr.Error())
+	}
+	in.FetchedAt = time.Now()
+	a.mu.Lock()
+	a.inbox, a.inboxAt = &in, in.FetchedAt
+	a.mu.Unlock()
+	a.notify(a.newReviewRequests(in)...)
+	a.emit("inbox", in)
+	return in
+}

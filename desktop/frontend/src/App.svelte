@@ -3,7 +3,7 @@
   import { fly } from 'svelte/transition'
   import { leave } from './lib/motion'
   import { top } from './lib/stacks'
-  import { activeEntries, app, currentId, init, loadInbox, navigate, takeLink } from './lib/state.svelte'
+  import { activeEntries, app, currentId, init, loadInbox, navigate, runWhenFree, takeLink } from './lib/state.svelte'
   import { initSettings, modeActions, prefs, saveSettings, secretKey, shortcutFor } from './lib/settings.svelte'
   import { shortcutFromEvent } from './lib/keys'
   import { api } from './lib/api'
@@ -130,7 +130,10 @@
     <div class="toast" role="alert" out:fly={leave(8)}>
       <span class="toast-icon"><Icon name="alert" color="var(--warn)" /></span>
       <span class="selectable toast-text">{app.error}</span>
-      <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => (app.error = '')}><Icon name="close" size={14} /></button>
+      {#if app.retry}
+        <button class="btn small" onclick={runWhenFree} title="Wait for it to finish, then run this again">Run when free</button>
+      {/if}
+      <button class="icon-btn toast-close" aria-label="Dismiss" title="Dismiss" onclick={() => { app.error = ''; app.retry = null }}><Icon name="close" size={14} /></button>
     </div>
   {/if}
 </div>
@@ -164,6 +167,7 @@
   /* Icon and close button sit on the first line of text, however many lines it wraps to. */
   .toast-icon { display: flex; flex-shrink: 0; margin-top: 1px; }
   .toast-text { flex: 1; min-width: 0; padding-top: 1px; overflow-wrap: anywhere; }
+  .toast .btn { flex-shrink: 0; margin: -3px 0; }
   .toast-close { flex-shrink: 0; width: 24px; height: 24px; margin: -2px 0 -2px 4px; color: var(--warn-text); }
   .toast-close:hover:not(:disabled) { background: color-mix(in srgb, var(--warn-text) 12%, transparent); color: var(--warn-text); }
   @media (prefers-reduced-motion: reduce) {

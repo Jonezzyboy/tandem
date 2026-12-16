@@ -5,10 +5,11 @@ import type {
   BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption, VerdictResult,
   NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
+import { retryable } from './busy'
 
 // The generated bindings type results as model classes; the JSON is plain
 // objects, so they are re-typed here as the interfaces the UI uses.
-export const api = {
+const calls = {
   changes: () => App.Changes() as unknown as Promise<ChangeSummary[]>,
   change: (id: string) => App.Change(id) as unknown as Promise<ChangeView>,
   focus: (id: string) => App.Focus(id),
@@ -99,7 +100,11 @@ export const api = {
   shareLink: (id: string, note: string) => App.ShareLink(id, note) as unknown as Promise<ShareLinks>,
   openShare: (text: string) => App.OpenShare(text) as unknown as Promise<{ key: string; share: Share }>,
   takeShareLink: () => App.TakeShareLink(),
+  waitFree: (id: string) => App.WaitFree(id),
+  busy: () => App.Busy() as unknown as Promise<{ change: string; what: string }[]>,
 }
+
+export const api = retryable(calls)
 
 export function on<T>(event: string, fn: (data: T) => void): () => void {
   return EventsOn(event, fn as (...data: unknown[]) => void)
