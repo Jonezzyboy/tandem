@@ -1331,3 +1331,26 @@ func TestSyncLeavesAConflictedLegAsItWas(t *testing.T) {
 		}
 	}
 }
+
+func TestTrainPreflightBlocksAForecastConflict(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	dir := proto.Dir()
+	run(t, dir, "git", "switch", "--quiet", "-c", "elsewhere", proto.BaseRef)
+	f.commit(*proto, "work.txt", "main's own")
+	run(t, dir, "git", "push", "--quiet", "origin", "elsewhere:"+proto.Base)
+	run(t, dir, "git", "switch", "--quiet", "DEV-1")
+	run(t, dir, "git", "fetch", "--quiet", "origin")
+	g, _ := BuildGraph(c)
+	for _, tc := range TrainPreflight(context.Background(), c, g) {
+		if tc.Leg.Repo != proto.Repo {
+			continue
+		}
+		want := "will conflict with " + proto.BaseRef + " on work.txt: rebase it by hand first"
+		if !slices.Contains(tc.Problems, want) {
+			t.Errorf("proto problems = %q, want %q", tc.Problems, want)
+		}
+	}
+}
