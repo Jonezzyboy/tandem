@@ -363,3 +363,19 @@ func TestStackPartsInSummariesAndJiraHold(t *testing.T) {
 		t.Errorf("whole stack merged, still held by %v", rest)
 	}
 }
+
+func TestRefreshAskedForMidRunGoesAgain(t *testing.T) {
+	a := &App{inflight: map[string]bool{}}
+	if !a.begin("k") || a.begin("k") || a.begin("k") {
+		t.Fatal("begin should claim once and refuse while running")
+	}
+	if !a.end("k") {
+		t.Error("end should ask for one more pass after a refused begin")
+	}
+	if a.end("k") {
+		t.Error("end should release once no refresh was asked for")
+	}
+	if !a.begin("k") {
+		t.Error("key not released")
+	}
+}
