@@ -236,7 +236,7 @@
                 {:else if it.action === 'create'}
                   <span class="pill open">Open PR</span>
                 {:else if it.action === 'update' && it.ready}
-                  <span class="pill open">Draft #{prNumber(it.url)} → ready for review</span>
+                  <span class="pill open" title="The draft is marked ready for review">Mark ready #{prNumber(it.url)}</span>
                 {:else if it.action === 'update'}
                   <span class="pill">Update #{prNumber(it.url)}</span>
                 {:else}

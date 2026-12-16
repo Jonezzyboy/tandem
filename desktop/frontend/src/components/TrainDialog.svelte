@@ -197,4 +197,14 @@
   .foot :global(.picker-trigger) { width: 130px; min-height: 34px; }
   /* Neo-brutal: thick outlines, and a hard shadow on blocks that stand on the page. */
   :global(html[data-theme='brutal']) .error { border: 2px solid var(--line); }
+  :global(html[data-theme='brutal']) .mark {
+    border: 2px solid var(--line); border-radius: 6px; background: var(--panel);
+    font-weight: 700; color: var(--line);
+  }
+  :global(html[data-theme='brutal']) .done .mark { background: var(--ok-bg); }
+  :global(html[data-theme='brutal']) .blocked .mark { background: var(--warn-bg); color: var(--line); }
+  :global(html[data-theme='brutal']) .current .mark { background: var(--selected); color: var(--line); box-shadow: 2px 2px 0 var(--line); }
+  :global(html[data-theme='brutal']) .line { width: 0; background: none; border-left: 2px dashed var(--line); }
+  :global(html[data-theme='brutal']) .done .line { border-left-style: solid; }
+  :global(html[data-theme='brutal']) .leg { border: 2px solid var(--line); border-radius: 6px; }
 </style>
