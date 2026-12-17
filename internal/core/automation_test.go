@@ -40,8 +40,11 @@ case "$1 $2" in
 "stack link")
   echo "$repo $*" >> "$FAKE_GH_DIR/linked" ;;
 "pr edit")
+  if [ "$4" = --base ] && [ -f "$FAKE_GH_DIR/edit-base.fail" ]; then echo "Cannot change the base branch because the pull request is part of a stack." >&2; exit 1; fi
   echo "$repo $*" >> "$FAKE_GH_DIR/edited"
   if [ "$4" = --body-file ]; then cat > "$FAKE_GH_DIR/$repo.body"; fi ;;
+"pr ready")
+  echo "$repo $*" >> "$FAKE_GH_DIR/readied" ;;
 "run view")
   echo "--- FAIL: TestThing (30.00s) timeout" ;;
 "run rerun")
@@ -1225,6 +1228,25 @@ func TestPublishPRsListsALegWhosePRCouldNotBeRead(t *testing.T) {
 	body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body"))
 	if !strings.Contains(string(body), "[#8](https://github.com/acme/api/pull/8)") {
 		t.Errorf("proto's Related PRs left out api #8:\n%s", body)
+	}
+}
+
+func TestPublishPRsMarksReadyWhenRetargetFails(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	g, _ := BuildGraph(c)
+	write(t, filepath.Join(f.ghDir, "proto.json"), `{"number":7,"url":"https://github.com/acme/proto/pull/7","state":"OPEN","body":"","isDraft":true,"headRefOid":"__HEAD__","baseRefName":"DEV-0","statusCheckRollup":[],"mergeCommit":null}`, 0o644)
+	write(t, filepath.Join(f.ghDir, "edit-base.fail"), "", 0o644)
+	plans := PlanPRs(ctx, c, g, PROptions{Ready: true})
+	PublishPRs(ctx, c, plans, "Retries", PROptions{Ready: true})
+	p := plans[slices.IndexFunc(plans, func(p *PRPlan) bool { return p.Leg.Repo == "acme/proto" })]
+	readied, _ := os.ReadFile(filepath.Join(f.ghDir, "readied"))
+	if string(readied) != "proto pr ready 7\n" || p.State.PR.IsDraft {
+		t.Errorf("draft left in draft after a failed retarget: %q", readied)
+	}
+	if p.Err == nil || !strings.Contains(p.Err.Error(), "part of a stack") {
+		t.Errorf("retarget failure not reported: %v", p.Err)
 	}
 }
 

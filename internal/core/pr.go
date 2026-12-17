@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -31,6 +32,8 @@ type PRPlan struct {
 	Ready bool
 	Note  string
 	Err   error
+	// pushed lets marking ready go ahead when a later step fails.
+	pushed bool
 }
 
 type PROptions struct {
@@ -179,12 +182,12 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 	wg.Wait()
 
 	for _, p := range plans {
-		if !p.Ready || p.Err != nil {
+		if !p.Ready || !p.pushed {
 			continue
 		}
 		wg.Go(func() {
 			if err := gh.Ready(ctx, p.Leg.Dir(), p.State.PR.Number); err != nil {
-				p.Err = err
+				p.Err = errors.Join(p.Err, err)
 				return
 			}
 			p.State.PR.IsDraft = false
@@ -230,6 +233,7 @@ func publish(ctx context.Context, c *change.Change, p *PRPlan, title string, o P
 		p.Err = err
 		return
 	}
+	p.pushed = true
 	if p.Action != PRCreate {
 		if pr := p.State.PR; pr != nil && pr.BaseRefName != "" && pr.BaseRefName != p.Leg.Base {
 			if err := gh.EditBase(ctx, p.Leg.Dir(), pr.Number, p.Leg.Base); err != nil {
