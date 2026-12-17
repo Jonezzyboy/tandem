@@ -142,17 +142,29 @@ type Status struct {
 // follow any switch untouched.
 func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) {
 	var s Status
-	var err error
-	if s.Dirty, err = Dirty(ctx, dir); err != nil {
+	out, err := Run(ctx, dir, "status", "--porcelain=v2", "--branch", "--untracked-files=no")
+	if err != nil {
 		return s, err
 	}
-	s.Current = CurrentBranch(ctx, dir)
+	for line := range strings.Lines(out) {
+		line = strings.TrimSuffix(line, "\n")
+		if head, ok := strings.CutPrefix(line, "# branch.head "); ok {
+			if head != "(detached)" {
+				s.Current = head
+			}
+		} else if line != "" && !strings.HasPrefix(line, "#") {
+			s.Dirty++
+		}
+	}
 	ref := "refs/heads/" + branch
-	if !RefExists(ctx, dir, ref) {
+	if !MayHaveRef(dir, ref) {
 		return s, nil
 	}
 	counts, err := Run(ctx, dir, "rev-list", "--left-right", "--count", baseRef+"..."+ref)
 	if err != nil {
+		if !RefExists(ctx, dir, ref) {
+			return s, nil
+		}
 		return s, err
 	}
 	if _, err := fmt.Sscanf(counts, "%d\t%d", &s.Behind, &s.Ahead); err != nil {

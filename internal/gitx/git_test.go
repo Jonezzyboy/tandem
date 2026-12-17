@@ -76,6 +76,13 @@ func TestStatusOfCountsTrackedChangesOnly(t *testing.T) {
 	if err := Switch(ctx, dir, "main"); err == nil {
 		t.Error("switched away with an uncommitted edit")
 	}
+	if s, err := StatusOf(ctx, dir, "DEV-2", "main"); err != nil || s.Ahead != 0 || s.Behind != 0 || s.Current != "DEV-1" {
+		t.Errorf("missing branch status = %+v, %v", s, err)
+	}
+	git(t, dir, "checkout", "--quiet", "--detach")
+	if s, err := StatusOf(ctx, dir, "DEV-1", "main"); err != nil || s.Current != "" || s.Ahead != 1 {
+		t.Errorf("detached status = %+v, %v", s, err)
+	}
 }
 
 func TestRebaseAbortsOnlyItsOwnRebase(t *testing.T) {
