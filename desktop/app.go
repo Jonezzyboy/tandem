@@ -183,6 +183,10 @@ func allMerged(v core.ChangeView) bool {
 // Changes lists every change, newest first, summarised from the cached views.
 func (a *App) Changes() []ChangeSummary {
 	all, _ := a.store.List()
+	return a.summaries(all)
+}
+
+func (a *App) summaries(all []*change.Change) []ChangeSummary {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := make([]ChangeSummary, 0, len(all))

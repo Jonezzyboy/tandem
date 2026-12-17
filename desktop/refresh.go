@@ -219,7 +219,7 @@ func (a *App) buildView(base context.Context, id string, remote bool) (core.Chan
 	if changed {
 		a.persist(v)
 		a.emit("change", v)
-		a.emit("changes", a.Changes())
+		a.emit("changes", a.summaries(all))
 	}
 	return v, nil
 }
