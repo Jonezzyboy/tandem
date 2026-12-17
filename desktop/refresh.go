@@ -25,12 +25,18 @@ func (a *App) poll(ctx context.Context) {
 	defer local.Stop()
 	defer remote.Stop()
 	defer all.Stop()
+	var lastLocal time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-local.C:
-			if id := a.focused(); id != "" {
+			a.mu.Lock()
+			id, active := a.focus, a.active
+			a.mu.Unlock()
+			// Regaining focus refreshes at once, so an unfocused window polls git less often.
+			if id != "" && (active || time.Since(lastLocal) >= idleLocalEvery) {
+				lastLocal = time.Now()
 				go a.refresh(id, false)
 			}
 		case <-remote.C:
