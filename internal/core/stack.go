@@ -269,6 +269,17 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 	if err != nil {
 		return fail("no local " + c.BranchOf(l) + " to move")
 	}
+	// Rebased by hand: replaying from the merged parent would re-apply its squashed commit.
+	if _, err := gitx.Run(ctx, dir, "merge-base", "--is-ancestor", baseRef, ref); err == nil {
+		l.Base, l.BaseRef, res.Moved = base, baseRef, true
+		res.Message = "already on " + base
+		if l.PR != 0 {
+			if err := gh.EditBase(ctx, dir, l.PR, base); err != nil {
+				res.Err = fmt.Errorf("already on %s, but retargeting #%d failed: %s", base, l.PR, FirstLine(err.Error()))
+			}
+		}
+		return res
+	}
 	remote, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l))
 	inStep := remote == "" || remote == before
 	if !inStep && !explicit {

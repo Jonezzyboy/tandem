@@ -387,6 +387,42 @@ func TestMoveUpConflictLeavesThePartUnchanged(t *testing.T) {
 	}
 }
 
+func TestMoveUpRecordsAPartAlreadyRebasedByHand(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+
+	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
+	run(t, proto.Dir(), "git", "merge", "--quiet", "--squash", "DEV-1")
+	run(t, proto.Dir(), "git", "commit", "--quiet", "-m", "DEV-1 squashed")
+	write(t, filepath.Join(proto.Dir(), "work.txt"), "main", 0o644)
+	run(t, proto.Dir(), "git", "commit", "--quiet", "-am", "main edits work.txt")
+	run(t, proto.Dir(), "git", "push", "--quiet", "origin", "main")
+	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+	run(t, proto.Dir(), "git", "switch", "--quiet", "DEV-1-2")
+	run(t, proto.Dir(), "git", "rebase", "--quiet", "--onto", "origin/main", "DEV-1")
+	run(t, pl.Dir(), "git", "push", "--quiet", "-u", "origin", "DEV-1-2")
+	before := run(t, pl.Dir(), "git", "rev-parse", "DEV-1-2")
+
+	moved := MoveUp(ctx, part, []*change.Change{c}, false)
+	if len(moved) != 1 || !moved[0].Moved || moved[0].Err != nil || !strings.Contains(moved[0].Message, "already on main") {
+		t.Fatalf("move: %+v", moved)
+	}
+	if pl.Base != "main" || pl.BaseRef != "origin/main" {
+		t.Errorf("leg now on %s (%s)", pl.Base, pl.BaseRef)
+	}
+	if after := run(t, pl.Dir(), "git", "rev-parse", "DEV-1-2"); after != before {
+		t.Errorf("branch rewritten from %s to %s", before, after)
+	}
+}
+
 func TestPartNamedAfterAnotherChangeIsRefused(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
