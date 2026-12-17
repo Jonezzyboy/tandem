@@ -244,7 +244,7 @@ func (a *App) Change(id string) (core.ChangeView, error) {
 		go a.refresh(id, false)
 		return v, nil
 	}
-	v, err := a.buildView(id, false)
+	v, err := a.buildView(a.ctx, id, false)
 	if err != nil {
 		return v, err
 	}

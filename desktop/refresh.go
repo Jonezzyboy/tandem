@@ -15,6 +15,7 @@ import (
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/core"
+	"github.com/jonezzyboy/tandem/internal/gh"
 )
 
 func (a *App) poll(ctx context.Context) {
@@ -56,6 +57,7 @@ func (a *App) refreshAll() {
 	}
 	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
 	sem := make(chan struct{}, 6)
+	ctx := gh.Prefetch(a.ctx, prURLs(all))
 	var wg sync.WaitGroup
 	a.mu.Lock()
 	views := maps.Clone(a.views)
@@ -68,7 +70,7 @@ func (a *App) refreshAll() {
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			a.refresh(c.ID, true)
+			a.refreshFrom(ctx, c.ID, true)
 		})
 	}
 	wg.Go(func() { a.fetchInbox() })
@@ -108,6 +110,12 @@ func (a *App) end(key string) bool {
 }
 
 func (a *App) refresh(id string, remote bool) {
+	a.refreshFrom(a.ctx, id, remote)
+}
+
+// refreshFrom refreshes id under base, which may carry prefetched PRs. A rerun
+// asked for meanwhile follows an action, so it reads GitHub afresh.
+func (a *App) refreshFrom(base context.Context, id string, remote bool) {
 	key := id + ":local"
 	if remote {
 		key = id + ":remote"
@@ -117,17 +125,19 @@ func (a *App) refresh(id string, remote bool) {
 	}
 	for again := true; again; again = a.end(key) {
 		// A change cleaned while a refresh was queued is simply gone.
-		if _, err := a.buildView(id, remote); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if _, err := a.buildView(base, id, remote); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			a.emit("error", err.Error())
 		}
+		base = a.ctx
 	}
 }
 
-func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
+func (a *App) buildView(base context.Context, id string, remote bool) (core.ChangeView, error) {
 	start := time.Now()
-	ctx, cancel := context.WithTimeout(a.ctx, refreshTimeout)
+	ctx, cancel := context.WithTimeout(base, refreshTimeout)
 	defer cancel()
 	if remote {
+		ctx = a.prefetch(ctx, id)
 		a.moveUp(ctx, id)
 	}
 	c, err := a.store.Load(id)
@@ -212,6 +222,34 @@ func (a *App) buildView(id string, remote bool) (core.ChangeView, error) {
 		a.emit("changes", a.Changes())
 	}
 	return v, nil
+}
+
+// prefetch reads the PRs of id and its ancestors in one go, unless ctx holds
+// PRs read since id's last GitHub refresh, which an action may have changed.
+func (a *App) prefetch(ctx context.Context, id string) context.Context {
+	a.mu.Lock()
+	last := a.remoteAt[id]
+	a.mu.Unlock()
+	if at, ok := gh.PrefetchedAt(ctx); ok && at.After(last) {
+		return ctx
+	}
+	c, err := a.store.Load(id)
+	if err != nil {
+		return ctx
+	}
+	return gh.Prefetch(ctx, prURLs(append(core.Ancestors(a.store, c), c)))
+}
+
+func prURLs(cs []*change.Change) []string {
+	var out []string
+	for _, c := range cs {
+		for _, l := range c.Legs {
+			if l.PRURL != "" {
+				out = append(out, l.PRURL)
+			}
+		}
+	}
+	return out
 }
 
 // keepPRs gives legs whose PR GitHub failed to return the PR the last view had,

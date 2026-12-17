@@ -101,7 +101,11 @@ func ViewPR(ctx context.Context, c *change.Change, l *change.Leg) (*gh.PR, error
 		}
 		return nil, nil
 	}
-	pr, err := gh.View(ctx, l.Dir(), strconv.Itoa(l.PR))
+	pr, cached := gh.Cached(ctx, l.PRURL)
+	var err error
+	if !cached {
+		pr, err = gh.View(ctx, l.Dir(), strconv.Itoa(l.PR))
+	}
 	if err != nil || pr == nil || pr.State == "OPEN" || (pr.State == "MERGED" && landed(ctx, l, c.BranchOf(l), pr.HeadRefOid)) {
 		return pr, err
 	}
