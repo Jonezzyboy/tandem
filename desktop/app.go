@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	localEvery  = 4 * time.Second
-	remoteEvery = 60 * time.Second
-	allEvery    = 5 * time.Minute
+	localEvery     = 4 * time.Second
+	idleLocalEvery = 30 * time.Second
+	remoteEvery    = 60 * time.Second
+	allEvery       = 5 * time.Minute
 
 	checkTimeout = 30 * time.Minute
 	// actionTimeout bounds a user action's git and gh, which hold the change's lock.
@@ -182,6 +183,10 @@ func allMerged(v core.ChangeView) bool {
 // Changes lists every change, newest first, summarised from the cached views.
 func (a *App) Changes() []ChangeSummary {
 	all, _ := a.store.List()
+	return a.summaries(all)
+}
+
+func (a *App) summaries(all []*change.Change) []ChangeSummary {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := make([]ChangeSummary, 0, len(all))
@@ -243,7 +248,7 @@ func (a *App) Change(id string) (core.ChangeView, error) {
 		go a.refresh(id, false)
 		return v, nil
 	}
-	v, err := a.buildView(id, false)
+	v, err := a.buildView(a.ctx, id, false)
 	if err != nil {
 		return v, err
 	}

@@ -193,7 +193,7 @@ func (f *goupFixture) leg(name string) *change.Leg {
 }
 
 func (f *goupFixture) refresh(remote bool) core.ChangeView {
-	v, err := f.app.buildView("DEV-1", remote)
+	v, err := f.app.buildView(f.app.ctx, "DEV-1", remote)
 	if err != nil {
 		f.t.Fatal(err)
 	}
