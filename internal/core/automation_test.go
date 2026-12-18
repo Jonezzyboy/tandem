@@ -1309,6 +1309,21 @@ func TestPublishPRsListsALegWhosePRCouldNotBeRead(t *testing.T) {
 	}
 }
 
+func TestPublishPRsKeepsADescriptionEditedDuringThePush(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	g, _ := BuildGraph(c)
+	f.pr("proto", 7, "OPEN", "", green)
+	plans := PlanPRs(ctx, c, g, PROptions{})
+	prJSON, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.json"))
+	write(t, filepath.Join(f.ghDir, "proto.json"), strings.Replace(string(prJSON), `"body":""`, `"body":"Reviewer's note"`, 1), 0o644)
+	PublishPRs(ctx, c, plans, "Retries", PROptions{})
+	if body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body")); !strings.Contains(string(body), "Reviewer's note") {
+		t.Errorf("edit made during the publish was overwritten:\n%s", body)
+	}
+}
+
 func TestPublishPRsMarksReadyWhenRetargetFails(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
