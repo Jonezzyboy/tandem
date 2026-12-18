@@ -1,0 +1,252 @@
+package gh
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os/exec"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeAPI answers GitHub API requests from routes keyed "METHOD /path", with
+// GraphQL keyed by a word its query contains, and records every request.
+type fakeAPI struct {
+	t      *testing.T
+	mu     sync.Mutex
+	rest   map[string]string
+	gql    map[string]string
+	status map[string]int
+	seen   []apiCall
+}
+
+type apiCall struct {
+	Key  string
+	Auth string
+	Body map[string]any
+}
+
+func newFakeAPI(t *testing.T) (*fakeAPI, string) {
+	f := &fakeAPI{t: t, rest: map[string]string{}, gql: map[string]string{}, status: map[string]int{}}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	oldBase := apiBase
+	apiBase = srv.URL
+	UseToken("tok")
+	t.Cleanup(func() { apiBase = oldBase; UseToken("") })
+
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "--quiet"}, {"remote", "add", "origin", "git@github.com:acme/widgets.git"}} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	return f, dir
+}
+
+func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	data, _ := io.ReadAll(r.Body)
+	var body map[string]any
+	json.Unmarshal(data, &body)
+	key := r.Method + " " + r.URL.Path
+	reply, ok := f.rest[key]
+	if r.URL.Path == "/graphql" {
+		q, _ := body["query"].(string)
+		for word, out := range f.gql {
+			if strings.Contains(q, word) {
+				key, reply, ok = "graphql "+word, out, true
+				break
+			}
+		}
+	}
+	f.mu.Lock()
+	f.seen = append(f.seen, apiCall{Key: key, Auth: r.Header.Get("Authorization"), Body: body})
+	f.mu.Unlock()
+	if !ok {
+		f.t.Errorf("unexpected request %s %s", key, data)
+		http.NotFound(w, r)
+		return
+	}
+	if s := f.status[key]; s != 0 {
+		w.WriteHeader(s)
+	}
+	io.WriteString(w, reply)
+}
+
+func (f *fakeAPI) call(key string) *apiCall {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.seen {
+		if f.seen[i].Key == key {
+			return &f.seen[i]
+		}
+	}
+	f.t.Fatalf("no %s request; saw %+v", key, f.seen)
+	return nil
+}
+
+const prJSON = `{"number": %d, "url": "u", "state": %q, "headRefOid": "abc", "baseRefName": "main",
+  "commits": {"nodes": [{"commit": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": false},
+  "nodes": [{"name": "ci", "status": "COMPLETED", "conclusion": "FAILURE"}]}}}}]}}`
+
+func TestAPIViewBranchPrefersOpenPR(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.gql["pullRequests("] = `{"data": {"repository": {"pullRequests": {"nodes": [` +
+		jsonf(prJSON, 2, "CLOSED") + `,` + jsonf(prJSON, 1, "OPEN") + `]}}}}`
+	pr, err := View(context.Background(), dir, "DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.Number != 1 || pr.Rollup().Fail != 1 {
+		t.Fatalf("View = %+v", pr)
+	}
+	c := f.call("graphql pullRequests(")
+	if c.Auth != "Bearer tok" {
+		t.Errorf("Authorization %q", c.Auth)
+	}
+	if v := c.Body["variables"].(map[string]any); v["o"] != "acme" || v["r"] != "widgets" || v["b"] != "DEV-1" {
+		t.Errorf("variables %v", v)
+	}
+}
+
+func TestAPIViewBranchWithoutPR(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.gql["pullRequests("] = `{"data": {"repository": {"pullRequests": {"nodes": []}}}}`
+	if pr, err := View(context.Background(), dir, "DEV-1"); pr != nil || err != nil {
+		t.Fatalf("View = %+v, %v", pr, err)
+	}
+}
+
+func TestAPIViewByURL(t *testing.T) {
+	f, _ := newFakeAPI(t)
+	f.gql["pullRequest(number"] = `{"data": {"repository": {"pullRequest": ` + jsonf(prJSON, 7, "MERGED") + `}}}`
+	pr, err := View(context.Background(), "", "https://github.com/other/thing/pull/7")
+	if err != nil || pr.Number != 7 || pr.State != "MERGED" {
+		t.Fatalf("View = %+v, %v", pr, err)
+	}
+	if v := f.call("graphql pullRequest(number").Body["variables"].(map[string]any); v["o"] != "other" || v["n"] != 7.0 {
+		t.Errorf("variables %v", v)
+	}
+}
+
+func TestAPICreateRequestsUsersAndTeams(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.rest["POST /repos/acme/widgets/pulls"] = `{"number": 12, "html_url": "https://github.com/acme/widgets/pull/12"}`
+	f.rest["POST /repos/acme/widgets/pulls/12/requested_reviewers"] = `{}`
+	n, u, err := Create(context.Background(), dir, CreateOpts{Base: "main", Head: "DEV-1", Title: "T", Draft: true, Reviewers: []string{"sam", "acme/core"}})
+	if err != nil || n != 12 || u != "https://github.com/acme/widgets/pull/12" {
+		t.Fatalf("Create = %d %s %v", n, u, err)
+	}
+	if b := f.call("POST /repos/acme/widgets/pulls").Body; b["head"] != "DEV-1" || b["draft"] != true {
+		t.Errorf("create body %v", b)
+	}
+	b := f.call("POST /repos/acme/widgets/pulls/12/requested_reviewers").Body
+	if users, teams := b["reviewers"].([]any), b["team_reviewers"].([]any); len(users) != 1 || users[0] != "sam" || len(teams) != 1 || teams[0] != "core" {
+		t.Errorf("reviewers body %v", b)
+	}
+}
+
+func TestAPIMergeQueuesWhenTheBranchHasAQueue(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.rest["PUT /repos/acme/widgets/pulls/3/merge"] = `{"message": "Changes must be made through the merge queue"}`
+	f.status["PUT /repos/acme/widgets/pulls/3/merge"] = http.StatusMethodNotAllowed
+	f.rest["GET /repos/acme/widgets/pulls/3"] = `{"node_id": "PR_3"}`
+	f.gql["enqueuePullRequest"] = `{"data": {}}`
+	if err := Merge(context.Background(), dir, 3, "squash", "abc"); err != nil {
+		t.Fatal(err)
+	}
+	if b := f.call("PUT /repos/acme/widgets/pulls/3/merge").Body; b["merge_method"] != "squash" || b["sha"] != "abc" {
+		t.Errorf("merge body %v", b)
+	}
+	if v := f.call("graphql enqueuePullRequest").Body["variables"].(map[string]any); v["id"] != "PR_3" || v["head"] != "abc" {
+		t.Errorf("enqueue variables %v", v)
+	}
+}
+
+func TestAPIMergeReportsOtherRefusals(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.rest["PUT /repos/acme/widgets/pulls/3/merge"] = `{"message": "Head branch was modified"}`
+	f.status["PUT /repos/acme/widgets/pulls/3/merge"] = http.StatusConflict
+	err := Merge(context.Background(), dir, 3, "squash", "abc")
+	if err == nil || !strings.Contains(err.Error(), "Head branch was modified") {
+		t.Fatalf("Merge err = %v", err)
+	}
+}
+
+func TestSearchQueryFromFlags(t *testing.T) {
+	q, sort := searchQuery([]string{"DEV-1", "--merged", "--sort=updated", "--owner=acme", "--review-requested=@me", "--state=open"})
+	if q != "is:pr DEV-1 is:merged user:acme review-requested:@me state:open" || sort != "updated" {
+		t.Fatalf("searchQuery = %q, %q", q, sort)
+	}
+}
+
+func TestAPISearch(t *testing.T) {
+	f, _ := newFakeAPI(t)
+	f.rest["GET /search/issues"] = `{"items": [{"number": 4, "title": "T", "html_url": "h", "draft": true,
+	  "repository_url": "` + apiBase + `/repos/acme/widgets", "user": {"login": "sam"}}]}`
+	prs, err := Search(context.Background(), "--author=@me")
+	if err != nil || len(prs) != 1 {
+		t.Fatalf("Search = %+v, %v", prs, err)
+	}
+	if p := prs[0]; p.Repository.NameWithOwner != "acme/widgets" || p.Author.Login != "sam" || !p.IsDraft {
+		t.Errorf("Search = %+v", p)
+	}
+}
+
+func TestAPIFailedLogLooksLikeGh(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.rest["GET /repos/acme/widgets/actions/jobs/9"] = `{"name": "test", "steps": [{"name": "setup", "conclusion": "success"}, {"name": "go test", "conclusion": "failure"}]}`
+	f.rest["GET /repos/acme/widgets/actions/jobs/9/logs"] = "2026-01-01T00:00:00Z ok\r\n2026-01-01T00:00:01Z ##[error]boom\n"
+	out, err := FailedLog(context.Background(), dir, "9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "test\tgo test\t2026-01-01T00:00:00Z ok\ntest\tgo test\t2026-01-01T00:00:01Z ##[error]boom"; out != want {
+		t.Fatalf("FailedLog = %q", out)
+	}
+}
+
+func TestAPIGraphQLErrorsKeepData(t *testing.T) {
+	f, _ := newFakeAPI(t)
+	f.gql["viewer"] = `{"data": {"viewer": {"login": "sam"}}, "errors": [{"message": "Could not resolve"}]}`
+	out, err := graphql(context.Background(), "query { viewer { login } }")
+	if err == nil || !strings.Contains(out, `"sam"`) {
+		t.Fatalf("graphql = %q, %v", out, err)
+	}
+}
+
+func TestAPIThreadsAndEdits(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.gql["reviewThreads"] = `{"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [{"id": "T1", "path": "a.go", "originalLine": 3, "comments": {"nodes": [{"body": "fix"}]}}]}}}}}`
+	f.gql["resolveReviewThread"] = `{"data": {}}`
+	f.rest["PATCH /repos/acme/widgets/pulls/5"] = `{}`
+	f.rest["GET /user"] = `{"id": 1, "login": "sam", "name": "Sam"}`
+	ctx := context.Background()
+	threads, err := Threads(ctx, dir, 5)
+	if err != nil || len(threads) != 1 || threads[0].Line != 3 || threads[0].Comments[0].Author != "ghost" {
+		t.Fatalf("Threads = %+v, %v", threads, err)
+	}
+	if v := f.call("graphql reviewThreads").Body["variables"].(map[string]any); v["owner"] != "acme" || v["n"] != 5.0 {
+		t.Errorf("threads variables %v", v)
+	}
+	if err := ResolveThread(ctx, dir, "T1", "ADDRESSED"); err != nil {
+		t.Fatal(err)
+	}
+	if err := EditBase(ctx, dir, 5, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if b := f.call("PATCH /repos/acme/widgets/pulls/5").Body; b["base"] != "main" {
+		t.Errorf("edit body %v", b)
+	}
+	if u, err := CurrentUser(ctx); err != nil || u.Login != "sam" || u.ID != 1 {
+		t.Fatalf("CurrentUser = %+v, %v", u, err)
+	}
+}
+
+func jsonf(format string, a ...any) string {
+	return strings.TrimSpace(fmt.Sprintf(format, a...))
+}

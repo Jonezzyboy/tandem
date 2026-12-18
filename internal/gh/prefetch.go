@@ -64,27 +64,48 @@ func Prefetch(ctx context.Context, urls []string) context.Context {
 func fetchBatch(ctx context.Context, query string, urls []string, into map[string]*PR) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	// A PR GitHub can't resolve fails the command but leaves the others in stdout.
+	// A PR GitHub can't resolve fails the query but leaves the others in the output.
+	if usingAPI() {
+		out, _ := graphqlAPI(ctx, query, nil)
+		decodeBatch([]byte(out), urls, into)
+		return
+	}
 	out, _ := exec.CommandContext(ctx, "gh", "api", "graphql", "-f", "query="+query).Output()
 	decodeBatch(out, urls, into)
 }
 
-func decodeBatch(out []byte, urls []string, into map[string]*PR) {
-	type gqlPR struct {
-		PR
-		Commits struct {
-			Nodes []struct {
-				Commit struct {
-					StatusCheckRollup *struct {
-						Contexts struct {
-							PageInfo struct{ HasNextPage bool } `json:"pageInfo"`
-							Nodes    []Check                    `json:"nodes"`
-						} `json:"contexts"`
-					} `json:"statusCheckRollup"`
-				} `json:"commit"`
-			} `json:"nodes"`
-		} `json:"commits"`
+// gqlPR is prFields as GraphQL returns it.
+type gqlPR struct {
+	PR
+	Commits struct {
+		Nodes []struct {
+			Commit struct {
+				StatusCheckRollup *struct {
+					Contexts struct {
+						PageInfo struct{ HasNextPage bool } `json:"pageInfo"`
+						Nodes    []Check                    `json:"nodes"`
+					} `json:"contexts"`
+				} `json:"statusCheckRollup"`
+			} `json:"commit"`
+		} `json:"nodes"`
+	} `json:"commits"`
+}
+
+// pr flattens the check rollup as gh pr view does; complete is false when the
+// PR has more checks than one page holds.
+func (g *gqlPR) pr() (pr *PR, complete bool) {
+	p := g.PR
+	if n := g.Commits.Nodes; len(n) > 0 && n[0].Commit.StatusCheckRollup != nil {
+		c := n[0].Commit.StatusCheckRollup.Contexts
+		p.StatusCheckRollup = c.Nodes
+		complete = !c.PageInfo.HasNextPage
+	} else {
+		complete = true
 	}
+	return &p, complete
+}
+
+func decodeBatch(out []byte, urls []string, into map[string]*PR) {
 	var resp struct {
 		Data map[string]*struct {
 			PullRequest *gqlPR `json:"pullRequest"`
@@ -98,15 +119,9 @@ func decodeBatch(out []byte, urls []string, into map[string]*PR) {
 		if r == nil || r.PullRequest == nil {
 			continue
 		}
-		pr := r.PullRequest.PR
-		if n := r.PullRequest.Commits.Nodes; len(n) > 0 && n[0].Commit.StatusCheckRollup != nil {
-			c := n[0].Commit.StatusCheckRollup.Contexts
-			if c.PageInfo.HasNextPage {
-				continue
-			}
-			pr.StatusCheckRollup = c.Nodes
+		if pr, complete := r.PullRequest.pr(); complete {
+			into[u] = pr
 		}
-		into[u] = &pr
 	}
 }
 

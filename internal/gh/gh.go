@@ -1,4 +1,5 @@
-// Package gh talks to GitHub through the gh CLI, reusing the user's gh auth.
+// Package gh talks to GitHub through the gh CLI, reusing the user's gh auth,
+// or through the GitHub API once UseToken gives it a token.
 package gh
 
 import (
@@ -7,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -72,6 +74,9 @@ const viewFields = "number,url,state,title,body,isDraft,reviewDecision,headRefOi
 // View looks a PR up by number or head branch. It returns nil, nil when the
 // branch has no PR.
 func View(ctx context.Context, dir, selector string) (*PR, error) {
+	if usingAPI() {
+		return apiView(ctx, dir, selector)
+	}
 	out, err := run(ctx, dir, "", "pr", "view", selector, "--json", viewFields)
 	if err != nil {
 		if strings.Contains(err.Error(), "no pull requests found") {
@@ -138,11 +143,17 @@ func ActionsJob(detailsURL string) (runID, jobID string, ok bool) {
 
 // FailedLog is the output of a GitHub Actions job's failed steps.
 func FailedLog(ctx context.Context, dir, jobID string) (string, error) {
+	if usingAPI() {
+		return apiFailedLog(ctx, dir, jobID)
+	}
 	return run(ctx, dir, "", "run", "view", "--job", jobID, "--log-failed")
 }
 
 // RerunFailed reruns only the failed jobs of a GitHub Actions run.
 func RerunFailed(ctx context.Context, dir, runID string) error {
+	if usingAPI() {
+		return apiRerunFailed(ctx, dir, runID)
+	}
 	_, err := run(ctx, dir, "", "run", "rerun", runID, "--failed")
 	return err
 }
@@ -154,6 +165,9 @@ type CreateOpts struct {
 }
 
 func Create(ctx context.Context, dir string, o CreateOpts) (int, string, error) {
+	if usingAPI() {
+		return apiCreate(ctx, dir, o)
+	}
 	args := []string{"pr", "create", "--base", o.Base, "--head", o.Head, "--title", o.Title, "--body-file", "-"}
 	if o.Draft {
 		args = append(args, "--draft")
@@ -188,17 +202,26 @@ func Merge(ctx context.Context, dir string, number int, method, head string) err
 	default:
 		return fmt.Errorf("unknown merge method %q: use squash, merge or rebase", method)
 	}
+	if usingAPI() {
+		return apiMerge(ctx, dir, number, method, head)
+	}
 	_, err := run(ctx, dir, "", "pr", "merge", strconv.Itoa(number), "--"+method, "--match-head-commit", head)
 	return err
 }
 
 func EditBody(ctx context.Context, dir string, number int, body string) error {
+	if usingAPI() {
+		return apiEdit(ctx, dir, number, map[string]any{"body": body})
+	}
 	_, err := run(ctx, dir, body, "pr", "edit", strconv.Itoa(number), "--body-file", "-")
 	return err
 }
 
 // EditBase points the PR at base, as when the PR it was stacked on merges.
 func EditBase(ctx context.Context, dir string, number int, base string) error {
+	if usingAPI() {
+		return apiEdit(ctx, dir, number, map[string]any{"base": base})
+	}
 	_, err := run(ctx, dir, "", "pr", "edit", strconv.Itoa(number), "--base", base)
 	return err
 }
@@ -206,6 +229,10 @@ func EditBase(ctx context.Context, dir string, number int, base string) error {
 // LinkStack joins below and above into one GitHub stack, adding above to
 // below's stack when it has one; PRs already stacked together are left alone.
 func LinkStack(ctx context.Context, dir string, below, above int) error {
+	if usingAPI() {
+		// TODO: port gh-stack's /repos/{owner}/{repo}/stacks calls once GitHub documents them.
+		return errors.New("linking stacked PRs needs gh-stack, which this build can't run: link them on github.com")
+	}
 	_, err := run(ctx, dir, "", "stack", "link", strconv.Itoa(below), strconv.Itoa(above))
 	if err != nil && strings.Contains(err.Error(), "unknown command") {
 		return errors.New("install gh-stack to link stacked PRs: gh extension install github/gh-stack")
@@ -214,6 +241,9 @@ func LinkStack(ctx context.Context, dir string, below, above int) error {
 }
 
 func Ready(ctx context.Context, dir string, number int) error {
+	if usingAPI() {
+		return apiReady(ctx, dir, number)
+	}
 	_, err := run(ctx, dir, "", "pr", "ready", strconv.Itoa(number))
 	return err
 }
@@ -237,6 +267,9 @@ const SearchLimit = 100
 
 // Search runs gh search prs with the given qualifiers, e.g. --review-requested=@me.
 func Search(ctx context.Context, qualifiers ...string) ([]SearchPR, error) {
+	if usingAPI() {
+		return apiSearch(ctx, qualifiers)
+	}
 	args := append([]string{"search", "prs"}, qualifiers...)
 	args = append(args, "--limit", strconv.Itoa(SearchLimit), "--json", "number,title,url,isDraft,updatedAt,repository,author")
 	out, err := run(ctx, "", "", args...)
@@ -253,6 +286,9 @@ func Search(ctx context.Context, qualifiers ...string) ([]SearchPR, error) {
 // Clone clones repo (owner/name) into dir with gh, so it uses gh's sign-in
 // and protocol.
 func Clone(ctx context.Context, repo, dir string) error {
+	if usingAPI() {
+		return apiClone(ctx, repo, dir)
+	}
 	_, err := run(ctx, "", "", "repo", "clone", repo, dir, "--", "--quiet")
 	return err
 }
@@ -293,11 +329,22 @@ func OpenPRs(ctx context.Context, owner string) ([]OpenPR, error) {
 	var out []OpenPR
 	after := ""
 	for range openPRPages {
-		args := []string{"api", "graphql", "-f", "query=" + openPRsQuery, "-f", "q=is:pr is:open archived:false user:" + owner}
-		if after != "" {
-			args = append(args, "-f", "after="+after)
+		q := "is:pr is:open archived:false user:" + owner
+		var data string
+		var err error
+		if usingAPI() {
+			vars := map[string]any{"q": q}
+			if after != "" {
+				vars["after"] = after
+			}
+			data, err = graphqlAPI(ctx, openPRsQuery, vars)
+		} else {
+			args := []string{"api", "graphql", "-f", "query=" + openPRsQuery, "-f", "q=" + q}
+			if after != "" {
+				args = append(args, "-f", "after="+after)
+			}
+			data, err = run(ctx, "", "", args...)
 		}
-		data, err := run(ctx, "", "", args...)
 		if err != nil {
 			return out, err
 		}
@@ -358,13 +405,20 @@ func OpenPRs(ctx context.Context, owner string) ([]OpenPR, error) {
 }
 
 type User struct {
+	ID        int64  `json:"id"`
 	Login     string `json:"login"`
+	Email     string `json:"email"`
 	Name      string `json:"name"`
 	AvatarURL string `json:"avatar_url"`
 }
 
 // CurrentUser is the account gh is signed in as.
 func CurrentUser(ctx context.Context) (User, error) {
+	if usingAPI() {
+		var u User
+		err := rest(ctx, http.MethodGet, "/user", nil, &u)
+		return u, err
+	}
 	out, err := run(ctx, "", "", "api", "user")
 	if err != nil {
 		return User{}, err

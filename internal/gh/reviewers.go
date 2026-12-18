@@ -28,7 +28,7 @@ func Reviewers(ctx context.Context, repos []string) ([]Reviewer, error) {
 	if len(repos) == 0 {
 		return []Reviewer{}, nil
 	}
-	data, err := run(ctx, "", "", "api", "graphql", "-f", "query="+reviewersQuery(repos))
+	data, err := graphql(ctx, reviewersQuery(repos))
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func reviewersQuery(repos []string) string {
 
 func orgTeams(ctx context.Context, org string) ([]Reviewer, error) {
 	q := fmt.Sprintf(`query { organization(login: %q) { teams(first: 100) { nodes { combinedSlug name } } } }`, org)
-	data, err := run(ctx, "", "", "api", "graphql", "-f", "query="+q)
+	data, err := graphql(ctx, q)
 	if err != nil {
 		return nil, err
 	}

@@ -37,8 +37,18 @@ const threadsQuery = `query($owner: String!, $repo: String!, $n: Int!) {
 // Threads lists a PR's review threads in the order GitHub gives them.
 // shortcut: first 100 threads and 50 comments each, page if a PR ever has more.
 func Threads(ctx context.Context, dir string, number int) ([]Thread, error) {
-	out, err := run(ctx, dir, "", "api", "graphql", "-f", "query="+threadsQuery,
-		"-F", "owner={owner}", "-F", "repo={repo}", "-F", "n="+strconv.Itoa(number))
+	var out string
+	var err error
+	if usingAPI() {
+		owner, repo, rerr := repoOf(ctx, dir)
+		if rerr != nil {
+			return nil, rerr
+		}
+		out, err = graphqlAPI(ctx, threadsQuery, map[string]any{"owner": owner, "repo": repo, "n": number})
+	} else {
+		out, err = run(ctx, dir, "", "api", "graphql", "-f", "query="+threadsQuery,
+			"-F", "owner={owner}", "-F", "repo={repo}", "-F", "n="+strconv.Itoa(number))
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -97,17 +107,23 @@ func Threads(ctx context.Context, dir string, number int) ([]Thread, error) {
 
 // ReplyThread adds a comment to a review thread.
 func ReplyThread(ctx context.Context, dir, threadID, body string) error {
-	_, err := run(ctx, dir, "", "api", "graphql",
-		"-f", "query=mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { comment { id } } }",
-		"-f", "id="+threadID, "-f", "body="+body)
+	const q = "mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { comment { id } } }"
+	if usingAPI() {
+		_, err := graphqlAPI(ctx, q, map[string]any{"id": threadID, "body": body})
+		return err
+	}
+	_, err := run(ctx, dir, "", "api", "graphql", "-f", "query="+q, "-f", "id="+threadID, "-f", "body="+body)
 	return err
 }
 
 // ResolveThread resolves a review thread with reason ADDRESSED, WONT_FIX or
 // INVALID.
 func ResolveThread(ctx context.Context, dir, threadID, reason string) error {
-	_, err := run(ctx, dir, "", "api", "graphql",
-		"-f", "query=mutation($id: ID!, $reason: PullRequestReviewThreadResolutionReason) { resolveReviewThread(input: {threadId: $id, resolutionReason: $reason}) { thread { isResolved } } }",
-		"-f", "id="+threadID, "-f", "reason="+reason)
+	const q = "mutation($id: ID!, $reason: PullRequestReviewThreadResolutionReason) { resolveReviewThread(input: {threadId: $id, resolutionReason: $reason}) { thread { isResolved } } }"
+	if usingAPI() {
+		_, err := graphqlAPI(ctx, q, map[string]any{"id": threadID, "reason": reason})
+		return err
+	}
+	_, err := run(ctx, dir, "", "api", "graphql", "-f", "query="+q, "-f", "id="+threadID, "-f", "reason="+reason)
 	return err
 }
