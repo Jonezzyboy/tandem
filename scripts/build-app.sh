@@ -17,6 +17,8 @@ for arch in arm64 amd64; do
   GOOS=darwin GOARCH=$arch CGO_ENABLED=0 go build -trimpath -ldflags "$ldflags" -o "$tmp/td-$arch" ./cmd/td
 done
 lipo -create -output "$app/Contents/MacOS/td" "$tmp/td-arm64" "$tmp/td-amd64"
+# macOS moves the pre-sandbox settings folder into the container on first sandboxed launch.
+cp desktop/build/darwin/container-migration.plist "$app/Contents/Resources/"
 
 # Adding td breaks the seal wails build applied; re-sign the whole bundle.
 codesign --force --deep --sign - "$app"
