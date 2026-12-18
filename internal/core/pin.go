@@ -295,7 +295,8 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 	if err != nil {
 		return err
 	}
-	if !committed {
+	// Committed by an earlier try whose push failed: the push is what's left.
+	if !committed && unpushed(ctx, c, l) == 0 {
 		return fmt.Errorf("%s: go.mod and go.sum have nothing to commit", l.Name())
 	}
 	if err := PushBranch(ctx, c, l, false); err != nil {

@@ -825,6 +825,30 @@ func TestCommitPinsAppliesTwoPinsInOneGoMod(t *testing.T) {
 	}
 }
 
+func TestCommitPinsPushesAPinAnEarlierTryCommitted(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	sha := run(t, proto.Dir(), "git", "rev-parse", "main")
+	origin := filepath.Join(f.root, "..", "origins", "api.git")
+	if err := os.Rename(origin, origin+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: sha}}); err == nil || !strings.Contains(err.Error(), "committed the pin but") {
+		t.Fatalf("first try = %v, want the push to fail", err)
+	}
+	if err := os.Rename(origin+".away", origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: sha, Applied: true}}); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+	if gomod := run(t, api.Dir(), "git", "show", "origin/DEV-1:go.mod"); !strings.Contains(gomod, sha[:12]) {
+		t.Errorf("pushed go.mod:\n%s", gomod)
+	}
+}
+
 func TestCommitPinsSwitchesOffBranchCloneAndBack(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
