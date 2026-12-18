@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,8 +20,7 @@ func Roots() []string {
 	if v := os.Getenv("TANDEM_ROOT"); v != "" {
 		return filepath.SplitList(v)
 	}
-	home, _ := os.UserHomeDir()
-	return []string{filepath.Join(home, "code")}
+	return []string{filepath.Join(UserHome(), "code")}
 }
 
 // Home is where changes are recorded: $TANDEM_HOME or ~/code/.tandem.
@@ -28,8 +28,17 @@ func Home() string {
 	if v := os.Getenv("TANDEM_HOME"); v != "" {
 		return v
 	}
+	return filepath.Join(UserHome(), "code", ".tandem")
+}
+
+// UserHome is the user's own home folder. A sandboxed app's $HOME is its
+// container, so the account record comes first.
+func UserHome() string {
+	if u, err := user.Current(); err == nil && u.HomeDir != "" {
+		return u.HomeDir
+	}
 	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "code", ".tandem")
+	return home
 }
 
 type Repo struct {

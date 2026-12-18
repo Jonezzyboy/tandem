@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jonezzyboy/tandem/internal/graph"
+	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
 // Editor choices are an app ID from knownEditors, or "cmd:<command>" for a
@@ -56,7 +57,7 @@ var findApp = func(bundle, name string) string {
 			}
 		}
 	}
-	home, _ := os.UserHomeDir()
+	home := workspace.UserHome()
 	for _, dir := range []string{"/Applications", filepath.Join(home, "Applications")} {
 		p := filepath.Join(dir, name+".app")
 		if _, err := os.Stat(p); err == nil {

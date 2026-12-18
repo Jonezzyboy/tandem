@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
 type SetupItem struct {
@@ -102,7 +104,7 @@ func (a *App) setupJira() SetupItem {
 }
 
 func tilde(path string) string {
-	home, _ := os.UserHomeDir()
+	home := workspace.UserHome()
 	if rel, err := filepath.Rel(home, path); err == nil && !strings.HasPrefix(rel, "..") {
 		return filepath.Join("~", rel)
 	}
