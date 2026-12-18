@@ -10,8 +10,6 @@ import (
 	"go/token"
 	"io"
 	"maps"
-	"os"
-	"os/exec"
 	"path"
 	"slices"
 	"strconv"
@@ -186,8 +184,7 @@ func catFiles(ctx context.Context, repo, rev string, paths []string) map[string]
 	for _, p := range paths {
 		in.WriteString(rev + ":" + p + "\n")
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", repo, "cat-file", "--batch")
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd := gitx.Command(ctx, repo, "cat-file", "--batch")
 	cmd.Stdin = strings.NewReader(in.String())
 	data, err := cmd.Output()
 	if err != nil {

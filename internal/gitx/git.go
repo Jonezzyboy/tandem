@@ -14,8 +14,16 @@ import (
 	"strings"
 )
 
+// Bin and Env are the git every command runs and what it adds to the
+// environment. The sandboxed app points them at its bundled git and its own
+// config; set them once, before the first command.
+var (
+	Bin = "git"
+	Env []string
+)
+
 func Run(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := command(ctx, dir, args...)
+	cmd := Command(ctx, dir, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -56,11 +64,12 @@ func Rebase(ctx context.Context, dir string, args ...string) error {
 	return err
 }
 
-func command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+// Command is git with args, run in dir.
+func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, Bin, append([]string{"-C", dir}, args...)...)
 	// Background refreshes run git status; its optional index.lock would make
 	// the user's own git add or commit fail with "index.lock: File exists".
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(append(os.Environ(), Env...), "GIT_OPTIONAL_LOCKS=0")
 	return cmd
 }
 
@@ -235,7 +244,7 @@ func Switch(ctx context.Context, dir, branch string) error {
 // Conflicts lists the files a merge of theirs into ours would conflict on,
 // leaving the worktree and index alone. Needs git 2.38 for merge-tree --write-tree.
 func Conflicts(ctx context.Context, dir, ours, theirs string) ([]string, error) {
-	cmd := command(ctx, dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
+	cmd := Command(ctx, dir, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
