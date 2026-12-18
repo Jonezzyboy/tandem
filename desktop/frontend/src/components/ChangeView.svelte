@@ -41,7 +41,7 @@
   const goEdges = $derived((view?.edges ?? []).filter((e) => e.kind === 'go').length)
   const trainRunning = $derived(app.trains[id]?.running ?? false)
 
-  const landed = $derived(!!view?.remote && view.legs.length > 0 && view.legs.every((l) => l.pr && l.pr.state !== 'OPEN'))
+  const landed = $derived(!!view?.remote && view.legs.length > 0 && view.legs.every((l) => l.pr?.state === 'MERGED'))
   const cleanItem = $derived((app.cleanPlan ?? []).find((c) => c.id === id))
   // A landed stack is cleaned whole: every part that's ready goes with this one.
   const cleanItems = $derived.by(() => {
