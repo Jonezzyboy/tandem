@@ -20,3 +20,28 @@ export function copier() {
     stop: () => clearTimeout(timer),
   }
 }
+
+// armer asks for a second click: confirm(key) arms key and returns false, then
+// true if key is clicked again within ms. Call stop on unmount.
+export function armer(ms = 5000) {
+  let armed = $state('')
+  let timer: ReturnType<typeof setTimeout>
+  return {
+    get armed() { return armed },
+    confirm(key = 'yes'): boolean {
+      clearTimeout(timer)
+      if (armed === key) {
+        armed = ''
+        return true
+      }
+      armed = key
+      timer = setTimeout(() => (armed = ''), ms)
+      return false
+    },
+    reset() {
+      clearTimeout(timer)
+      armed = ''
+    },
+    stop: () => clearTimeout(timer),
+  }
+}

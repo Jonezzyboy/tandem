@@ -2,7 +2,7 @@
   import { onDestroy, onMount, tick as flush } from 'svelte'
   import { fly, scale } from 'svelte/transition'
   import { enter, pop } from '@lib/motion'
-  import { copier } from '@lib/copy.svelte'
+  import { armer, copier } from '@lib/copy.svelte'
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
   import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds, checkingLegs } from '@lib/state.svelte'
@@ -233,15 +233,11 @@
   }
   const onTop = $derived(!stack.length || stack[stack.length - 1].id === id)
   let edgesOpen = $state(false)
-  let confirmRemove = $state('')
+  const removeArm = armer(4000)
+  onDestroy(removeArm.stop)
 
   async function removeLeg(name: string) {
-    if (confirmRemove !== name) {
-      confirmRemove = name
-      setTimeout(() => { if (confirmRemove === name) confirmRemove = '' }, 4000)
-      return
-    }
-    confirmRemove = ''
+    if (!removeArm.confirm(name)) return
     try {
       log(id, await api.removeLeg(id, name), 'muted')
     } catch (e) {
@@ -497,19 +493,8 @@
   const trainReady = $derived(trainState.short === 'ready' && !trainRunning)
 
   // Commands that push or switch every repo ask by a second click.
-  let armed = $state('')
-  let armTimer: ReturnType<typeof setTimeout> | undefined
-  onDestroy(() => clearTimeout(armTimer))
-  function confirmed(key: string): boolean {
-    clearTimeout(armTimer)
-    if (armed === key) {
-      armed = ''
-      return true
-    }
-    armed = key
-    armTimer = setTimeout(() => (armed = ''), 5000)
-    return false
-  }
+  const arm = armer()
+  onDestroy(arm.stop)
 
   const clip = copier()
   onDestroy(clip.stop)
@@ -563,9 +548,9 @@
           {#if offBranch.length === 0}
             <span class="ok">checked out</span>
             <span>·</span>
-            <button class="link" class:warn={armed === 'base'} disabled={switching} style="--wails-draggable: no-drag"
-              onclick={() => confirmed('base') && switchTo(true)}
-              title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
+            <button class="link" class:warn={arm.armed === 'base'} disabled={switching} style="--wails-draggable: no-drag"
+              onclick={() => arm.confirm('base') && switchTo(true)}
+              title="Switch every repo to {view.legs[0].base}">{switching ? 'switching…' : arm.armed === 'base' ? `Switch every repo to ${view.legs[0].base}?` : `Switch to ${view.legs[0].base}`}</button>
           {:else}
             <span class="warn">not checked out</span>
           {/if}
@@ -725,8 +710,8 @@
         </div>
         <div class="context-tools">
           {#if goEdges > 0}
-            <button class="btn small" class:warn={armed === 'pin'} onclick={() => confirmed('pin') && pin()} disabled={pinning}
-                    title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
+            <button class="btn small" class:warn={arm.armed === 'pin'} onclick={() => arm.confirm('pin') && pin()} disabled={pinning}
+                    title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : arm.armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
           {/if}
           <button class="link small" onclick={() => (edgesOpen = true)} title="See why each repo is where it is, and declare or remove dependencies">Edit order</button>
         </div>
@@ -897,7 +882,7 @@
               <span class="muted">—</span>
             {/if}
           </div>
-          <div class="tools" class:shown={checking === l.name || confirmRemove === l.name}>
+          <div class="tools" class:shown={checking === l.name || removeArm.armed === l.name}>
             <button class="icon-btn" aria-label="Run checks on {l.name}" title="Run checks" disabled={checking !== null} onclick={() => runChecks(l.name)}>
               <Icon name="play" spin={checking === l.name} />
             </button>
@@ -907,7 +892,7 @@
             <button class="icon-btn" aria-label="Show {l.name} in Finder" title="Show in Finder" onclick={() => api.openFolder(l.dir).catch(fail)}>
               <Icon name="folder" />
             </button>
-            {#if confirmRemove === l.name}
+            {#if removeArm.armed === l.name}
               <button class="btn small danger-text" onclick={() => removeLeg(l.name)} aria-label="Confirm removing {l.name} from this change">Remove?</button>
             {:else}
               <button class="icon-btn" aria-label="Remove {l.name} from this change" title="Remove from this change (its branch stays in the repo)" onclick={() => removeLeg(l.name)}>

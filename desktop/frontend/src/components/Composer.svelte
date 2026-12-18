@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte'
+  import { armer } from '@lib/copy.svelte'
   import { fly } from 'svelte/transition'
   import { enter } from '@lib/motion'
   import { api } from '@lib/api'
@@ -109,14 +110,11 @@
 
   let drafting = $state(false)
   // A second click replaces text already written.
-  let confirmReplace = $state(false)
+  const replaceArm = armer(4000)
+  onDestroy(replaceArm.stop)
   async function draftFromCommits() {
-    if (body.trim() && body !== original.body && !confirmReplace) {
-      confirmReplace = true
-      setTimeout(() => (confirmReplace = false), 4000)
-      return
-    }
-    confirmReplace = false
+    if (body.trim() && body !== original.body && !replaceArm.confirm()) return
+    replaceArm.reset()
     drafting = true
     try {
       body = await api.draftDescription(view.id)
@@ -206,7 +204,7 @@
             <span class="muted small label-tools">
               <span>Shared across every PR{#if edited} · draft saved · <button class="link" onclick={revert}>Revert</button>{/if}</span>
               <button class="link" disabled={drafting} onclick={draftFromCommits}
-                      title="Fill in from the Jira ticket and each repo's commits">{drafting ? 'Drafting…' : confirmReplace ? 'Replace the description?' : 'Draft from commits'}</button>
+                      title="Fill in from the Jira ticket and each repo's commits">{drafting ? 'Drafting…' : replaceArm.armed ? 'Replace the description?' : 'Draft from commits'}</button>
             </span>
           </div>
           <MarkdownEditor id="pr-body" bind:value={body} placeholder="What was wrong, what changed, how it was verified" />
