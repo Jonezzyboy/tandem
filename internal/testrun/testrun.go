@@ -332,7 +332,8 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 	if cur != branch {
 		r.From = cur
 	}
-	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && cur != branch {
+	// Already on branch, work is set aside only when asked, so it neither mixes into the test nor ends stashed as the test's.
+	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && (cur != branch || o.SetAside) {
 		if !o.SetAside {
 			return fail(fmt.Sprintf("%d uncommitted files: commit or set them aside first", dirty))
 		}
@@ -341,6 +342,7 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 			return fail("setting aside uncommitted work: " + core.FirstLine(err.Error()))
 		}
 		if r.Stash = sha; sha != "" {
+			r.From = cur
 			notes = append(notes, fmt.Sprintf("set aside %d uncommitted files", dirty))
 		}
 	}
@@ -585,7 +587,8 @@ func end(ctx context.Context, r Repo, branch string) (st Step) {
 		return st
 	}
 	target := base.Branch
-	if r.From != "" && r.From != branch && gitx.RefExists(ctx, r.Dir, "refs/heads/"+r.From) {
+	// Work set aside on the tested branch itself goes back there.
+	if r.From != "" && (r.From != branch || r.Stash != "") && gitx.RefExists(ctx, r.Dir, "refs/heads/"+r.From) {
 		target = r.From
 	}
 	if err := gitx.Switch(ctx, r.Dir, target); err != nil {
