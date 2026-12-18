@@ -507,9 +507,11 @@ func TestClean(t *testing.T) {
 	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
 	cands, _ = CleanCandidates(context.Background(), f.store)
 	cc := cands[0]
-	if !cc.Ready || len(cc.Switches) != 1 || cc.Switches[0].Repo != "acme/api" || len(cc.Branches) != 2 || len(cc.Worktrees) != 0 || len(cc.Files) != 1 {
+	if !cc.Ready || len(cc.Switches) != 1 || cc.Switches[0].Repo != "acme/api" || len(cc.Branches) != 2 || len(cc.Worktrees) != 0 || !slices.Contains(cc.Files, filepath.Join(cc.Dir, "change.json")) {
 		t.Fatalf("ready candidate: %+v", cc)
 	}
+	// Written after the plan, as an activity entry arriving with the dialog open.
+	write(t, filepath.Join(cc.Dir, "history.jsonl"), "{}\n", 0o644)
 	if err := Clean(context.Background(), cc); err != nil {
 		t.Fatal(err)
 	}
