@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -128,6 +129,9 @@ func (a *App) editorCommand(dir string) ([]string, error) {
 
 func commandFor(cmd, dir string) ([]string, error) {
 	cmd = strings.TrimSpace(cmd)
+	if sandboxed() {
+		return sandboxedCommandFor(cmd, dir)
+	}
 	if cmd == "" {
 		cmd = fallbackEditor()
 	}
@@ -138,6 +142,18 @@ func commandFor(cmd, dir string) ([]string, error) {
 		}
 	}
 	return []string{"/bin/sh", "-c", cmd + ` "$0"`, dir}, nil
+}
+
+// sandboxedCommandFor launches through Launch Services: an editor started from
+// the sandboxed app as a child process would be sandboxed too.
+func sandboxedCommandFor(cmd, dir string) ([]string, error) {
+	if cmd != "" {
+		return nil, errors.New("the App Store version of Tandem can't run editor commands: choose an app in Settings → Editors")
+	}
+	if p := findApp("com.microsoft.VSCode", "Visual Studio Code"); p != "" {
+		return []string{"open", "-a", p, dir}, nil
+	}
+	return []string{"open", dir}, nil
 }
 
 // repoRoot is the git repo holding path, or path itself when it's a folder
