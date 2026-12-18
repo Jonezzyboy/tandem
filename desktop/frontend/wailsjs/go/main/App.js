@@ -274,6 +274,10 @@ export function RunSetupFix(arg1) {
   return window['go']['main']['App']['RunSetupFix'](arg1);
 }
 
+export function Sandboxed() {
+  return window['go']['main']['App']['Sandboxed']();
+}
+
 export function SaveDraft(arg1, arg2) {
   return window['go']['main']['App']['SaveDraft'](arg1, arg2);
 }

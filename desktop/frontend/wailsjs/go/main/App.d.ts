@@ -142,6 +142,8 @@ export function Reviewers(arg1:string):Promise<Array<gh.Reviewer>>;
 
 export function RunSetupFix(arg1:string):Promise<void>;
 
+export function Sandboxed():Promise<boolean>;
+
 export function SaveDraft(arg1:string,arg2:main.PRDraft):Promise<void>;
 
 export function SaveJira(arg1:string,arg2:string):Promise<main.JiraAccount>;

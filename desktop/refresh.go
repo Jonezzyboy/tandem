@@ -297,6 +297,9 @@ func (a *App) savePRs(id string, found *change.Change) error {
 // go.mod/go.sum edits of their own, and anything while an operation or train
 // holds the change or checks run.
 func (a *App) goUp(ctx context.Context, id string, c *change.Change, v *core.ChangeView) bool {
+	if sandboxed() {
+		return false
+	}
 	pending := func(lv core.LegView) bool {
 		return lv.OnBranch && slices.ContainsFunc(lv.Pins, func(p core.PinView) bool { return !p.Applied })
 	}

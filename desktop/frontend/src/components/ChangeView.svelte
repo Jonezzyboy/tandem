@@ -6,7 +6,7 @@
   import { api } from '@lib/api'
   import { ago, reviewLabel, slackMessage } from '@lib/format'
   import { app, checkOut, fail, loadCleanPlan, loadHistory, log, navigate, switching as switchingIds, checkingLegs } from '@lib/state.svelte'
-  import { editorLabel, shortcutFor } from '@lib/settings.svelte'
+  import { editorLabel, prefs, shortcutFor } from '@lib/settings.svelte'
   import { keycaps } from '@lib/keys'
   import type { CILog, CleanItem, JiraTicket, LegView, PRView } from '@lib/types'
   import Description from './Description.svelte'
@@ -287,7 +287,7 @@
         if (!syncing) syncOpen = true
         break
       case 'runChecks':
-        if (checking === null) runChecks()
+        if (toolchain && checking === null) runChecks()
         break
       case 'publishPRs':
         app.composer = true
@@ -499,11 +499,14 @@
   const clip = copier()
   onDestroy(clip.stop)
 
-  let tab = $state<'checks' | 'activity'>('checks')
+  // The App Store version can't run the user's toolchain: no checks or pins.
+  const toolchain = $derived(!prefs.sandboxed)
+  let tab = $state<'checks' | 'activity'>(prefs.sandboxed ? 'activity' : 'checks')
   const tabs: Record<string, HTMLButtonElement> = $state({})
   async function tabKey(e: KeyboardEvent) {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return
     e.preventDefault()
+    if (!toolchain) return
     tab = e.key === 'Home' ? 'checks' : e.key === 'End' ? 'activity' : tab === 'checks' ? 'activity' : 'checks'
     await flush()
     tabs[tab]?.focus()
@@ -608,11 +611,13 @@
               <button role="menuitem" onclick={() => { close(); impactOpen = true }} title="Exported Go API this change removes or changes, and the repos that still use it">
                 <span class="label">API impact…</span>
               </button>
-              <button role="menuitem" disabled={checking !== null} onclick={() => { close(); runChecks() }} title="Runs checks in legs changed since their checks last passed">
-                <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
-                {#if failingChecks.length}<span class="hint warn">{failingChecks.length} failing</span>{/if}
-                <span class="keys">{keys('runChecks')}</span>
-              </button>
+              {#if toolchain}
+                <button role="menuitem" disabled={checking !== null} onclick={() => { close(); runChecks() }} title="Runs checks in legs changed since their checks last passed">
+                  <span class="label">{checking === '*' ? 'Running checks…' : 'Run checks'}</span>
+                  {#if failingChecks.length}<span class="hint warn">{failingChecks.length} failing</span>{/if}
+                  <span class="keys">{keys('runChecks')}</span>
+                </button>
+              {/if}
             </div>
             <div role="separator"></div>
             <div role="group" aria-label="Share">
@@ -709,7 +714,7 @@
           </span>
         </div>
         <div class="context-tools">
-          {#if goEdges > 0}
+          {#if goEdges > 0 && toolchain}
             <button class="btn small" class:warn={arm.armed === 'pin'} onclick={() => arm.confirm('pin') && pin()} disabled={pinning}
                     title="Point downstream Go legs at their upstream leg's merge commit (or pushed commit before it merges), then commit and push go.mod/go.sum">{pinning ? 'Re-pinning…' : arm.armed === 'pin' ? 'Commit & push go.mod pins?' : 'Re-pin'}</button>
           {/if}
@@ -783,9 +788,13 @@
                 <div class="small warn selectable">{text}</div>
               {/each}
             </div>
-            <button class="btn small primary" disabled={committingPins} onclick={commitPins}>
-              <Icon name="send" size={14} spin={committingPins} />Commit & push
-            </button>
+            {#if toolchain}
+              <button class="btn small primary" disabled={committingPins} onclick={commitPins}>
+                <Icon name="send" size={14} spin={committingPins} />Commit & push
+              </button>
+            {:else}
+              <span class="small muted">Run <span class="mono">td pin</span> in Terminal</span>
+            {/if}
           </div>
         {/if}
         {#if conflictLegs.length > 0}
@@ -883,9 +892,11 @@
             {/if}
           </div>
           <div class="tools" class:shown={checking === l.name || removeArm.armed === l.name}>
-            <button class="icon-btn" aria-label="Run checks on {l.name}" title="Run checks" disabled={checking !== null} onclick={() => runChecks(l.name)}>
-              <Icon name="play" spin={checking === l.name} />
-            </button>
+            {#if toolchain}
+              <button class="icon-btn" aria-label="Run checks on {l.name}" title="Run checks" disabled={checking !== null} onclick={() => runChecks(l.name)}>
+                <Icon name="play" spin={checking === l.name} />
+              </button>
+            {/if}
             <button class="icon-btn" aria-label="Open {l.name} in {editor}" title="Open in {editor}" onclick={() => api.openEditor(l.dir).catch(fail)}>
               <Icon name="code" />
             </button>
@@ -929,12 +940,14 @@
     <section class="panel">
       <div class="tabs">
         <div role="tablist" aria-label="Local checks and activity">
-          <button role="tab" id="cv-tab-checks" aria-controls="cv-panel-checks" aria-selected={tab === 'checks'} tabindex={tab === 'checks' ? 0 : -1}
-            bind:this={tabs.checks} onclick={() => (tab = 'checks')} onkeydown={tabKey}>Local checks{#if failingChecks.length}<span class="warn">{` · ${failingChecks.length} failing`}</span>{/if}</button>
+          {#if toolchain}
+            <button role="tab" id="cv-tab-checks" aria-controls="cv-panel-checks" aria-selected={tab === 'checks'} tabindex={tab === 'checks' ? 0 : -1}
+              bind:this={tabs.checks} onclick={() => (tab = 'checks')} onkeydown={tabKey}>Local checks{#if failingChecks.length}<span class="warn">{` · ${failingChecks.length} failing`}</span>{/if}</button>
+          {/if}
           <button role="tab" id="cv-tab-activity" aria-controls="cv-panel-activity" aria-selected={tab === 'activity'} tabindex={tab === 'activity' ? 0 : -1}
             bind:this={tabs.activity} onclick={() => (tab = 'activity')} onkeydown={tabKey}>Activity</button>
         </div>
-        {#if checks.some((c) => c.name === 'unchanged') && checking === null}
+        {#if toolchain && checks.some((c) => c.name === 'unchanged') && checking === null}
           <button class="link small" onclick={() => runChecks('', true)} title="Run every leg's checks, unchanged ones too">Run all</button>
         {/if}
       </div>

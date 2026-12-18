@@ -13,6 +13,7 @@ import (
 	"github.com/jonezzyboy/tandem/internal/core"
 	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/gitx"
+	"github.com/jonezzyboy/tandem/internal/graph"
 	"github.com/jonezzyboy/tandem/internal/triage"
 	"github.com/jonezzyboy/tandem/internal/workspace"
 )
@@ -28,6 +29,9 @@ type PinItem struct {
 // Pin re-points downstream Go legs at their upstream's merge commit (or pushed
 // HEAD before it merges), commits and pushes.
 func (a *App) Pin(id string) ([]PinItem, error) {
+	if err := needToolchain("Pinning Go modules", "td pin"); err != nil {
+		return nil, err
+	}
 	unlock, err := a.claimFiles(id, "pinning Go modules")
 	if err != nil {
 		return nil, err
@@ -68,6 +72,9 @@ func (a *App) Pin(id string) ([]PinItem, error) {
 // CommitPins commits and pushes the go.mod/go.sum updates for merged upstreams
 // in every leg that has them, running any go get still outstanding first.
 func (a *App) CommitPins(id string) ([]LegResult, error) {
+	if err := needToolchain("Committing pins", "td pin"); err != nil {
+		return nil, err
+	}
 	unlock, err := a.claimFiles(id, "committing pins")
 	if err != nil {
 		return nil, err
@@ -135,8 +142,12 @@ func (a *App) TrainPlan(id string) (TrainPlan, error) {
 	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
 	defer cancel()
 	p := TrainPlan{Legs: []TrainLeg{}}
+	pinErr := needToolchain("Pinning Go modules as upstreams merge", "td merge "+id)
 	for _, tc := range core.TrainPreflight(ctx, c, g) {
 		tl := TrainLeg{Repo: tc.Leg.Repo, Name: tc.Leg.Name(), Level: tc.Level, Merged: tc.Merged, Problems: tc.Problems}
+		if pinErr != nil && !tc.Merged && slices.ContainsFunc(g.Edges, func(e graph.Edge) bool { return e.Kind == graph.Go && e.To == tc.Leg.Repo }) {
+			tl.Problems = append(tl.Problems, pinErr.Error())
+		}
 		if tl.Problems == nil {
 			tl.Problems = []string{}
 		}
@@ -192,6 +203,12 @@ func (a *App) StartTrain(id, method string) error {
 	g, err := core.BuildGraph(c)
 	if err != nil {
 		return err
+	}
+	// The train pins downstream Go modules with go get as their upstreams merge.
+	if hasGoEdges(g) {
+		if err := needToolchain("This merge train", "td merge "+id); err != nil {
+			return err
+		}
 	}
 	o := core.TrainOptions{Method: method, OnEvent: func(ev core.TrainEvent) {
 		a.emit("train", TrainUpdate{Change: id, TrainEvent: ev})

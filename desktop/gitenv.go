@@ -27,7 +27,7 @@ const sandboxGitConfig = `[url "https://github.com/"]
 `
 
 // sandboxed reports whether macOS gave the app a container for its $HOME.
-func sandboxed() bool {
+var sandboxed = func() bool {
 	home, err := os.UserHomeDir()
 	return err == nil && home != workspace.UserHome()
 }

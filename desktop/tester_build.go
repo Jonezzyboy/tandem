@@ -16,8 +16,12 @@ import (
 
 // TesterBuilds lists the packages with a build script in key's repos under test.
 func (a *App) TesterBuilds(key string) ([]testrun.BuildTarget, error) {
-	st, err := a.testStore().Load()
 	out := []testrun.BuildTarget{}
+	// Builds run the user's toolchain, which the sandbox can't reach.
+	if sandboxed() {
+		return out, nil
+	}
+	st, err := a.testStore().Load()
 	s := st.Session(key)
 	if err != nil || s == nil {
 		return out, err
@@ -82,6 +86,9 @@ type BuildEvent struct {
 // repos under test, emitting "tester-build" for each line of output and when
 // it ends.
 func (a *App) TesterBuild(key, repo, dir string) error {
+	if err := needToolchain("Building", "npm run build"); err != nil {
+		return err
+	}
 	// Held until the build is registered, so a finish switching the repos runs before or after it, never during.
 	a.testMu.Lock()
 	defer a.testMu.Unlock()

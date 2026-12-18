@@ -341,6 +341,9 @@ type CheckEvent struct {
 // streams each check's progress as "check" events. With changedOnly, a leg
 // still as it was when its checks last all passed is skipped.
 func (a *App) Check(id, leg string, changedOnly bool) ([]CheckEvent, error) {
+	if err := needToolchain("Checking", "td check"); err != nil {
+		return nil, err
+	}
 	unlock, err := a.startChecks(id)
 	if err != nil {
 		return nil, err
