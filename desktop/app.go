@@ -558,23 +558,20 @@ func (a *App) Link(id, upstream, downstream string) error {
 		return err
 	}
 	defer unlock()
-	c, err := a.store.Load(id)
+	err = a.store.Edit(id, func(c *change.Change) error {
+		up, err := c.Leg(upstream)
+		if err != nil {
+			return err
+		}
+		down, err := c.Leg(downstream)
+		if err != nil {
+			return err
+		}
+		c.AddDeclared(change.Edge{From: up.Repo, To: down.Repo})
+		_, err = core.BuildGraph(c)
+		return err
+	})
 	if err != nil {
-		return err
-	}
-	up, err := c.Leg(upstream)
-	if err != nil {
-		return err
-	}
-	down, err := c.Leg(downstream)
-	if err != nil {
-		return err
-	}
-	c.AddDeclared(change.Edge{From: up.Repo, To: down.Repo})
-	if _, err := core.BuildGraph(c); err != nil {
-		return err
-	}
-	if err := a.store.Save(c); err != nil {
 		return err
 	}
 	go a.refresh(id, false)
@@ -598,12 +595,10 @@ func (a *App) Rename(id, title string) error {
 		return err
 	}
 	defer unlock()
-	c, err := a.store.Load(id)
+	err = a.store.Update(id, func(c *change.Change) {
+		c.Title = strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(title), core.TitlePrefix(c)))
+	})
 	if err != nil {
-		return err
-	}
-	c.Title = strings.TrimSpace(core.TrimTitlePrefix(strings.TrimSpace(title), core.TitlePrefix(c)))
-	if err := a.store.Save(c); err != nil {
 		return err
 	}
 	go a.refresh(id, false)
@@ -618,12 +613,7 @@ func (a *App) RenameStack(id, title string) error {
 		return err
 	}
 	defer unlock()
-	c, err := a.store.Load(id)
-	if err != nil {
-		return err
-	}
-	c.StackTitle = strings.TrimSpace(title)
-	if err := a.store.Save(c); err != nil {
+	if err := a.store.Update(id, func(c *change.Change) { c.StackTitle = strings.TrimSpace(title) }); err != nil {
 		return err
 	}
 	a.emit("changes", a.Changes())

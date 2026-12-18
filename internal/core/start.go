@@ -156,7 +156,7 @@ func Start(ctx context.Context, store change.Store, id, title string, repos []wo
 		return c, results, err
 	}
 	if created {
-		return c, results, store.Save(c)
+		return c, results, store.Create(c)
 	}
 	// The fetches above take seconds: write only what Start set over the
 	// change as saved now, so the app's edits meanwhile survive.
