@@ -404,8 +404,9 @@ type node struct {
 	Text    string `json:"text"`
 	Content []node `json:"content"`
 	Attrs   struct {
-		Text string `json:"text"`
-		URL  string `json:"url"`
+		Text  string `json:"text"`
+		URL   string `json:"url"`
+		State string `json:"state"`
 	} `json:"attrs"`
 }
 
@@ -448,6 +449,30 @@ func (n node) write(b *strings.Builder, indent string) {
 			}
 		}
 		b.WriteString("\n")
+		return
+	case "taskList", "decisionList":
+		for _, item := range n.Content {
+			// A nested list sits directly in its parent's content.
+			if item.Type == n.Type {
+				item.write(b, indent+"   ")
+				continue
+			}
+			bullet := "• "
+			switch item.Attrs.State {
+			case "TODO":
+				bullet = "- [ ] "
+			case "DONE":
+				bullet = "- [x] "
+			}
+			b.WriteString(indent + bullet)
+			for _, c := range item.Content {
+				c.write(b, indent+"   ")
+			}
+			b.WriteString("\n")
+		}
+		if indent == "" {
+			b.WriteString("\n")
+		}
 		return
 	case "codeBlock":
 		var code strings.Builder

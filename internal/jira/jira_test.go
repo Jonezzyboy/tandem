@@ -202,6 +202,25 @@ func TestTextFencesCodeAndTables(t *testing.T) {
 	}
 }
 
+func TestTextListsActionItems(t *testing.T) {
+	var doc node
+	err := json.Unmarshal([]byte(`{"type":"doc","content":[
+		{"type":"heading","content":[{"type":"text","text":"Acceptance criteria"}]},
+		{"type":"taskList","content":[
+			{"type":"taskItem","attrs":{"state":"TODO"},"content":[{"type":"text","text":"Login works"}]},
+			{"type":"taskList","content":[
+				{"type":"taskItem","attrs":{"state":"DONE"},"content":[{"type":"text","text":"With SSO"}]}]},
+			{"type":"taskItem","attrs":{"state":"DONE"},"content":[{"type":"text","text":"Logout works"}]}]},
+		{"type":"paragraph","content":[{"type":"text","text":"Done."}]}]}`), &doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Acceptance criteria\n\n- [ ] Login works\n   - [x] With SSO\n- [x] Logout works\n\nDone."
+	if got := strings.TrimSpace(doc.text()); got != want {
+		t.Errorf("text =\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestCreate(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
