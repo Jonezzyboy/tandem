@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/jonezzyboy/tandem/internal/gitx"
+	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
 // sandboxGitConfig replaces ~/.gitconfig, which the sandbox can't read. SSH
@@ -15,8 +16,10 @@ const sandboxGitConfig = `[url "https://github.com/"]
 	insteadOf = ssh://git@github.com/
 `
 
+// sandboxed reports whether macOS gave the app a container for its $HOME.
 func sandboxed() bool {
-	return os.Getenv("APP_SANDBOX_CONTAINER_ID") != ""
+	home, err := os.UserHomeDir()
+	return err == nil && home != workspace.UserHome()
 }
 
 // bundledGit is the git shipped in Contents/Helpers, or "" outside a bundle
