@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/gitx"
 	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
@@ -37,7 +38,7 @@ func (a *App) setupGit() SetupItem {
 	it := SetupItem{ID: "git", Title: "git", Required: true}
 	ctx, cancel := context.WithTimeout(a.ctx, 5*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "--version").Output()
+	out, err := exec.CommandContext(ctx, gitx.Bin, "--version").Output()
 	if err != nil {
 		it.Detail, it.Fix = "Not found. Install the Xcode command line tools.", "terminal"
 		return it

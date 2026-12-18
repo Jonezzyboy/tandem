@@ -19,6 +19,7 @@ var assets embed.FS
 func main() {
 	adoptShellEnv()
 	openBookmarks()
+	useBundledGit()
 	app := NewApp(change.Store{Home: workspace.Home()}, workspace.Roots())
 	if dir, err := os.UserConfigDir(); err == nil {
 		adoptOldConfig(dir)
