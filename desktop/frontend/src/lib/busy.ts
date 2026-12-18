@@ -20,13 +20,17 @@ function changeOf(arg: unknown): string {
   return typeof arg === 'string' ? arg : ((arg as { id?: string } | null)?.id ?? '')
 }
 
+export function errorText(e: unknown): string {
+  return typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
+}
+
 export function retryable<T extends object>(fns: T): T {
   return Object.fromEntries(Object.entries(fns).map(([name, fn]) => [name, (...args: unknown[]) => {
     const call = () => fn(...args)
     const out = call()
     if (!(out instanceof Promise)) return out
     return out.catch((e: unknown) => {
-      const text = typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
+      const text = errorText(e)
       const change = changeOf(args[0])
       throw text.startsWith(busyPrefix) && change ? new BusyError(text, change, name, call) : e
     })

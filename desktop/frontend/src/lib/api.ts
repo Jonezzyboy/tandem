@@ -5,7 +5,7 @@ import type {
   BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption, VerdictResult,
   NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
-import { retryable } from './busy'
+import { errorText, retryable } from './busy'
 
 // The generated bindings type results as model classes; the JSON is plain
 // objects, so they are re-typed here as the interfaces the UI uses.
@@ -111,6 +111,4 @@ export function on<T>(event: string, fn: (data: T) => void): () => void {
   return EventsOn(event, fn as (...data: unknown[]) => void)
 }
 
-export function errorText(e: unknown): string {
-  return typeof e === 'string' ? e : e instanceof Error ? e.message : String(e)
-}
+export { errorText }
