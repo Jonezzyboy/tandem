@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
 
 	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/workspace"
@@ -18,6 +19,9 @@ var assets embed.FS
 func main() {
 	adoptShellEnv()
 	app := NewApp(change.Store{Home: workspace.Home()}, workspace.Roots())
+	if dir, err := os.UserConfigDir(); err == nil {
+		adoptOldConfig(dir)
+	}
 	app.settings = loadSettings()
 	bg, appearance := windowLook(app.settings)
 	win, _ := loadWindow()

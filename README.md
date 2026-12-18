@@ -487,7 +487,7 @@ is the fallback when a chosen app is missing.
 | ⌘⇧T | Share with a tester |
 
 Settings are saved to
-`~/Library/Application Support/com.alanjones.tandem/settings.json`, and
+`~/Library/Application Support/com.openbyte.tandem/settings.json`, and
 `TANDEM_CONFIG_DIR` overrides the folder.
 
 </details>

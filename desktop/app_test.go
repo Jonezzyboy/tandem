@@ -390,3 +390,22 @@ func TestForgetGoneDropsViewsOfRemovedChanges(t *testing.T) {
 		t.Error("dropped the view of a change still on disk")
 	}
 }
+
+func TestAdoptOldConfigMovesTheFormerFolderOnce(t *testing.T) {
+	t.Setenv("TANDEM_CONFIG_DIR", "")
+	base := t.TempDir()
+	old := filepath.Join(base, oldBundleID)
+	os.MkdirAll(old, 0o755)
+	os.WriteFile(filepath.Join(old, "settings.json"), []byte(`{"theme":"riso"}`), 0o644)
+
+	adoptOldConfig(base)
+	if b, _ := os.ReadFile(filepath.Join(base, bundleID, "settings.json")); string(b) != `{"theme":"riso"}` {
+		t.Fatalf("settings not carried over: %q", b)
+	}
+
+	os.MkdirAll(old, 0o755)
+	adoptOldConfig(base)
+	if _, err := os.Stat(old); err != nil {
+		t.Fatal("a second run should leave a reappeared old folder alone")
+	}
+}

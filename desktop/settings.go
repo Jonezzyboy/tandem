@@ -107,7 +107,12 @@ func defaultSettings() Settings {
 	return normalize(Settings{Theme: "graphite", MergeMethod: "squash", DraftPRs: true, Tester: TesterSettings{CloneMissing: true}})
 }
 
-// settingsPath is ~/Library/Application Support/com.alanjones.tandem/settings.json,
+const (
+	bundleID    = "com.openbyte.tandem"
+	oldBundleID = "com.alanjones.tandem"
+)
+
+// settingsPath is ~/Library/Application Support/com.openbyte.tandem/settings.json,
 // or $TANDEM_CONFIG_DIR/settings.json when set. The folder is named for the
 // bundle ID: "Tandem" is already used by an unrelated app.
 func settingsPath() (string, error) {
@@ -118,7 +123,20 @@ func settingsPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "com.alanjones.tandem", "settings.json"), nil
+	return filepath.Join(dir, bundleID, "settings.json"), nil
+}
+
+// adoptOldConfig moves the folder saved under the app's former bundle ID to
+// the current one, once, so settings and window size carry over.
+func adoptOldConfig(base string) {
+	if os.Getenv("TANDEM_CONFIG_DIR") != "" {
+		return
+	}
+	dst := filepath.Join(base, bundleID)
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		return
+	}
+	os.Rename(filepath.Join(base, oldBundleID), dst)
 }
 
 // loadSettings falls back to defaults for a missing or unreadable file, so a

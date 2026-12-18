@@ -15,17 +15,21 @@ import (
 
 // The Jira API token lives in the login Keychain under this service, keyed by
 // the account email kept in settings.
-const keychainService = "com.alanjones.tandem.jira"
+const keychainService = bundleID + ".jira"
 
+// jiraToken falls back to the entry saved under the former bundle ID, so a
+// token saved before the rename still works.
 func jiraToken(email string) string {
 	if email == "" {
 		return ""
 	}
-	out, err := exec.Command("security", "find-generic-password", "-s", keychainService, "-a", email, "-w").Output()
-	if err != nil {
-		return ""
+	for _, service := range []string{keychainService, oldBundleID + ".jira"} {
+		out, err := exec.Command("security", "find-generic-password", "-s", service, "-a", email, "-w").Output()
+		if err == nil {
+			return strings.TrimSpace(string(out))
+		}
 	}
-	return strings.TrimSpace(string(out))
+	return ""
 }
 
 // saveJiraToken sends the command on stdin (security -i) so the token never
