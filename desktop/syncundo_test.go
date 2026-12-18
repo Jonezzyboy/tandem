@@ -154,3 +154,25 @@ func TestSyncConflictLeavesTheLegAsItWas(t *testing.T) {
 		t.Error("undo offered for a sync that changed nothing")
 	}
 }
+
+func TestUndoSyncKeepsALegWhoseResetWasRefused(t *testing.T) {
+	a, clone := syncFixture(t)
+	before := gitIn(t, clone, "rev-parse", "HEAD")
+	if res, err := a.Sync("X-1"); err != nil || !res[0].OK {
+		t.Fatalf("sync = %+v, %v", res, err)
+	}
+	waitIdle(a)
+	// c.txt came in with the sync, so reset --keep refuses to drop an edit to it.
+	os.WriteFile(filepath.Join(clone, "c.txt"), []byte("edited"), 0o644)
+	if res, err := a.UndoSync("X-1"); err != nil || res[0].OK {
+		t.Fatalf("undo over an edit = %+v, %v", res, err)
+	}
+	waitIdle(a)
+	gitIn(t, clone, "checkout", "--", "c.txt")
+	if res, err := a.UndoSync("X-1"); err != nil || !res[0].OK {
+		t.Fatalf("second undo = %+v, %v", res, err)
+	}
+	if got := gitIn(t, clone, "rev-parse", "HEAD"); got != before {
+		t.Errorf("HEAD %s after undo, want %s", got, before)
+	}
+}

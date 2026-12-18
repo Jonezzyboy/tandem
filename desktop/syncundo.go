@@ -63,6 +63,10 @@ func (a *App) saveSyncUndo(id string, results []core.SyncResult) {
 	if len(u.Legs) == 0 {
 		return
 	}
+	a.writeSyncUndo(id, u)
+}
+
+func (a *App) writeSyncUndo(id string, u syncUndo) {
 	if data, err := json.Marshal(u); err == nil {
 		change.WriteFile(filepath.Join(a.store.Dir(id), syncUndoFile), data)
 	}
@@ -108,31 +112,42 @@ func (a *App) UndoSync(id string) ([]LegResult, error) {
 	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
 	defer cancel()
 	var out []LegResult
+	var failed []rebased
 	for _, r := range u.Legs {
-		out = append(out, a.undoLeg(ctx, c, r))
+		res, retry := a.undoLeg(ctx, c, r)
+		if retry {
+			failed = append(failed, r)
+		}
+		out = append(out, res)
 	}
-	a.dropSyncUndo(id)
+	if u.Legs = failed; len(failed) > 0 {
+		a.writeSyncUndo(id, u)
+	} else {
+		a.dropSyncUndo(id)
+	}
 	go a.refresh(id, false)
 	return out, nil
 }
 
-func (a *App) undoLeg(ctx context.Context, c *change.Change, r rebased) LegResult {
+// undoLeg resets one leg; retry reports a refused reset, which the user can
+// clear and undo again.
+func (a *App) undoLeg(ctx context.Context, c *change.Change, r rebased) (res LegResult, retry bool) {
 	l, err := c.Leg(r.Leg)
 	if err != nil {
-		return LegResult{Leg: r.Leg, Message: err.Error()}
+		return LegResult{Leg: r.Leg, Message: err.Error()}, false
 	}
 	dir := l.Dir()
 	if cur := gitx.CurrentBranch(ctx, dir); cur != c.BranchOf(l) {
-		return LegResult{Leg: r.Leg, Message: fmt.Sprintf("left alone: on %s now, not %s", cur, c.BranchOf(l))}
+		return LegResult{Leg: r.Leg, Message: fmt.Sprintf("left alone: on %s now, not %s", cur, c.BranchOf(l))}, false
 	}
 	if head, _ := gitx.Run(ctx, dir, "rev-parse", "HEAD"); head != r.After {
-		return LegResult{Leg: r.Leg, Message: "left alone: it has new commits since the sync"}
+		return LegResult{Leg: r.Leg, Message: "left alone: it has new commits since the sync"}, false
 	}
 	if pushed, _ := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l)); pushed == r.After {
-		return LegResult{Leg: r.Leg, Message: "left alone: the synced commits are already pushed"}
+		return LegResult{Leg: r.Leg, Message: "left alone: the synced commits are already pushed"}, false
 	}
 	if _, err := gitx.Run(ctx, dir, "reset", "--keep", r.Before); err != nil {
-		return LegResult{Leg: r.Leg, Message: core.FirstLine(err.Error())}
+		return LegResult{Leg: r.Leg, Message: core.FirstLine(err.Error())}, true
 	}
-	return LegResult{Leg: r.Leg, OK: true, Message: "back on " + core.ShortSHA(r.Before) + ", as before the sync"}
+	return LegResult{Leg: r.Leg, OK: true, Message: "back on " + core.ShortSHA(r.Before) + ", as before the sync"}, false
 }
