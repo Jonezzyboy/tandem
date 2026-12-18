@@ -138,6 +138,16 @@ func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
 	}
 }
 
+func TestRepoBuildsAreTheOtherBuildsInThatRepo(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	root, lib, web := &runningBuild{}, &runningBuild{name: "@acme/ui"}, &runningBuild{}
+	a.builds["acme/api\x00."], a.builds["acme/api\x00ui"], a.builds["acme/web\x00."] = root, lib, web
+	got := a.repoBuilds("Acme/API", []*runningBuild{lib})
+	if len(got) != 1 || got[0] != root {
+		t.Errorf("repoBuilds = %v, want only the root build", got)
+	}
+}
+
 func TestAlsoBuildAddsOtherReposWhenUnderTest(t *testing.T) {
 	s := normalize(Settings{Tester: TesterSettings{AlsoBuild: []AlsoBuild{
 		{When: " acme/ui ", Build: "acme/console/static/"},
