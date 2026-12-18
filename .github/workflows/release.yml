@@ -24,6 +24,9 @@ jobs:
     # Apps linked against an SDK older than the running macOS get that release's
     # compatibility window chrome (smaller corners, old traffic lights).
     runs-on: macos-26
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
     steps:
       - name: Resolve tag
         id: tag
@@ -156,3 +159,87 @@ jobs:
             git commit -m "tandem-repos $VERSION"
             git push
           fi
+
+  app-store:
+    # Off until the APP_STORE repository variable is "true", which waits on the
+    # signing secrets below.
+    needs: bundle
+    if: vars.APP_STORE == 'true' && !github.event.release.prerelease
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.bundle.outputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            desktop/go.sum
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+
+      - run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.16.0
+
+      - name: Cache the bundled git
+        uses: actions/cache@v6
+        with:
+          path: desktop/build/git
+          key: git-${{ runner.os }}-${{ hashFiles('scripts/build-git.sh') }}
+
+      - name: Import the signing certificates and profile
+        env:
+          APP_CERT_P12: ${{ secrets.MAS_APP_CERT_P12 }}
+          INSTALLER_CERT_P12: ${{ secrets.MAS_INSTALLER_CERT_P12 }}
+          CERTS_PASSWORD: ${{ secrets.MAS_CERTS_PASSWORD }}
+          PROFILE: ${{ secrets.MAS_PROVISION_PROFILE }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          pass=$(openssl rand -base64 24)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          for cert in APP_CERT_P12 INSTALLER_CERT_P12; do
+            printenv "$cert" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -P "$CERTS_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          done
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          echo "$PROFILE" | base64 --decode > "$RUNNER_TEMP/Tandem.provisionprofile"
+
+      - name: Build Tandem.pkg
+        env:
+          MAS: 1
+          SIGN_IDENTITY: Apple Distribution
+          INSTALLER_IDENTITY: 3rd Party Mac Developer Installer
+          TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          GITHUB_CLIENT_ID: ${{ vars.TANDEM_GITHUB_CLIENT_ID }}
+          # Every upload needs a higher CFBundleVersion, re-runs included.
+          BUILD_NUMBER: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          PROVISION_PROFILE="$RUNNER_TEMP/Tandem.provisionprofile" scripts/build-app.sh "${{ needs.bundle.outputs.version }}"
+
+      - name: Upload to App Store Connect
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_"$KEY_ID".p8
+          for step in --validate-app --upload-app; do
+            xcrun altool "$step" -f desktop/build/bin/Tandem.pkg -t macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+          done
+
+      - name: Remove the signing keychain and key
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+          rm -rf ~/.appstoreconnect "$RUNNER_TEMP/Tandem.provisionprofile"
