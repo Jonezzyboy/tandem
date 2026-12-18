@@ -1,11 +1,9 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -24,24 +22,16 @@ func jiraToken(email string) string {
 		return ""
 	}
 	for _, service := range []string{keychainService, oldBundleID + ".jira"} {
-		out, err := exec.Command("security", "find-generic-password", "-s", service, "-a", email, "-w").Output()
-		if err == nil {
-			return strings.TrimSpace(string(out))
+		if t := keychainGet(service, email); t != "" {
+			return strings.TrimSpace(t)
 		}
 	}
 	return ""
 }
 
-// saveJiraToken sends the command on stdin (security -i) so the token never
-// appears in a process's arguments.
 func saveJiraToken(email, token string) error {
-	q := func(s string) string { return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"` }
-	cmd := exec.Command("security", "-i")
-	cmd.Stdin = strings.NewReader("add-generic-password -U -s " + q(keychainService) + " -a " + q(email) + " -w " + q(token) + "\n")
-	out, err := cmd.CombinedOutput()
-	// security -i exits 0 even when a command fails, reporting it on output.
-	if msg := strings.TrimSpace(string(out)); err != nil || msg != "" {
-		return errors.New("saving the token to the Keychain: " + cmp.Or(msg, fmt.Sprint(err)))
+	if err := keychainSet(keychainService, email, token); err != nil {
+		return fmt.Errorf("saving the token to the Keychain: %w", err)
 	}
 	if jiraToken(email) != token {
 		return errors.New("the Keychain didn't keep the token")
