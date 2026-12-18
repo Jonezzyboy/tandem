@@ -606,6 +606,29 @@ func TestDiscardStopsBeforeRemovingWorktreesWhenASwitchFails(t *testing.T) {
 	}
 }
 
+func TestDiscardRemovesNoWorktreeWhileOneHasChanges(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	cc, err := DiscardCandidate(context.Background(), f.store, "DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, dirty := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
+	run(t, proto.Dir(), "git", "worktree", "add", "--quiet", "-b", "wt-a", clean)
+	run(t, api.Dir(), "git", "worktree", "add", "--quiet", "-b", "wt-b", dirty)
+	cc.Worktrees = append(cc.Worktrees, WorktreeRef{Path: clean, Source: proto.Dir()}, WorktreeRef{Path: dirty, Source: api.Dir()})
+	write(t, filepath.Join(dirty, "scratch.txt"), "unsaved", 0o644)
+
+	if err := Clean(context.Background(), cc); err == nil || !strings.Contains(err.Error(), dirty) {
+		t.Fatalf("discard = %v, want it stopped on %s", err, dirty)
+	}
+	if _, err := os.Stat(clean); err != nil {
+		t.Errorf("clean worktree removed though the discard stopped: %v", err)
+	}
+}
+
 func TestStartLeavesDirtyRepoOnItsBranch(t *testing.T) {
 	f := newFixture(t)
 	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
