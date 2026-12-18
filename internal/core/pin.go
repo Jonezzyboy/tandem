@@ -155,6 +155,9 @@ func pushedHead(ctx context.Context, c *change.Change, l *change.Leg) (string, s
 		return "", FirstLine(err.Error())
 	}
 	remote, err := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l))
+	if err == nil && remote != head && holdsCommit(ctx, dir, head, remote) {
+		return "", fmt.Sprintf("origin's %s has commits the local branch lacks: pull them first", c.BranchOf(l))
+	}
 	if err != nil || remote != head {
 		return "", fmt.Sprintf("%s has commits that are not pushed: publish it first", l.Name())
 	}

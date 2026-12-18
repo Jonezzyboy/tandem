@@ -413,6 +413,11 @@ func TestPin(t *testing.T) {
 	}
 
 	run(t, proto.Dir(), "git", "push", "--quiet")
+	run(t, proto.Dir(), "git", "reset", "--quiet", "--hard", "HEAD~1")
+	if res = Pin(context.Background(), c, g, true, false); !strings.Contains(res[0].Skipped, "pull them first") {
+		t.Fatalf("origin ahead of the upstream: %+v", res)
+	}
+	run(t, proto.Dir(), "git", "merge", "--quiet", "--ff-only", "origin/DEV-1")
 	head := run(t, proto.Dir(), "git", "rev-parse", "HEAD")
 	res = Pin(context.Background(), c, g, true, false)
 	if res[0].Err != nil || !res[0].Committed || res[0].Rev != head {
