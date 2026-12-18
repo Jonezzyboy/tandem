@@ -679,17 +679,10 @@ func Since(ctx context.Context, dir, branch, sha string) ([]Commit, error) {
 	return out, nil
 }
 
-// uncommitted counts changed tracked files, leaving out exclude pathspecs.
+// uncommitted is gitx.Dirty for callers that count an unreadable repo as clean.
 func uncommitted(ctx context.Context, dir string, exclude ...string) int {
-	args := []string{"status", "--porcelain", "--untracked-files=no"}
-	if len(exclude) > 0 {
-		args = append(append(args, "--", "."), exclude...)
-	}
-	out, err := gitx.Run(ctx, dir, args...)
-	if err != nil || out == "" {
-		return 0
-	}
-	return strings.Count(out, "\n") + 1
+	n, _ := gitx.Dirty(ctx, dir, exclude...)
+	return n
 }
 
 // stash sets aside uncommitted work, returning the stash's commit, or "" when
