@@ -307,6 +307,10 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 		if ctx.Err() != nil {
 			return fail("stopped moving onto " + base)
 		}
+		// Only a conflict waits for the branch or base to change; a held lock or in-the-way file is retried.
+		if !strings.Contains(strings.ToLower(err.Error()), "could not apply") {
+			return fail("moving onto " + base + ": " + FirstLine(err.Error()))
+		}
 		conflicted.Store(attempt, true)
 		return fail(conflictMsg)
 	}
