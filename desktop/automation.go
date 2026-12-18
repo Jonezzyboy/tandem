@@ -339,17 +339,22 @@ func (a *App) clean(cc core.CleanCandidate, done string) CleanResult {
 		r.Message = strings.ReplaceAll(err.Error(), "\n", "; ")
 		return r
 	}
+	a.forget(cc.Change.ID)
+	return r
+}
+
+// forget drops what the app holds in memory for a change that is gone.
+func (a *App) forget(id string) {
 	a.mu.Lock()
-	delete(a.views, cc.Change.ID)
-	delete(a.remoteAt, cc.Change.ID)
+	defer a.mu.Unlock()
+	delete(a.views, id)
+	delete(a.remoteAt, id)
 	maps.DeleteFunc(a.goup, func(k, _ string) bool {
-		return strings.HasPrefix(k, cc.Change.ID+"|") || strings.HasPrefix(k, "move|"+cc.Change.ID+"|")
+		return strings.HasPrefix(k, id+"|") || strings.HasPrefix(k, "move|"+id+"|")
 	})
-	if a.focus == cc.Change.ID {
+	if a.focus == id {
 		a.focus = ""
 	}
-	a.mu.Unlock()
-	return r
 }
 
 // DiscardPlan lists what deleting change id now would remove, and the

@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -373,5 +374,19 @@ func TestRefreshAskedForMidRunGoesAgain(t *testing.T) {
 	}
 	if !a.begin("k") {
 		t.Error("key not released")
+	}
+}
+
+func TestForgetGoneDropsViewsOfRemovedChanges(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	kept := &change.Change{ID: "DEV-1", Branch: "DEV-1"}
+	a.views["DEV-1"], a.views["DEV-2"] = core.ChangeView{ID: "DEV-1"}, core.ChangeView{ID: "DEV-2"}
+	a.goup["DEV-2|acme/api|.|m|r"] = ""
+	a.forgetGone([]*change.Change{kept})
+	if _, ok := a.views["DEV-2"]; ok || len(a.goup) != 0 {
+		t.Errorf("DEV-2 kept: views %v goup %v", slices.Collect(maps.Keys(a.views)), a.goup)
+	}
+	if _, ok := a.views["DEV-1"]; !ok {
+		t.Error("dropped the view of a change still on disk")
 	}
 }

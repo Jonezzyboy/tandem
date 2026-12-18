@@ -54,6 +54,8 @@ func (a *App) refreshAll() {
 	all, err := a.store.List()
 	if err != nil {
 		a.emit("error", err.Error())
+	} else {
+		a.forgetGone(all)
 	}
 	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
 	sem := make(chan struct{}, 6)
@@ -75,6 +77,19 @@ func (a *App) refreshAll() {
 	}
 	wg.Go(func() { a.fetchInbox() })
 	wg.Wait()
+}
+
+// forgetGone drops views of changes removed outside the app, as by td clean,
+// so a change started again under the ID doesn't inherit the old view.
+func (a *App) forgetGone(all []*change.Change) {
+	a.mu.Lock()
+	gone := slices.DeleteFunc(slices.Collect(maps.Keys(a.views)), func(id string) bool {
+		return slices.ContainsFunc(all, func(c *change.Change) bool { return c.ID == id })
+	})
+	a.mu.Unlock()
+	for _, id := range gone {
+		a.forget(id)
+	}
 }
 
 func (a *App) focused() string {
