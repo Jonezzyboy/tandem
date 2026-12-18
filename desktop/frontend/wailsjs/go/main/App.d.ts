@@ -64,6 +64,12 @@ export function FallbackEditor():Promise<string>;
 
 export function Focus(arg1:string):Promise<void>;
 
+export function GitHubSignIn():Promise<main.DeviceCode>;
+
+export function GitHubSignInWait(arg1:main.DeviceCode):Promise<main.Account>;
+
+export function GitHubSignOut():Promise<void>;
+
 export function GuessTicket(arg1:string):Promise<main.JiraTicket>;
 
 export function History(arg1:string):Promise<Array<main.HistoryEntry>>;

@@ -118,6 +118,18 @@ export function Focus(arg1) {
   return window['go']['main']['App']['Focus'](arg1);
 }
 
+export function GitHubSignIn() {
+  return window['go']['main']['App']['GitHubSignIn']();
+}
+
+export function GitHubSignInWait(arg1) {
+  return window['go']['main']['App']['GitHubSignInWait'](arg1);
+}
+
+export function GitHubSignOut() {
+  return window['go']['main']['App']['GitHubSignOut']();
+}
+
 export function GuessTicket(arg1) {
   return window['go']['main']['App']['GuessTicket'](arg1);
 }

@@ -3,7 +3,7 @@ import { EventsOn } from '@wailsjs/runtime/runtime'
 import type {
   BranchInfo, ChangeSummary, ChangeView, CheckEvent, CleanItem, CleanResult, Inbox, JiraAccount, JiraTicket, LegResult, PinItem, PRPreview, PRRequest,
   BuildTarget, LegDiff, LegImpact, TestCheck, TestFinish, TesterPlan, TesterQueue, TesterState, TestRepoStatus, TestStep, VerdictOption, VerdictResult,
-  NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, StartItem, SyncStep, TrainPlan, Update,
+  NotifyStatus, PRDraft, Reviewer, Share, ShareLinks, Unpushed, CILog, LegThreads, RaiseRequest, ResolveReason, RepoInfo, RootInfo, SetupItem, DeviceCode, StartItem, SyncStep, TrainPlan, Update,
 } from './types'
 import { errorText, retryable } from './busy'
 
@@ -81,6 +81,8 @@ const calls = {
   discard: (id: string) => App.Discard(id) as unknown as Promise<CleanResult>,
   setup: () => App.Setup() as unknown as Promise<SetupItem[]>,
   runSetupFix: (id: string) => App.RunSetupFix(id),
+  githubSignIn: () => App.GitHubSignIn() as unknown as Promise<DeviceCode>,
+  githubSignInWait: (dc: DeviceCode) => App.GitHubSignInWait(dc as never),
   codeRoots: () => App.CodeRoots() as unknown as Promise<RootInfo[]>,
   notificationStatus: () => App.NotificationStatus() as unknown as Promise<NotifyStatus>,
   allowNotifications: () => App.AllowNotifications() as unknown as Promise<NotifyStatus>,

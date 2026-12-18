@@ -4,13 +4,15 @@
   import { fail, navigate } from '@lib/state.svelte'
   import { addRoot, prefs, saveSettings, type Account } from '@lib/settings.svelte'
   import * as App from '@wailsjs/go/main/App'
-  import type { SetupItem } from '@lib/types'
+  import type { DeviceCode, SetupItem } from '@lib/types'
   import Icon from './Icon.svelte'
 
   let items = $state<SetupItem[] | null>(null)
   let checking = $state(false)
   // Notifications asked for and refused, so only System Settings can turn them on.
   let refused = $state(false)
+  // The code the user is entering on github.com while sign-in waits.
+  let signin = $state<DeviceCode | null>(null)
 
   const firstRun = !prefs.settings.setupSeen
   const missing = $derived((items ?? []).filter((i) => i.required && !i.ok).length)
@@ -46,6 +48,14 @@
           if (refused) return await api.openNotificationSettings()
           refused = !(await api.allowNotifications()).allowed
           return await recheck()
+        case 'github':
+          signin = await api.githubSignIn()
+          try {
+            await api.githubSignInWait(signin)
+          } finally {
+            signin = null
+          }
+          return await recheck()
         case 'settings':
           navigate({ name: 'settings' })
           requestAnimationFrame(() => document.getElementById(`s-${it.id}`)?.scrollIntoView())
@@ -61,6 +71,8 @@
         return it.id === 'gh' && it.detail.startsWith('Not signed in') ? 'Sign in in Terminal' : 'Install in Terminal'
       case 'folder':
         return 'Choose folder'
+      case 'github':
+        return signin ? 'Waiting for GitHub…' : 'Sign in with GitHub'
       case 'notifications':
         return refused ? 'Open System Settings' : 'Allow notifications'
       default:
@@ -83,7 +95,7 @@
   <header style="--wails-draggable: drag">
     <div class="muted mono small">{firstRun ? 'Welcome' : 'Setup'}</div>
     <h1>{firstRun ? 'Set up Tandem' : 'Setup checklist'}</h1>
-    <p class="muted lead">Tandem drives git and the GitHub CLI across every clone of a change. Check that this Mac has what it needs.</p>
+    <p class="muted lead">Tandem drives git and GitHub across every clone of a change. Check that this Mac has what it needs.</p>
   </header>
 
   <fieldset class="modes">
@@ -119,10 +131,14 @@
           {/if}
           <div class="text">
             <div class="title">{it.title}{#if !it.required}<span class="tag">Optional</span>{/if}</div>
-            <div class="small" class:muted={it.ok || !it.required} class:warn={!it.ok && it.required}>{it.detail}</div>
+            {#if it.fix === 'github' && signin}
+              <div class="small">Enter <span class="code mono">{signin.userCode}</span> at {signin.verificationUri}</div>
+            {:else}
+              <div class="small" class:muted={it.ok || !it.required} class:warn={!it.ok && it.required}>{it.detail}</div>
+            {/if}
           </div>
           {#if !it.ok && it.fix}
-            <button class="btn small" class:primary={it.required} onclick={() => fix(it)}>{fixLabel(it)}</button>
+            <button class="btn small" class:primary={it.required} disabled={it.fix === 'github' && !!signin} onclick={() => fix(it)}>{fixLabel(it)}</button>
           {/if}
         </li>
       {/each}
@@ -160,4 +176,5 @@
   .tag { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; }
   .foot { display: flex; align-items: center; gap: 14px; }
   .grow { flex: 1; }
+  .code { font-weight: 700; font-size: 14px; user-select: all; letter-spacing: 0.04em; }
 </style>

@@ -48,6 +48,18 @@ func (a *App) setupGit() SetupItem {
 }
 
 func (a *App) setupGH() SetupItem {
+	if sandboxed() {
+		it := SetupItem{ID: "gh", Title: "GitHub", Required: true, Fix: "github"}
+		switch acc := a.Account(); {
+		case acc.Error == "not signed in to GitHub":
+			it.Detail = "Sign in so Tandem can open PRs, read CI and push."
+		case acc.Error != "":
+			it.Detail = acc.Error
+		default:
+			it.OK, it.Fix, it.Detail = true, "", "Signed in as @"+acc.Login
+		}
+		return it
+	}
 	it := SetupItem{ID: "gh", Title: "GitHub CLI", Required: true, Fix: "terminal"}
 	acc := a.Account()
 	switch {

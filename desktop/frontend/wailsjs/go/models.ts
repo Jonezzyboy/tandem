@@ -682,6 +682,26 @@ export namespace main {
 	        this.message = source["message"];
 	    }
 	}
+	export class DeviceCode {
+	    userCode: string;
+	    verificationUri: string;
+	    deviceCode: string;
+	    interval: number;
+	    expiresIn: number;
+	
+	    static createFrom(source: any = {}) {
+	        return new DeviceCode(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.userCode = source["userCode"];
+	        this.verificationUri = source["verificationUri"];
+	        this.deviceCode = source["deviceCode"];
+	        this.interval = source["interval"];
+	        this.expiresIn = source["expiresIn"];
+	    }
+	}
 	export class EditorApp {
 	    id: string;
 	    name: string;

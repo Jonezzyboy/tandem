@@ -6,6 +6,7 @@
 # onto PATH, ad-hoc signed.
 # MAS=1: the App Store flavour, sandboxed, with git in Contents/Helpers/git and
 # no td. SIGN_IDENTITY picks the certificate; "-" (ad-hoc) runs locally.
+# GITHUB_CLIENT_ID is the OAuth app the sandboxed app signs in to GitHub with.
 set -e
 
 VERSION="${1:-dev}"
@@ -14,7 +15,7 @@ cd "$(dirname "$0")/.."
 ldflags="-s -w -X github.com/jonezzyboy/tandem/internal/cli.Version=$VERSION"
 ents=desktop/build/darwin
 
-(cd desktop && wails build -clean -platform darwin/universal -trimpath -ldflags "-X main.version=$VERSION")
+(cd desktop && wails build -clean -platform darwin/universal -trimpath -ldflags "-X main.version=$VERSION -X main.githubClientID=$GITHUB_CLIENT_ID")
 
 app=desktop/build/bin/Tandem.app
 tmp=$(mktemp -d)

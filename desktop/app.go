@@ -129,6 +129,14 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.emit = func(event string, data any) { runtime.EventsEmit(ctx, event, data) }
 	a.loadCached()
+	if sandboxed() {
+		token := keychainGet(githubKeychain, githubAccount)
+		gh.UseToken(token)
+		configureGit(token, nil)
+		if token != "" {
+			go a.useGitHubToken(token)
+		}
+	}
 	a.initNotifications()
 	if a.settings.AppIcon != "" {
 		applyAppIcon(a.settings.AppIcon)

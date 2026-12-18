@@ -389,6 +389,13 @@ func (a *App) Account() Account {
 	defer cancel()
 	u, err := gh.CurrentUser(ctx)
 	acc := Account{Login: u.Login, Name: u.Name, AvatarURL: u.AvatarURL}
+	if err != nil && sandboxed() {
+		acc.Error = "not signed in to GitHub"
+		if gh.Signed() {
+			acc.Error = "GitHub: " + err.Error()
+		}
+		return acc
+	}
 	if err != nil {
 		acc.Error = "gh is not signed in: run gh auth login"
 		var ee *exec.Error

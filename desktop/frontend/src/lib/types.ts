@@ -492,7 +492,15 @@ export interface SetupItem {
   detail: string
   ok: boolean
   required: boolean
-  fix?: 'terminal' | 'folder' | 'notifications' | 'settings'
+  fix?: 'terminal' | 'folder' | 'notifications' | 'settings' | 'github'
+}
+
+export interface DeviceCode {
+  userCode: string
+  verificationUri: string
+  deviceCode: string
+  interval: number
+  expiresIn: number
 }
 
 export interface RootInfo {
