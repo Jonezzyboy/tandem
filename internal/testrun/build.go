@@ -14,8 +14,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
-	"time"
+
+	"github.com/jonezzyboy/tandem/internal/checks"
 )
 
 // BuildTarget is a package in a repo with a build script.
@@ -117,7 +117,7 @@ func OrderBuilds(ts []BuildTarget) []BuildTarget {
 func Build(ctx context.Context, dir, npm string, onLine func(string)) error {
 	tool := npm
 	if tool == "" {
-		tool = manager(dir)
+		tool = checks.Manager(dir)
 	}
 	install := []string{"install", "--no-save", "--no-audit", "--no-fund"}
 	// Installs never rewrite the lockfile, which would leave the repo dirty and block going back to main.
@@ -140,21 +140,6 @@ func Build(ctx context.Context, dir, npm string, onLine func(string)) error {
 	return nil
 }
 
-// manager is the package manager whose lockfile sits in dir or the nearest
-// folder above it, up to the repo's root: npm when there is none.
-func manager(dir string) string {
-	for d := dir; ; d = filepath.Dir(d) {
-		for _, m := range []struct{ file, tool string }{{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}, {"package-lock.json", "npm"}} {
-			if exists(filepath.Join(d, m.file)) {
-				return m.tool
-			}
-		}
-		if exists(filepath.Join(d, ".git")) || filepath.Dir(d) == d {
-			return "npm"
-		}
-	}
-}
-
 func exists(path string) bool {
 	_, err := os.Stat(path)
 	return err == nil
@@ -162,12 +147,7 @@ func exists(path string) bool {
 
 // Stream runs name in dir, passing each line of its combined output to onLine.
 func Stream(ctx context.Context, dir, name string, args []string, onLine func(string)) error {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = dir
-	// Children (npm's node, brew's curl) hold the output open, so stopping must kill the whole group.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 5 * time.Second
+	cmd := checks.Command(ctx, dir, name, args...)
 	r, w := io.Pipe()
 	cmd.Stdout, cmd.Stderr = w, w
 	if err := cmd.Start(); err != nil {
