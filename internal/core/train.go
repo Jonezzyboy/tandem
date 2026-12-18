@@ -327,6 +327,10 @@ func pinLevel(ctx context.Context, c *change.Change, g Graph, lvl int, mergedSHA
 		if err != nil {
 			return err
 		}
+		// Preflight checked this before the wait; work committed since would ride along on the re-pin's push.
+		if p := unpushedWork(ctx, c, down); p != "" {
+			return fmt.Errorf("%s: %s", down.Name(), p)
+		}
 		push := false
 		var pinned []graph.Edge
 		for _, e := range byDown[to] {

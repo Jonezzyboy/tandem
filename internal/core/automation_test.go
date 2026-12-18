@@ -957,6 +957,30 @@ func TestTrainPushesAPinCommittedButNotPushed(t *testing.T) {
 	}
 }
 
+func TestTrainStopsBeforePushingWorkCommittedDuringIt(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	g, _ := BuildGraph(c)
+	api, _ := c.Leg("api")
+	var events []TrainEvent
+	o := fastTrain(&events)
+	o.OnEvent = func(e TrainEvent) {
+		events = append(events, e)
+		if e.Phase == "merged" && e.Leg == "proto" {
+			f.commit(*api, "wip.txt", "wip")
+		}
+	}
+	err := RunTrain(context.Background(), c, g, o)
+	if err == nil || !strings.Contains(err.Error(), "wip.txt") {
+		t.Fatalf("train = %v, want it stopped on the unpushed wip.txt", err)
+	}
+	if out := run(t, filepath.Join(f.root, "..", "origins", "api.git"), "git", "ls-tree", "--name-only", "DEV-1"); strings.Contains(out, "wip.txt") {
+		t.Error("pushed work committed while the train ran")
+	}
+}
+
 func TestViewPRIgnoresAnOlderChangesPROnAReusedBranch(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
