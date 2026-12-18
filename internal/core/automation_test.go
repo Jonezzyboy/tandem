@@ -413,6 +413,11 @@ func TestPin(t *testing.T) {
 	}
 
 	run(t, proto.Dir(), "git", "push", "--quiet")
+	run(t, proto.Dir(), "git", "reset", "--quiet", "--hard", "HEAD~1")
+	if res = Pin(context.Background(), c, g, true, false); !strings.Contains(res[0].Skipped, "pull them first") {
+		t.Fatalf("origin ahead of the upstream: %+v", res)
+	}
+	run(t, proto.Dir(), "git", "merge", "--quiet", "--ff-only", "origin/DEV-1")
 	head := run(t, proto.Dir(), "git", "rev-parse", "HEAD")
 	res = Pin(context.Background(), c, g, true, false)
 	if res[0].Err != nil || !res[0].Committed || res[0].Rev != head {
@@ -507,9 +512,11 @@ func TestClean(t *testing.T) {
 	run(t, proto.Dir(), "git", "switch", "--quiet", "main")
 	cands, _ = CleanCandidates(context.Background(), f.store)
 	cc := cands[0]
-	if !cc.Ready || len(cc.Switches) != 1 || cc.Switches[0].Repo != "acme/api" || len(cc.Branches) != 2 || len(cc.Worktrees) != 0 || len(cc.Files) != 1 {
+	if !cc.Ready || len(cc.Switches) != 1 || cc.Switches[0].Repo != "acme/api" || len(cc.Branches) != 2 || len(cc.Worktrees) != 0 || !slices.Contains(cc.Files, filepath.Join(cc.Dir, "change.json")) {
 		t.Fatalf("ready candidate: %+v", cc)
 	}
+	// Written after the plan, as an activity entry arriving with the dialog open.
+	write(t, filepath.Join(cc.Dir, "history.jsonl"), "{}\n", 0o644)
 	if err := Clean(context.Background(), cc); err != nil {
 		t.Fatal(err)
 	}
@@ -601,6 +608,29 @@ func TestDiscardStopsBeforeRemovingWorktreesWhenASwitchFails(t *testing.T) {
 	}
 	if !f.store.Exists("DEV-1") {
 		t.Error("change removed after the discard stopped")
+	}
+}
+
+func TestDiscardRemovesNoWorktreeWhileOneHasChanges(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	cc, err := DiscardCandidate(context.Background(), f.store, "DEV-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, dirty := filepath.Join(t.TempDir(), "a"), filepath.Join(t.TempDir(), "b")
+	run(t, proto.Dir(), "git", "worktree", "add", "--quiet", "-b", "wt-a", clean)
+	run(t, api.Dir(), "git", "worktree", "add", "--quiet", "-b", "wt-b", dirty)
+	cc.Worktrees = append(cc.Worktrees, WorktreeRef{Path: clean, Source: proto.Dir()}, WorktreeRef{Path: dirty, Source: api.Dir()})
+	write(t, filepath.Join(dirty, "scratch.txt"), "unsaved", 0o644)
+
+	if err := Clean(context.Background(), cc); err == nil || !strings.Contains(err.Error(), dirty) {
+		t.Fatalf("discard = %v, want it stopped on %s", err, dirty)
+	}
+	if _, err := os.Stat(clean); err != nil {
+		t.Errorf("clean worktree removed though the discard stopped: %v", err)
 	}
 }
 
@@ -800,6 +830,30 @@ func TestCommitPinsAppliesTwoPinsInOneGoMod(t *testing.T) {
 	}
 }
 
+func TestCommitPinsPushesAPinAnEarlierTryCommitted(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	api, _ := c.Leg("api")
+	sha := run(t, proto.Dir(), "git", "rev-parse", "main")
+	origin := filepath.Join(f.root, "..", "origins", "api.git")
+	if err := os.Rename(origin, origin+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: sha}}); err == nil || !strings.Contains(err.Error(), "committed the pin but") {
+		t.Fatalf("first try = %v, want the push to fail", err)
+	}
+	if err := os.Rename(origin+".away", origin); err != nil {
+		t.Fatal(err)
+	}
+	if err := CommitPins(context.Background(), c, api, []PinView{{Module: "example.com/proto", Dir: ".", Rev: sha, Applied: true}}); err != nil {
+		t.Fatalf("retry = %v", err)
+	}
+	if gomod := run(t, api.Dir(), "git", "show", "origin/DEV-1:go.mod"); !strings.Contains(gomod, sha[:12]) {
+		t.Errorf("pushed go.mod:\n%s", gomod)
+	}
+}
+
 func TestCommitPinsSwitchesOffBranchCloneAndBack(t *testing.T) {
 	f := newFixture(t)
 	c := f.change()
@@ -954,6 +1008,30 @@ func TestTrainPushesAPinCommittedButNotPushed(t *testing.T) {
 	gomod := run(t, filepath.Join(f.root, "..", "origins", "api.git"), "git", "show", "DEV-1:go.mod")
 	if !strings.Contains(gomod, protoSHA) {
 		t.Errorf("api merged without its pin on origin:\n%s", gomod)
+	}
+}
+
+func TestTrainStopsBeforePushingWorkCommittedDuringIt(t *testing.T) {
+	f := newFixture(t)
+	c := f.change()
+	f.pr("proto", 1, "OPEN", "APPROVED", green)
+	f.pr("api", 2, "OPEN", "APPROVED", green)
+	g, _ := BuildGraph(c)
+	api, _ := c.Leg("api")
+	var events []TrainEvent
+	o := fastTrain(&events)
+	o.OnEvent = func(e TrainEvent) {
+		events = append(events, e)
+		if e.Phase == "merged" && e.Leg == "proto" {
+			f.commit(*api, "wip.txt", "wip")
+		}
+	}
+	err := RunTrain(context.Background(), c, g, o)
+	if err == nil || !strings.Contains(err.Error(), "wip.txt") {
+		t.Fatalf("train = %v, want it stopped on the unpushed wip.txt", err)
+	}
+	if out := run(t, filepath.Join(f.root, "..", "origins", "api.git"), "git", "ls-tree", "--name-only", "DEV-1"); strings.Contains(out, "wip.txt") {
+		t.Error("pushed work committed while the train ran")
 	}
 }
 
@@ -1228,6 +1306,21 @@ func TestPublishPRsListsALegWhosePRCouldNotBeRead(t *testing.T) {
 	body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body"))
 	if !strings.Contains(string(body), "[#8](https://github.com/acme/api/pull/8)") {
 		t.Errorf("proto's Related PRs left out api #8:\n%s", body)
+	}
+}
+
+func TestPublishPRsKeepsADescriptionEditedDuringThePush(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	g, _ := BuildGraph(c)
+	f.pr("proto", 7, "OPEN", "", green)
+	plans := PlanPRs(ctx, c, g, PROptions{})
+	prJSON, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.json"))
+	write(t, filepath.Join(f.ghDir, "proto.json"), strings.Replace(string(prJSON), `"body":""`, `"body":"Reviewer's note"`, 1), 0o644)
+	PublishPRs(ctx, c, plans, "Retries", PROptions{})
+	if body, _ := os.ReadFile(filepath.Join(f.ghDir, "proto.body")); !strings.Contains(string(body), "Reviewer's note") {
+		t.Errorf("edit made during the publish was overwritten:\n%s", body)
 	}
 }
 

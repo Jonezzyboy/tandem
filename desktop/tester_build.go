@@ -108,6 +108,7 @@ func (a *App) TesterBuild(key, repo, dir string) error {
 		return errors.New("that build is already running")
 	}
 	waitFor := a.runningDeps(deps)
+	inRepo := a.repoBuilds(repo, waitFor)
 	a.builds[id] = b
 	a.mu.Unlock()
 	go func() {
@@ -120,6 +121,9 @@ func (a *App) TesterBuild(key, repo, dir string) error {
 		}()
 		onLine := func(line string) { a.emit("tester-build", BuildEvent{Repo: repo, Dir: dir, Line: line}) }
 		err := waitBuilds(ctx, waitFor, onLine)
+		if err == nil {
+			err = waitDone(ctx, inRepo, onLine)
+		}
 		if err == nil {
 			err = testrun.Build(ctx, path, "", onLine)
 		}
@@ -154,6 +158,31 @@ func (a *App) runningDeps(deps []string) []*runningBuild {
 		}
 	}
 	return out
+}
+
+// repoBuilds are the builds running in repo other than skip: one npm ci
+// rewrites node_modules under another's install in the same checkout.
+func (a *App) repoBuilds(repo string, skip []*runningBuild) []*runningBuild {
+	var out []*runningBuild
+	for id, b := range a.builds {
+		if name, _, _ := strings.Cut(id, "\x00"); testrun.SameRepo(name, repo) && !slices.Contains(skip, b) {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// waitDone waits for builds to finish, whether or not they built.
+func waitDone(ctx context.Context, builds []*runningBuild, onLine func(string)) error {
+	for _, b := range builds {
+		onLine("waiting for another build in this repo to finish")
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-b.done:
+		}
+	}
+	return nil
 }
 
 // waitBuilds waits for deps to finish, failing if any of them failed.

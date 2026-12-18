@@ -256,3 +256,16 @@ func TestListSkipsLeftoverWorktree(t *testing.T) {
 		t.Errorf("List = %v, %v; want only X-1", all, err)
 	}
 }
+
+func TestCreateRefusesAChangeSavedMeanwhile(t *testing.T) {
+	s := Store{Home: t.TempDir()}
+	if err := s.Create(&Change{ID: "X-1", Legs: []Leg{{Repo: "acme/api"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Create(&Change{ID: "X-1", Legs: []Leg{{Repo: "acme/web"}}}); err == nil {
+		t.Error("a second create overwrote the first")
+	}
+	if got, _ := s.Load("X-1"); len(got.Legs) != 1 || got.Legs[0].Repo != "acme/api" {
+		t.Errorf("after the refused create: %+v", got)
+	}
+}

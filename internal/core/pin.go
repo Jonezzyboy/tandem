@@ -155,6 +155,9 @@ func pushedHead(ctx context.Context, c *change.Change, l *change.Leg) (string, s
 		return "", FirstLine(err.Error())
 	}
 	remote, err := gitx.Run(ctx, dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+c.BranchOf(l))
+	if err == nil && remote != head && holdsCommit(ctx, dir, head, remote) {
+		return "", fmt.Sprintf("origin's %s has commits the local branch lacks: pull them first", c.BranchOf(l))
+	}
 	if err != nil || remote != head {
 		return "", fmt.Sprintf("%s has commits that are not pushed: publish it first", l.Name())
 	}
@@ -295,7 +298,8 @@ func commitPins(ctx context.Context, c *change.Change, l *change.Leg, pins []Pin
 	if err != nil {
 		return err
 	}
-	if !committed {
+	// Committed by an earlier try whose push failed: the push is what's left.
+	if !committed && unpushed(ctx, c, l) == 0 {
 		return fmt.Errorf("%s: go.mod and go.sum have nothing to commit", l.Name())
 	}
 	if err := PushBranch(ctx, c, l, false); err != nil {

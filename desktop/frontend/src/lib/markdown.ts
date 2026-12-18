@@ -29,10 +29,10 @@ export function renderMarkdown(src: string): string {
 // Rich clipboard HTML worth converting; code editors paste plain divs and spans, which stay as plain text.
 const structured = /<(ul|ol|li|h[1-6]|p|strong|b|em|a|blockquote|table|pre|code)[\s>]/i
 
-export function htmlToMarkdown(html: string): string | null {
+// parse is swappable so tests can run without a DOM.
+export function htmlToMarkdown(html: string, parse = (h: string): Node => new DOMParser().parseFromString(h, 'text/html').body): string | null {
   if (!structured.test(html)) return null
-  const doc = new DOMParser().parseFromString(html, 'text/html')
-  const out = blocks(doc.body)
+  const out = blocks(parse(html))
   return out
     .replace(/[ \t]+$/gm, '')
     .replace(/\n{3,}/g, '\n\n')
@@ -47,9 +47,12 @@ function blocks(el: Node): string {
   return [...el.childNodes].map(node).join('')
 }
 
+const TEXT_NODE = 3
+const ELEMENT_NODE = 1
+
 function node(n: Node): string {
-  if (n.nodeType === Node.TEXT_NODE) return (n.textContent ?? '').replace(/\s+/g, ' ')
-  if (n.nodeType !== Node.ELEMENT_NODE) return ''
+  if (n.nodeType === TEXT_NODE) return (n.textContent ?? '').replace(/\s+/g, ' ')
+  if (n.nodeType !== ELEMENT_NODE) return ''
   const el = n as HTMLElement
   const tag = el.tagName
   if (skip.has(tag)) return ''

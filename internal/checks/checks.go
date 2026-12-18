@@ -153,13 +153,7 @@ func jsChecks(dir string) []Check {
 	if json.Unmarshal(data, &p) != nil {
 		return nil
 	}
-	pm := "npm"
-	switch {
-	case exists(filepath.Join(dir, "pnpm-lock.yaml")):
-		pm = "pnpm"
-	case exists(filepath.Join(dir, "yarn.lock")):
-		pm = "yarn"
-	}
+	pm := Manager(dir)
 	var out []Check
 	for _, script := range []string{"typecheck", "lint", "test"} {
 		if _, ok := p.Scripts[script]; !ok {
@@ -174,16 +168,37 @@ func jsChecks(dir string) []Check {
 	return out
 }
 
+// Manager is the package manager whose lockfile sits in dir or the nearest
+// folder above it, up to the repo's root: npm when there is none.
+func Manager(dir string) string {
+	for d := dir; ; d = filepath.Dir(d) {
+		for _, m := range []struct{ file, tool string }{{"pnpm-lock.yaml", "pnpm"}, {"yarn.lock", "yarn"}, {"package-lock.json", "npm"}} {
+			if exists(filepath.Join(d, m.file)) {
+				return m.tool
+			}
+		}
+		if exists(filepath.Join(d, ".git")) || filepath.Dir(d) == d {
+			return "npm"
+		}
+	}
+}
+
+// Command runs name in its own process group, which stopping kills whole:
+// children such as test binaries or npm's node hold the output open.
+func Command(ctx context.Context, dir, name string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	cmd.WaitDelay = 5 * time.Second
+	return cmd
+}
+
 const tailLines = 20
 
 func Run(ctx context.Context, c Check) Result {
 	start := time.Now()
-	cmd := exec.CommandContext(ctx, c.Args[0], c.Args[1:]...)
-	cmd.Dir = c.Dir
-	// Test binaries and sh -c children hold the output open, so stopping must kill the whole group.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
-	cmd.WaitDelay = 5 * time.Second
+	cmd := Command(ctx, c.Dir, c.Args[0], c.Args[1:]...)
 	// CI=true stops watch-by-default runners such as vitest from waiting forever.
 	cmd.Env = append(os.Environ(), "CI=true")
 	var buf bytes.Buffer

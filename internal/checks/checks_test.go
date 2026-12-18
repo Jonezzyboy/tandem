@@ -102,3 +102,21 @@ func TestRunStopsAtDeadline(t *testing.T) {
 		t.Fatalf("hung check wasn't stopped: err=%v output=%q after %s", r.Err, r.Output, r.Duration)
 	}
 }
+
+func TestManagerFollowsTheRepoLockfile(t *testing.T) {
+	root := t.TempDir()
+	os.Mkdir(filepath.Join(root, ".git"), 0o755)
+	pkg := filepath.Join(root, "packages", "ui")
+	os.MkdirAll(pkg, 0o755)
+	if got := Manager(pkg); got != "npm" {
+		t.Errorf("no lockfile: %s", got)
+	}
+	os.WriteFile(filepath.Join(root, "pnpm-lock.yaml"), nil, 0o644)
+	if got := Manager(pkg); got != "pnpm" {
+		t.Errorf("pnpm lockfile at the root: %s", got)
+	}
+	os.WriteFile(filepath.Join(pkg, "yarn.lock"), nil, 0o644)
+	if got := Manager(pkg); got != "yarn" {
+		t.Errorf("yarn lockfile beside the package: %s", got)
+	}
+}

@@ -138,6 +138,16 @@ func TestWaitBuildsWaitsAndFailsWithDependency(t *testing.T) {
 	}
 }
 
+func TestRepoBuildsAreTheOtherBuildsInThatRepo(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	root, lib, web := &runningBuild{}, &runningBuild{name: "@acme/ui"}, &runningBuild{}
+	a.builds["acme/api\x00."], a.builds["acme/api\x00ui"], a.builds["acme/web\x00."] = root, lib, web
+	got := a.repoBuilds("Acme/API", []*runningBuild{lib})
+	if len(got) != 1 || got[0] != root {
+		t.Errorf("repoBuilds = %v, want only the root build", got)
+	}
+}
+
 func TestAlsoBuildAddsOtherReposWhenUnderTest(t *testing.T) {
 	s := normalize(Settings{Tester: TesterSettings{AlsoBuild: []AlsoBuild{
 		{When: " acme/ui ", Build: "acme/console/static/"},
@@ -395,5 +405,25 @@ func TestTesterPullStopsBuildsFirst(t *testing.T) {
 	case <-b.done:
 	default:
 		t.Error("build still running after pull")
+	}
+}
+
+func TestSaveTakingKeepsUnswitchedReposWithTheirOldSession(t *testing.T) {
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	old := &testrun.Session{Key: "DEV-1"}
+	st := testrun.State{Sessions: []*testrun.Session{old, {Key: "DEV-2", Repos: []testrun.Repo{{Name: "acme/web"}}}}}
+	released := map[string]taken{
+		"acme/api": {old, testrun.Repo{Name: "acme/api", Stash: "abc"}},
+		"acme/web": {old, testrun.Repo{Name: "acme/web"}},
+	}
+	if err := a.saveTaking(st, released, map[string]bool{"acme/web": true}); err != nil {
+		t.Fatal(err)
+	}
+	saved, _ := a.testStore().Load()
+	if s := saved.Session("DEV-1"); s == nil || len(s.Repos) != 1 || s.Repos[0].Stash != "abc" {
+		t.Errorf("DEV-1 on disk = %+v, want acme/api back with its stash", s)
+	}
+	if len(old.Repos) != 0 {
+		t.Errorf("in memory DEV-1 kept %+v", old.Repos)
 	}
 }

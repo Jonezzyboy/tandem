@@ -270,7 +270,8 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 		return fail("no local " + c.BranchOf(l) + " to move")
 	}
 	// Rebased by hand: replaying from the merged parent would re-apply its squashed commit.
-	if _, err := gitx.Run(ctx, dir, "merge-base", "--is-ancestor", baseRef, ref); err == nil {
+	// A branch still holding the parent's last commit only sits on a base that hasn't taken the merge yet.
+	if _, err := gitx.Run(ctx, dir, "merge-base", "--is-ancestor", baseRef, ref); err == nil && !holdsCommit(ctx, dir, oldTip, ref) {
 		l.Base, l.BaseRef, res.Moved = base, baseRef, true
 		res.Message = "already on " + base
 		if l.PR != 0 {
@@ -305,6 +306,10 @@ func moveLeg(ctx context.Context, c *change.Change, l *change.Leg, oldTip, base,
 		}
 		if ctx.Err() != nil {
 			return fail("stopped moving onto " + base)
+		}
+		// Only a conflict waits for the branch or base to change; a held lock or in-the-way file is retried.
+		if !strings.Contains(strings.ToLower(err.Error()), "could not apply") {
+			return fail("moving onto " + base + ": " + FirstLine(err.Error()))
 		}
 		conflicted.Store(attempt, true)
 		return fail(conflictMsg)

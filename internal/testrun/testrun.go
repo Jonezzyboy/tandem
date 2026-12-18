@@ -332,7 +332,8 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 	if cur != branch {
 		r.From = cur
 	}
-	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && cur != branch {
+	// Already on branch, work is set aside only when asked, so it neither mixes into the test nor ends stashed as the test's.
+	if dirty := uncommitted(ctx, r.Dir); dirty > 0 && (cur != branch || o.SetAside) {
 		if !o.SetAside {
 			return fail(fmt.Sprintf("%d uncommitted files: commit or set them aside first", dirty))
 		}
@@ -341,6 +342,7 @@ func begin(ctx context.Context, key string, t Target, o Options, report func(Ste
 			return fail("setting aside uncommitted work: " + core.FirstLine(err.Error()))
 		}
 		if r.Stash = sha; sha != "" {
+			r.From = cur
 			notes = append(notes, fmt.Sprintf("set aside %d uncommitted files", dirty))
 		}
 	}
@@ -585,7 +587,8 @@ func end(ctx context.Context, r Repo, branch string) (st Step) {
 		return st
 	}
 	target := base.Branch
-	if r.From != "" && r.From != branch && gitx.RefExists(ctx, r.Dir, "refs/heads/"+r.From) {
+	// Work set aside on the tested branch itself goes back there.
+	if r.From != "" && (r.From != branch || r.Stash != "") && gitx.RefExists(ctx, r.Dir, "refs/heads/"+r.From) {
 		target = r.From
 	}
 	if err := gitx.Switch(ctx, r.Dir, target); err != nil {
@@ -676,17 +679,10 @@ func Since(ctx context.Context, dir, branch, sha string) ([]Commit, error) {
 	return out, nil
 }
 
-// uncommitted counts changed tracked files, leaving out exclude pathspecs.
+// uncommitted is gitx.Dirty for callers that count an unreadable repo as clean.
 func uncommitted(ctx context.Context, dir string, exclude ...string) int {
-	args := []string{"status", "--porcelain", "--untracked-files=no"}
-	if len(exclude) > 0 {
-		args = append(append(args, "--", "."), exclude...)
-	}
-	out, err := gitx.Run(ctx, dir, args...)
-	if err != nil || out == "" {
-		return 0
-	}
-	return strings.Count(out, "\n") + 1
+	n, _ := gitx.Dirty(ctx, dir, exclude...)
+	return n
 }
 
 // stash sets aside uncommitted work, returning the stash's commit, or "" when

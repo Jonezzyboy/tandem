@@ -213,6 +213,23 @@ func (s Store) Save(c *Change) error {
 	return writeJSON(dir, file, c)
 }
 
+// Create saves c as a new change, refusing when one with its ID was saved
+// meanwhile, as by td start and the app at once.
+func (s Store) Create(c *Change) error {
+	if err := os.MkdirAll(s.Dir(c.ID), 0o755); err != nil {
+		return err
+	}
+	unlock, err := s.lock(c.ID)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if s.Exists(c.ID) {
+		return fmt.Errorf("change %s was started elsewhere meanwhile: start it again to add these repos", c.ID)
+	}
+	return s.Save(c)
+}
+
 // SavePRs copies found's PR numbers onto the change as saved now, so a long
 // operation doesn't write back a stale copy over edits made meanwhile.
 func (s Store) SavePRs(found *Change) error {

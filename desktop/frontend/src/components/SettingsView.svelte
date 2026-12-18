@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte'
+  import { armer } from '@lib/copy.svelte'
   import { fade } from 'svelte/transition'
   import { quintOut } from 'svelte/easing'
   import {
@@ -183,18 +184,10 @@
     loadRoots()
   }
   // Dropping every custom folder asks by a second click.
-  let confirmDefault = $state(false)
-  let disarm: ReturnType<typeof setTimeout> | undefined
-  onDestroy(() => clearTimeout(disarm))
+  const defaultArm = armer()
+  onDestroy(defaultArm.stop)
   function useDefault() {
-    clearTimeout(disarm)
-    if (!confirmDefault) {
-      confirmDefault = true
-      disarm = setTimeout(() => (confirmDefault = false), 5000)
-      return
-    }
-    confirmDefault = false
-    setRoots([])
+    if (defaultArm.confirm()) setRoots([])
   }
 
   const sections = $derived([
@@ -366,7 +359,7 @@
   <section aria-labelledby="s-roots">
     <div class="section-head">
       <h2 id="s-roots">Repositories</h2>
-      {#if prefs.settings.roots.length}<button class="btn small" class:warn={confirmDefault} onclick={useDefault}>{confirmDefault ? 'Drop these folders and use the default?' : 'Use the default'}</button>{/if}
+      {#if prefs.settings.roots.length}<button class="btn small" class:warn={defaultArm.armed} onclick={useDefault}>{defaultArm.armed ? 'Drop these folders and use the default?' : 'Use the default'}</button>{/if}
     </div>
     <div class="card general">
       <p class="muted small intro">Folders holding your clones as <span class="mono">&lt;owner&gt;/&lt;repo&gt;</span>. New changes pick repos from here.{' '}{#if !prefs.settings.roots.length}This is the default; <span class="mono">td</span> uses it too.{:else}<span class="mono">td</span> reads <span class="mono">$TANDEM_ROOT</span> instead.{/if}</p>

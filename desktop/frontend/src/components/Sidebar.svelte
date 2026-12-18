@@ -357,7 +357,7 @@
 
   <div class="group changes grow-list">
     <div class="eyebrow label" id="my-changes">My changes</div>
-    {#if app.changes.length > 4}
+    {#if app.changes.length > 4 || query}
       <input class="input search" type="search" bind:value={query} onkeydown={onSearchKey} placeholder="Filter changes"
         aria-label="Filter changes" spellcheck="false" />
     {/if}

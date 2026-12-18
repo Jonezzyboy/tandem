@@ -268,6 +268,33 @@ func (a *App) cloneRoot() string {
 	return roots[0]
 }
 
+// taken is a repo a start released from the session that held it.
+type taken struct {
+	from *testrun.Session
+	repo testrun.Repo
+}
+
+// saveTaking saves st with each released repo that hasn't switched yet back in
+// its old session, so a crash midway still restores it from there.
+func (a *App) saveTaking(st testrun.State, released map[string]taken, switched map[string]bool) error {
+	held := map[*testrun.Session]int{}
+	for name, tk := range released {
+		if switched[name] {
+			continue
+		}
+		if _, ok := held[tk.from]; !ok {
+			held[tk.from] = len(tk.from.Repos)
+		}
+		tk.from.Repos = append(tk.from.Repos, tk.repo)
+	}
+	defer func() {
+		for s, n := range held {
+			s.Repos = s.Repos[:n]
+		}
+	}()
+	return a.testStore().Save(st)
+}
+
 func (a *App) testStore() testrun.Store {
 	return testrun.Store{Path: filepath.Join(a.store.Home, "tester.json")}
 }
@@ -357,10 +384,6 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Minute)
 	defer cancel()
-	type taken struct {
-		from *testrun.Session
-		repo testrun.Repo
-	}
 	released := map[string]taken{}
 	var refused []testrun.Step
 	var targets []testrun.Target
@@ -392,6 +415,7 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 	}
 	// A first start saves each repo as it switches, so a crash midway still offers Back to main.
 	var early *testrun.Session
+	switched := map[string]bool{}
 	onRepo := func(r testrun.Repo) {
 		if prev != nil {
 			return
@@ -404,7 +428,8 @@ func (a *App) TesterStart(req TestStartRequest) ([]testrun.Step, error) {
 			st.Sessions = append(st.Sessions, early)
 		}
 		early.Repos = append(early.Repos, r)
-		a.testStore().Save(st)
+		switched[r.Name] = true
+		a.saveTaking(st, released, switched)
 	}
 	s, steps := testrun.Begin(ctx, req.Key, req.Title, req.URL, targets, testrun.Options{
 		SetAside: req.SetAside, CloneRoot: a.cloneRoot(),

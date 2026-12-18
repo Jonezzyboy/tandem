@@ -423,6 +423,53 @@ func TestMoveUpRecordsAPartAlreadyRebasedByHand(t *testing.T) {
 	}
 }
 
+func TestMoveUpRebasesAPartWhoseNewBaseHasNotTakenTheMerge(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+	// GitHub reports the merge, but main here doesn't have it yet, so main is still an ancestor of the part.
+	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+
+	moved := MoveUp(ctx, part, []*change.Change{c}, false)
+	if len(moved) != 1 || !moved[0].Moved || strings.Contains(moved[0].Message, "already on") {
+		t.Fatalf("move: %+v", moved)
+	}
+	if n := run(t, pl.Dir(), "git", "rev-list", "--count", "origin/main..DEV-1-2"); n != "1" {
+		t.Errorf("part holds %s commits past main, want only its own", n)
+	}
+}
+
+func TestMoveUpRetriesARebaseThatFailedWithoutAConflict(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.change()
+	proto, _ := c.Leg("proto")
+	part, _, err := Start(ctx, f.store, "DEV-1-2", "", []workspace.Repo{{Name: proto.Repo, Path: proto.Source}}, StartOptions{Parent: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pl := &part.Legs[0]
+	f.commit(*pl, "part.txt", "part")
+	f.prOn("proto", "DEV-1", 6, "MERGED", "main")
+	lock := filepath.Join(pl.Dir(), ".git", "index.lock")
+	write(t, lock, "", 0o644)
+
+	if moved := MoveUp(ctx, part, []*change.Change{c}, false); moved[0].Moved || strings.Contains(moved[0].Message, "conflict") {
+		t.Fatalf("move with a held lock: %+v", moved)
+	}
+	os.Remove(lock)
+	if moved := MoveUp(ctx, part, []*change.Change{c}, false); !moved[0].Moved {
+		t.Errorf("not retried once the lock went: %+v", moved)
+	}
+}
+
 func TestPartNamedAfterAnotherChangeIsRefused(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()

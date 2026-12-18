@@ -479,8 +479,31 @@ func TestEndKeepsChangesFromBeforeTestingBegan(t *testing.T) {
 	if ended, left := End(ctx, s); !ended[0].OK || len(left) != 0 {
 		t.Fatalf("end = %+v left %+v", ended, left)
 	}
-	if got := git(t, api, "stash", "show", "-p"); !strings.Contains(got, "+mine") {
-		t.Errorf("stash = %q", got)
+	if got, _ := os.ReadFile(filepath.Join(api, "feature.txt")); string(got) != "mine\n" || git(t, api, "branch", "--show-current") != "DEV-1" {
+		t.Errorf("after end: on %s with feature.txt %q", git(t, api, "branch", "--show-current"), got)
+	}
+	if got := git(t, api, "stash", "list"); got != "" {
+		t.Errorf("work left in the stash: %q", got)
+	}
+}
+
+func TestBeginSetsAsideWorkOnTheBranchUnderTest(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	_, _, api := f.repo("api")
+	write(t, filepath.Join(api, "app.txt"), "wip\n")
+	s, steps := Begin(ctx, "DEV-1", "", "", []Target{{Name: "acme/api", Dir: api, Branch: "main"}}, Options{SetAside: true})
+	if !steps[0].OK {
+		t.Fatalf("begin = %+v", steps)
+	}
+	if got := git(t, api, "status", "--porcelain"); got != "" {
+		t.Errorf("tested with the work mixed in: %q", got)
+	}
+	if ended, _ := End(ctx, s); !ended[0].OK {
+		t.Fatalf("end = %+v", ended)
+	}
+	if got, _ := os.ReadFile(filepath.Join(api, "app.txt")); string(got) != "wip\n" {
+		t.Errorf("app.txt after end = %q, want the work back", got)
 	}
 }
 

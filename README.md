@@ -509,7 +509,8 @@ The desktop app needs the Wails CLI: `go install github.com/wailsapp/wails/v2/cm
   render it.
 - `desktop/` is its own Go module, so the CLI never links Wails.
 - The app serves each change from a cache and refreshes in the background: local
-  git state every 4s for the change on screen, and GitHub every minute.
+  git state every 4s for the change on screen (30s while the window is
+  unfocused), and GitHub every minute.
 
 **Releasing.** A published GitHub release triggers
 `.github/workflows/release.yml`. It builds the `td` archives and the universal

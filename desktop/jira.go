@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/jira"
 )
 
@@ -160,11 +161,7 @@ func (a *App) SetTicket(id, link string) error {
 		return err
 	}
 	defer unlock()
-	c, err := a.store.Load(id)
-	if err != nil {
-		return err
-	}
-	c.Ticket = ""
+	ticket := ""
 	if strings.TrimSpace(link) != "" {
 		r, ok := a.issueRef(link)
 		if !ok {
@@ -173,9 +170,9 @@ func (a *App) SetTicket(id, link string) error {
 			}
 			return errors.New("not a Jira issue link or key")
 		}
-		c.Ticket = r.URL()
+		ticket = r.URL()
 	}
-	if err := a.store.Save(c); err != nil {
+	if err := a.store.Update(id, func(c *change.Change) { c.Ticket = ticket }); err != nil {
 		return err
 	}
 	go a.refresh(id, false)

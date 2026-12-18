@@ -372,6 +372,17 @@ func Clean(ctx context.Context, cc CleanCandidate) error {
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
+	// git refuses to remove only the worktree with changes, after removing the others and their ignored files.
+	for _, w := range cc.Worktrees {
+		if _, err := os.Stat(w.Path); err == nil {
+			if out, err := gitx.Run(ctx, w.Path, "status", "--porcelain"); err != nil || out != "" {
+				errs = append(errs, fmt.Errorf("%s has uncommitted or untracked files: commit or remove them first", w.Path))
+			}
+		}
+	}
+	if len(errs) > 0 {
+		return errors.Join(errs...)
+	}
 	for _, w := range cc.Worktrees {
 		if _, err := os.Stat(w.Path); errors.Is(err, os.ErrNotExist) {
 			gitx.Run(ctx, w.Source, "worktree", "prune")
@@ -399,8 +410,13 @@ func Clean(ctx context.Context, cc CleanCandidate) error {
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
-	for _, f := range cc.Files {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+	// Listed again, not cc.Files: history, drafts and views written since the plan would keep the folder.
+	entries, _ := os.ReadDir(cc.Dir)
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if err := os.Remove(filepath.Join(cc.Dir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}
 	}

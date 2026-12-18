@@ -111,19 +111,31 @@ func (c Client) Issue(ctx context.Context, r Ref) (Issue, error) {
 	return body.issue(), nil
 }
 
-// Search returns up to 50 issues matching jql on site, most relevant first as
-// jql orders them, with when each moved into its status.
+// searchCap bounds Search. shortcut: a queue past it is cut short, page
+// further if tester queues ever grow that long.
+const searchCap = 500
+
+// Search returns the issues matching jql on site, up to searchCap, in jql's
+// order, with when each moved into its status.
 func (c Client) Search(ctx context.Context, site, jql string) ([]Issue, error) {
 	q := url.Values{"jql": {jql}, "fields": {issueFields}, "maxResults": {"50"}, "expand": {"changelog"}}
-	var body struct {
-		Issues []rawIssue `json:"issues"`
-	}
-	if err := c.do(ctx, http.MethodGet, strings.TrimRight(site, "/")+"/rest/api/3/search/jql?"+q.Encode(), nil, &body); err != nil {
-		return nil, err
-	}
-	out := make([]Issue, len(body.Issues))
-	for i, raw := range body.Issues {
-		out[i] = raw.issue()
+	var out []Issue
+	for len(out) < searchCap {
+		var body struct {
+			Issues        []rawIssue `json:"issues"`
+			NextPageToken string     `json:"nextPageToken"`
+			IsLast        bool       `json:"isLast"`
+		}
+		if err := c.do(ctx, http.MethodGet, strings.TrimRight(site, "/")+"/rest/api/3/search/jql?"+q.Encode(), nil, &body); err != nil {
+			return nil, err
+		}
+		for _, raw := range body.Issues {
+			out = append(out, raw.issue())
+		}
+		if body.IsLast || body.NextPageToken == "" {
+			break
+		}
+		q.Set("nextPageToken", body.NextPageToken)
 	}
 	return out, nil
 }
@@ -404,8 +416,9 @@ type node struct {
 	Text    string `json:"text"`
 	Content []node `json:"content"`
 	Attrs   struct {
-		Text string `json:"text"`
-		URL  string `json:"url"`
+		Text  string `json:"text"`
+		URL   string `json:"url"`
+		State string `json:"state"`
 	} `json:"attrs"`
 }
 
@@ -448,6 +461,30 @@ func (n node) write(b *strings.Builder, indent string) {
 			}
 		}
 		b.WriteString("\n")
+		return
+	case "taskList", "decisionList":
+		for _, item := range n.Content {
+			// A nested list sits directly in its parent's content.
+			if item.Type == n.Type {
+				item.write(b, indent+"   ")
+				continue
+			}
+			bullet := "• "
+			switch item.Attrs.State {
+			case "TODO":
+				bullet = "- [ ] "
+			case "DONE":
+				bullet = "- [x] "
+			}
+			b.WriteString(indent + bullet)
+			for _, c := range item.Content {
+				c.write(b, indent+"   ")
+			}
+			b.WriteString("\n")
+		}
+		if indent == "" {
+			b.WriteString("\n")
+		}
 		return
 	case "codeBlock":
 		var code strings.Builder

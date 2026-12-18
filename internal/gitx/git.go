@@ -173,9 +173,14 @@ func StatusOf(ctx context.Context, dir, branch, baseRef string) (Status, error) 
 	return s, nil
 }
 
-// Dirty counts files with uncommitted changes, tracked files only.
-func Dirty(ctx context.Context, dir string) (int, error) {
-	out, err := Run(ctx, dir, "status", "--porcelain", "--untracked-files=no")
+// Dirty counts files with uncommitted changes, tracked files only, leaving
+// out paths matching the exclude pathspecs.
+func Dirty(ctx context.Context, dir string, exclude ...string) (int, error) {
+	args := []string{"status", "--porcelain", "--untracked-files=no"}
+	if len(exclude) > 0 {
+		args = append(append(args, "--", "."), exclude...)
+	}
+	out, err := Run(ctx, dir, args...)
 	if err != nil || out == "" {
 		return 0, err
 	}
