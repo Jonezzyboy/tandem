@@ -12,15 +12,27 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 )
 
-// Bin and Env are the git every command runs and what it adds to the
-// environment. The sandboxed app points them at its bundled git and its own
-// config; set them once, before the first command.
-var (
-	Bin = "git"
-	Env []string
-)
+// Bin is the git every command runs. The sandboxed app points it at its
+// bundled git; set it once, before the first command.
+var Bin = "git"
+
+var extraEnv atomic.Pointer[[]string]
+
+// SetEnv adds env to every later command's environment, replacing what an
+// earlier call added.
+func SetEnv(env []string) {
+	extraEnv.Store(&env)
+}
+
+func addedEnv() []string {
+	if e := extraEnv.Load(); e != nil {
+		return *e
+	}
+	return nil
+}
 
 func Run(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := Command(ctx, dir, args...)
@@ -69,7 +81,7 @@ func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, Bin, append([]string{"-C", dir}, args...)...)
 	// Background refreshes run git status; its optional index.lock would make
 	// the user's own git add or commit fail with "index.lock: File exists".
-	cmd.Env = append(append(os.Environ(), Env...), "GIT_OPTIONAL_LOCKS=0")
+	cmd.Env = append(append(os.Environ(), addedEnv()...), "GIT_OPTIONAL_LOCKS=0")
 	return cmd
 }
 

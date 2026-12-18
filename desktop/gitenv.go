@@ -1,19 +1,29 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
+	"github.com/jonezzyboy/tandem/internal/gh"
 	"github.com/jonezzyboy/tandem/internal/gitx"
 	"github.com/jonezzyboy/tandem/internal/workspace"
 )
 
 // sandboxGitConfig replaces ~/.gitconfig, which the sandbox can't read. SSH
-// keys are out of reach too, so GitHub remotes go over HTTPS.
+// keys are out of reach too, so GitHub remotes go over HTTPS, authenticated
+// with the GitHub sign-in's token. The identity is a separate file so a launch
+// that can't reach GitHub keeps the last one.
 const sandboxGitConfig = `[url "https://github.com/"]
 	insteadOf = git@github.com:
 	insteadOf = ssh://git@github.com/
+[credential "https://github.com"]
+	helper =
+	helper = "!f() { test \"$1\" = get && test -n \"$TANDEM_GITHUB_TOKEN\" && echo username=x-access-token && echo \"password=$TANDEM_GITHUB_TOKEN\"; }; f"
+[include]
+	path = identity
 `
 
 // sandboxed reports whether macOS gave the app a container for its $HOME.
@@ -36,32 +46,71 @@ func bundledGit() string {
 	return filepath.Clean(p)
 }
 
-// useBundledGit points gitx at the bundled git, and in the sandbox at a config
-// of the app's own.
 func useBundledGit() {
 	if p := bundledGit(); p != "" {
 		gitx.Bin = p
 	}
-	if !sandboxed() {
-		return
-	}
-	// TODO: identity and credentials from the GitHub sign-in (phase 2).
-	cfg, err := writeGitConfig(sandboxGitConfig)
-	if err != nil {
-		log.Printf("git config: %v", err)
-		return
-	}
-	gitx.Env = []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + cfg}
 }
 
-func writeGitConfig(body string) (string, error) {
+func gitConfigDir() (string, error) {
 	p, err := settingsPath()
 	if err != nil {
 		return "", err
 	}
-	p = filepath.Join(filepath.Dir(p), "gitconfig")
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-		return "", err
+	return filepath.Dir(p), nil
+}
+
+// configureGit gives the sandboxed app's git its config, token and, when user
+// is known, identity; token "" signs out.
+func configureGit(token string, user *gh.User) {
+	if !sandboxed() {
+		return
 	}
-	return p, os.WriteFile(p, []byte(body), 0o600)
+	dir, err := gitConfigDir()
+	if err == nil {
+		err = writeGitConfig(dir, token, user)
+	}
+	if err != nil {
+		log.Printf("git config: %v", err)
+		return
+	}
+	gitx.SetEnv([]string{
+		"GIT_CONFIG_NOSYSTEM=1",
+		"GIT_CONFIG_GLOBAL=" + filepath.Join(dir, "gitconfig"),
+		"TANDEM_GITHUB_TOKEN=" + token,
+	})
+}
+
+func writeGitConfig(dir, token string, user *gh.User) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, "gitconfig"), []byte(sandboxGitConfig), 0o600); err != nil {
+		return err
+	}
+	identity := filepath.Join(dir, "identity")
+	switch {
+	case token == "":
+		if err := os.Remove(identity); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	case user != nil:
+		return os.WriteFile(identity, []byte(gitIdentity(*user)), 0o600)
+	}
+	return nil
+}
+
+// gitIdentity uses GitHub's noreply address when the account's email is
+// private, so commits still link to the account.
+func gitIdentity(u gh.User) string {
+	name := u.Name
+	if name == "" {
+		name = u.Login
+	}
+	email := u.Email
+	if email == "" {
+		email = fmt.Sprintf("%d+%s@users.noreply.github.com", u.ID, u.Login)
+	}
+	q := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	return fmt.Sprintf("[user]\n\tname = \"%s\"\n\temail = \"%s\"\n", q.Replace(name), q.Replace(email))
 }
