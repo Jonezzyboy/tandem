@@ -155,9 +155,11 @@ func PublishPRs(ctx context.Context, c *change.Change, plans []*PRPlan, title st
 			continue
 		}
 		wg.Go(func() {
-			// Read again: the pushes above can take minutes, and an edit made meanwhile must survive.
-			if pr, err := gh.View(ctx, p.Leg.Dir(), strconv.Itoa(p.State.PR.Number)); err == nil && pr != nil {
-				p.State.PR.Body = pr.Body
+			// An existing PR is read again: the pushes above can take minutes, and an edit made meanwhile must survive.
+			if p.Action != PRCreate {
+				if pr, err := gh.View(ctx, p.Leg.Dir(), strconv.Itoa(p.State.PR.Number)); err == nil && pr != nil {
+					p.State.PR.Body = pr.Body
+				}
 			}
 			updated := prbody.Apply(p.State.PR.Body, prbody.Block(entries, p.State.PR.URL, ticket))
 			if updated == p.State.PR.Body {
