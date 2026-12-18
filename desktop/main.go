@@ -17,7 +17,12 @@ import (
 var assets embed.FS
 
 func main() {
-	adoptShellEnv()
+	if sandboxed() {
+		// The sandbox can't run the login shell or anything on its PATH.
+		os.Setenv("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+	} else {
+		adoptShellEnv()
+	}
 	openBookmarks()
 	useBundledGit()
 	app := NewApp(change.Store{Home: workspace.Home()}, workspace.Roots())

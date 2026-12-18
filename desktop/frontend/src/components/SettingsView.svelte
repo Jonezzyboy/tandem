@@ -193,7 +193,7 @@
   const sections = $derived([
     ['s-mode', 'Mode'], ['s-account', 'Account'], ['s-roots', 'Repositories'], ...(dev ? [['s-general', 'General']] : []),
     ['s-jira', 'Jira'], ['s-theme', 'Appearance'], ['s-keys', 'Shortcuts'], ...(dev ? [['s-editors', 'Editors']] : []),
-    ['s-notifications', 'Notifications'], ...(dev ? [['s-triage', 'Triage']] : []), ['s-updates', 'Updates'], ['s-about', 'About'],
+    ['s-notifications', 'Notifications'], ...(dev ? [['s-triage', 'Triage']] : []), ...(prefs.sandboxed ? [] : [['s-updates', 'Updates']]), ['s-about', 'About'],
   ])
 
   // The section under the pinned links, marked as the current one.
@@ -646,6 +646,7 @@
     </section>
   {/if}
 
+  {#if !prefs.sandboxed}
   <section aria-labelledby="s-updates">
     <h2 id="s-updates">Updates</h2>
     <div class="card updates">
@@ -696,6 +697,7 @@
       </label>
     </div>
   </section>
+  {/if}
 
   <section aria-labelledby="s-about">
     <h2 id="s-about">About</h2>

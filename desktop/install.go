@@ -38,6 +38,9 @@ type UpdateProgress struct {
 // came from its cask, so td updates too, else by replacing the app bundle with
 // the release's zip. The running app is left alone until RestartToUpdate.
 func (a *App) InstallUpdate() error {
+	if sandboxed() {
+		return errAppStoreUpdates
+	}
 	a.mu.Lock()
 	if a.installing {
 		a.mu.Unlock()

@@ -32,9 +32,14 @@ type Update struct {
 	SHA256 string `json:"-"`
 }
 
+var errAppStoreUpdates = errors.New("the App Store keeps this version of Tandem up to date")
+
 // CheckUpdate reads the latest installable version from the cask. A dev
 // build is never behind.
 func (a *App) CheckUpdate() (Update, error) {
+	if sandboxed() {
+		return Update{}, errAppStoreUpdates
+	}
 	ctx, cancel := context.WithTimeout(a.ctx, 10*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, caskURL, nil)

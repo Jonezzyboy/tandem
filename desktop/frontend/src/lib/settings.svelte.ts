@@ -162,6 +162,8 @@ export const prefs = $state({
   updateChecking: false,
   updateCheckedAt: 0,
   install: { phase: 'idle', line: '', version: '' } as Install,
+  // The App Store version: no toolchain, and the App Store does updates.
+  sandboxed: false,
   editorApps: [] as EditorApp[],
   fallbackEditor: 'code',
   systemDark: true,
@@ -229,9 +231,10 @@ export async function refreshSystemAppearance() {
 }
 
 export async function initSettings() {
-  const [settings, systemDark] = await Promise.all([App.Settings(), App.SystemDark()])
+  const [settings, systemDark, sandboxed] = await Promise.all([App.Settings(), App.SystemDark(), App.Sandboxed()])
   prefs.settings = settings as unknown as Settings
   prefs.systemDark = systemDark
+  prefs.sandboxed = sandboxed
   applyTheme()
   App.Account().then((a) => { prefs.account = a as unknown as Account })
   App.Version().then((v) => { prefs.version = v })
@@ -243,6 +246,7 @@ export async function initSettings() {
   on<Install>('update', (u) => {
     prefs.install = { phase: u.phase, line: u.line || prefs.install.line, version: u.version || prefs.install.version }
   })
+  if (sandboxed) return
   App.UpdateReady().then((v) => { if (v) prefs.install = { phase: 'ready', line: '', version: v } })
   checkUpdate()
   setInterval(checkUpdate, 6 * 60 * 60 * 1000)
