@@ -34,7 +34,12 @@ func (a *App) DefaultRoots() []string {
 	return a.roots
 }
 
-// ChooseFolder asks for a folder; "" means the dialog was cancelled.
+// ChooseFolder asks for a folder and keeps access to it; "" means the dialog
+// was cancelled.
 func (a *App) ChooseFolder(title string) (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
+	path, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
+	if err != nil || path == "" {
+		return path, err
+	}
+	return path, rememberFolder(path)
 }

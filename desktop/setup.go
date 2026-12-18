@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,12 +63,19 @@ func (a *App) setupGH() SetupItem {
 func (a *App) setupRoots() SetupItem {
 	it := SetupItem{ID: "roots", Title: "Your repositories", Required: true, Fix: "folder"}
 	n := 0
-	var paths []string
+	var paths, blocked []string
 	for _, r := range a.CodeRoots() {
 		n += r.Repos
 		paths = append(paths, tilde(r.Path))
+		if _, err := os.ReadDir(r.Path); errors.Is(err, fs.ErrPermission) {
+			blocked = append(blocked, tilde(r.Path))
+		}
 	}
 	where := strings.Join(paths, ", ")
+	if n == 0 && len(blocked) > 0 {
+		it.Detail = fmt.Sprintf("Tandem needs your permission to read %s. Choose it to grant access.", strings.Join(blocked, ", "))
+		return it
+	}
 	if n == 0 {
 		it.Detail = fmt.Sprintf("No clones found in %s. Choose the folder that holds them as <owner>/<repo>.", where)
 		return it
