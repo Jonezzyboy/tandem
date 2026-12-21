@@ -130,6 +130,11 @@
     prefs.recording = false
   })
 
+  async function signOut() {
+    await api.githubSignOut()
+    prefs.account = (await App.Account()) as unknown as typeof prefs.account
+  }
+
   let jiraAccount = $state<JiraAccount | null>(null)
   let jiraEmail = $state(untrack(() => prefs.settings.jira?.email ?? ''))
   let jiraToken = $state('')
@@ -346,12 +351,19 @@
           <span class="name">{prefs.account.name || prefs.account.login}</span>
           <span class="muted small mono">@{prefs.account.login} · github.com</span>
         </div>
-        <span class="muted small note">Tandem uses your <span class="mono">gh</span> login. Switch accounts with <span class="mono">gh auth switch</span>.</span>
+        {#if prefs.sandboxed}
+          <button class="btn small" onclick={signOut}>Sign out</button>
+        {:else}
+          <span class="muted small note">Tandem uses your <span class="mono">gh</span> login. Switch accounts with <span class="mono">gh auth switch</span>.</span>
+        {/if}
       {:else}
         <div class="stack">
           <span class="name">Not signed in</span>
           <span class="warn small">{prefs.account?.error ?? 'Checking gh…'}</span>
         </div>
+        {#if prefs.sandboxed}
+          <button class="btn small primary" onclick={() => navigate({ name: 'setup' })}>Sign in</button>
+        {/if}
       {/if}
     </div>
   </section>
@@ -749,6 +761,7 @@
   .account { display: flex; align-items: center; gap: 14px; }
   .stack { display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 15px; font-weight: 600; }
+  .account > .btn { margin-left: auto; }
   .note { margin-left: auto; text-align: right; max-width: 340px; line-height: 1.5; }
   .note .mono, .muted .mono { white-space: nowrap; }
 

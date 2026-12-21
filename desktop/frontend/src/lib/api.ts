@@ -83,6 +83,7 @@ const calls = {
   runSetupFix: (id: string) => App.RunSetupFix(id),
   githubSignIn: () => App.GitHubSignIn() as unknown as Promise<DeviceCode>,
   githubSignInWait: (dc: DeviceCode) => App.GitHubSignInWait(dc as never),
+  githubSignOut: () => App.GitHubSignOut(),
   codeRoots: () => App.CodeRoots() as unknown as Promise<RootInfo[]>,
   notificationStatus: () => App.NotificationStatus() as unknown as Promise<NotifyStatus>,
   allowNotifications: () => App.AllowNotifications() as unknown as Promise<NotifyStatus>,
