@@ -75,7 +75,7 @@
       case 'folder':
         return 'Choose folder'
       case 'github':
-        return signin ? 'Waiting for GitHub…' : 'Sign in with GitHub'
+        return 'Sign in with GitHub'
       case 'notifications':
         return refused ? 'Open System Settings' : 'Allow notifications'
       default:
@@ -153,18 +153,25 @@
           <div class="text">
             <div class="title">{it.title}{#if !it.required}<span class="tag">Optional</span>{/if}</div>
             {#if it.fix === 'github' && signin}
-              <div class="small muted">Enter this code on GitHub to finish signing in.</div>
               <div class="device">
-                <span class="code mono">{signin.userCode}</span>
-                <button class="link" onclick={() => clip.copy(signin!.userCode)}>{#if clip.copied}<Icon name="check" size={13} />Copied{:else}Copy{/if}</button>
-                <button class="link" onclick={() => api.openURL(signin!.verificationUri)}>Open {signin.verificationUri.replace(/^https?:\/\//, '')}<Icon name="external" size={12} /></button>
+                <button class="code-chip" class:copied={clip.copied} onclick={() => clip.copy(signin!.userCode)} title="Click to copy" aria-label="Copy code {signin.userCode}">
+                  <span class="code mono">{signin.userCode}</span>
+                  {#if clip.copied}<Icon name="tick" size={16} color="var(--ok)" />{:else}<Icon name="copy" size={16} color="var(--muted)" />{/if}
+                </button>
+                <span class="small" class:muted={!clip.copied} class:ok={clip.copied} aria-live="polite">
+                  {#if clip.copied}Copied. Paste it on GitHub.{:else}<Icon name="running" size={13} spin />Waiting for you to approve on GitHub…{/if}
+                </span>
               </div>
             {:else}
               <div class="small" class:muted={it.ok || !it.required} class:warn={!it.ok && it.required}>{it.detail}</div>
             {/if}
           </div>
           {#if !it.ok && it.fix}
-            <button class="btn small" class:primary={it.required && !(it.fix === 'github' && signin)} disabled={it.fix === 'github' && !!signin} onclick={() => fix(it)}>{fixLabel(it)}</button>
+            {#if it.fix === 'github' && signin}
+              <button class="btn small primary" onclick={() => api.openURL(signin!.verificationUri)}>Open GitHub<Icon name="external" size={12} /></button>
+            {:else}
+              <button class="btn small" class:primary={it.required} onclick={() => fix(it)}>{fixLabel(it)}</button>
+            {/if}
           {/if}
         </li>
       {/each}
@@ -212,11 +219,14 @@
   .tag { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; }
   .foot { display: flex; align-items: center; gap: 14px; }
   .grow { flex: 1; }
-  .device { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: 12.5px; }
-  .code {
-    font-weight: 700; font-size: 16px; letter-spacing: 0.12em; user-select: all;
-    padding: 4px 10px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line-2);
+  .device { display: flex; align-items: center; gap: 12px; margin-top: 5px; }
+  .device .small { display: inline-flex; align-items: center; gap: 6px; }
+  .code-chip {
+    display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px 0 14px;
+    background: var(--nav); border: 1px solid var(--line-2); border-radius: 8px; color: var(--text); cursor: pointer; font: inherit;
   }
-  .link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
-  .link:hover { color: var(--link-hover); }
+  .code-chip:hover { background: var(--hover); }
+  .code-chip.copied { border-color: var(--ok-border); }
+  .code { font-weight: 700; font-size: 17px; letter-spacing: 0.14em; }
+  .ok { color: var(--ok-text); }
 </style>
