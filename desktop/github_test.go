@@ -45,3 +45,18 @@ func TestPollDeviceTokenReportsACancelledSignIn(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestGitHubPostShowsGitHubsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		io.WriteString(w, `{"error": "device_flow_disabled", "error_description": "Device Flow must be explicitly enabled for this App"}`)
+	}))
+	t.Cleanup(srv.Close)
+	old := githubBase
+	githubBase = srv.URL
+	t.Cleanup(func() { githubBase = old })
+	err := githubPost(context.Background(), "/login/device/code", url.Values{}, &struct{}{})
+	if err == nil || !strings.Contains(err.Error(), "400 Bad Request device_flow_disabled Device Flow must") {
+		t.Fatalf("err = %v", err)
+	}
+}

@@ -52,7 +52,12 @@ func githubPost(ctx context.Context, path string, form url.Values, out any) erro
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("GitHub sign-in: %s", resp.Status)
+		var e struct {
+			Error       string `json:"error"`
+			Description string `json:"error_description"`
+		}
+		json.NewDecoder(resp.Body).Decode(&e)
+		return fmt.Errorf("GitHub sign-in: %s %s", resp.Status, strings.TrimSpace(e.Error+" "+e.Description))
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
