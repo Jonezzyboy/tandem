@@ -284,3 +284,55 @@ func atoi(s string) int {
 	n, _ := strconv.Atoi(s)
 	return n
 }
+
+type ghStack struct {
+	Number       int `json:"number"`
+	PullRequests []struct {
+		Number int `json:"number"`
+	} `json:"pull_requests"`
+}
+
+func (s *ghStack) top() int {
+	return s.PullRequests[len(s.PullRequests)-1].Number
+}
+
+func stackOf(ctx context.Context, repo string, pr int) (*ghStack, error) {
+	var stacks []ghStack
+	err := rest(ctx, http.MethodGet, fmt.Sprintf("%s/stacks?pull_request=%d", repo, pr), nil, &stacks)
+	if ae := (*apiError)(nil); errors.As(err, &ae) && ae.Status == http.StatusNotFound {
+		return nil, fmt.Errorf("stacked PRs aren't enabled for %s on GitHub", strings.TrimPrefix(repo, "/repos/"))
+	}
+	if err != nil || len(stacks) == 0 || len(stacks[0].PullRequests) == 0 {
+		return nil, err
+	}
+	return &stacks[0], nil
+}
+
+// apiLinkStack does what gh stack link does through GitHub's Stacks API, which
+// can only append to a stack's top.
+func apiLinkStack(ctx context.Context, dir string, below, above int) error {
+	repo, err := repoPath(ctx, dir)
+	if err != nil {
+		return err
+	}
+	lower, err := stackOf(ctx, repo, below)
+	if err != nil {
+		return err
+	}
+	upper, err := stackOf(ctx, repo, above)
+	if err != nil {
+		return err
+	}
+	switch {
+	case upper != nil && lower != nil && upper.Number == lower.Number:
+		return nil
+	case upper != nil:
+		return fmt.Errorf("#%d is already in GitHub stack %d: unstack it on github.com to link it to #%d", above, upper.Number, below)
+	case lower == nil:
+		return rest(ctx, http.MethodPost, repo+"/stacks", map[string]any{"pull_requests": []int{below, above}}, nil)
+	case lower.top() == below:
+		return rest(ctx, http.MethodPost, fmt.Sprintf("%s/stacks/%d/add", repo, lower.Number), map[string]any{"pull_requests": []int{above}}, nil)
+	default:
+		return fmt.Errorf("#%d already has #%d on top in GitHub stack %d, and a GitHub stack can't branch", below, lower.top(), lower.Number)
+	}
+}

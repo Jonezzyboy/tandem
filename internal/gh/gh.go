@@ -257,8 +257,7 @@ func LinkStack(ctx context.Context, dir string, below, above int) error {
 		return nil
 	}
 	if usingAPI() {
-		// TODO: port gh-stack's /repos/{owner}/{repo}/stacks calls once GitHub documents them.
-		return errors.New("linking stacked PRs needs gh-stack, which this build can't run: link them on github.com")
+		return apiLinkStack(ctx, dir, below, above)
 	}
 	_, err := run(ctx, dir, "", "stack", "link", strconv.Itoa(below), strconv.Itoa(above))
 	if err != nil && strings.Contains(err.Error(), "unknown command") {

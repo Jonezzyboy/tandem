@@ -54,6 +54,9 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	json.Unmarshal(data, &body)
 	key := r.Method + " " + r.URL.Path
 	reply, ok := f.rest[key]
+	if q := key + "?" + r.URL.RawQuery; r.URL.RawQuery != "" && f.rest[q] != "" {
+		key, reply, ok = q, f.rest[q], true
+	}
 	if r.URL.Path == "/graphql" {
 		q, _ := body["query"].(string)
 		for word, out := range f.gql {
@@ -249,4 +252,61 @@ func TestAPIThreadsAndEdits(t *testing.T) {
 
 func jsonf(format string, a ...any) string {
 	return strings.TrimSpace(fmt.Sprintf(format, a...))
+}
+
+func TestAPILinkStack(t *testing.T) {
+	const get = "GET /repos/acme/widgets/stacks?pull_request="
+	cases := []struct {
+		name, below, above, want, sent, err string
+	}{
+		{"new stack", `[]`, `[]`, "POST /repos/acme/widgets/stacks", "[6 7]", ""},
+		{"append to top", `[{"number": 3, "pull_requests": [{"number": 5}, {"number": 6}]}]`, `[]`, "POST /repos/acme/widgets/stacks/3/add", "[7]", ""},
+		{"already linked", `[{"number": 3, "pull_requests": [{"number": 6}, {"number": 7}]}]`, `[{"number": 3, "pull_requests": [{"number": 6}, {"number": 7}]}]`, "", "", ""},
+		{"below has another on top", `[{"number": 3, "pull_requests": [{"number": 6}, {"number": 9}]}]`, `[]`, "", "", "can't branch"},
+		{"above in another stack", `[]`, `[{"number": 4, "pull_requests": [{"number": 7}, {"number": 8}]}]`, "", "", "already in GitHub stack 4"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, dir := newFakeAPI(t)
+			f.rest[get+"6"], f.rest[get+"7"] = tc.below, tc.above
+			f.rest["POST /repos/acme/widgets/stacks"] = `{}`
+			f.rest["POST /repos/acme/widgets/stacks/3/add"] = `{}`
+			err := LinkStack(context.Background(), dir, 6, 7)
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("LinkStack err = %v, want %q", err, tc.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" {
+				if n := len(f.seen); n != 2 {
+					t.Errorf("made %d requests, want only the 2 lookups", n)
+				}
+				return
+			}
+			if got := fmt.Sprint(f.call(tc.want).Body["pull_requests"]); got != tc.sent {
+				t.Errorf("pull_requests = %s, want %s", got, tc.sent)
+			}
+		})
+	}
+}
+
+func TestAPILinkStackUnavailable(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.rest["GET /repos/acme/widgets/stacks"] = `{"message": "Not Found"}`
+	f.status["GET /repos/acme/widgets/stacks"] = http.StatusNotFound
+	if err := LinkStack(context.Background(), dir, 6, 7); err == nil || !strings.Contains(err.Error(), "aren't enabled for acme/widgets") {
+		t.Fatalf("LinkStack err = %v", err)
+	}
+}
+
+func TestSignedOutSkipsCLI(t *testing.T) {
+	apiOnly.Store(true)
+	t.Cleanup(func() { apiOnly.Store(false) })
+	if _, err := Search(context.Background(), "--author=@me"); err != errSignedOut {
+		t.Fatalf("Search err = %v", err)
+	}
 }
