@@ -49,6 +49,9 @@ func bundledGit() string {
 func useBundledGit() {
 	if p := bundledGit(); p != "" {
 		gitx.Bin = p
+		// git runs git-upload-pack and git-receive-pack from PATH for a local
+		// remote, and the sandbox can't run /usr/bin's.
+		os.Setenv("PATH", filepath.Dir(p)+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
 }
 
