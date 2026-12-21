@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tandem privacy policy</title>
+<link rel="icon" href="../images/icon.png">
+<style>
+  :root { --bg: #f3f1ea; --panel: #fffdf7; --line: #dedbd0; --text: #1d1d1b; --muted: #6b6a64; --accent: #2a4fd6; --link: #2a4fd6; --link-hover: #1b3aa8; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111216; --panel: #16171c; --line: #25272e; --text: #eceae4; --muted: #9c9ea8; --accent: #3a5ee4; --link: #9db2ff; --link-hover: #c4d1ff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 56px 16px; display: flex; flex-direction: column; gap: 20px; }
+  header { display: flex; align-items: center; gap: 14px; }
+  header img { width: 52px; height: 52px; }
+  h1 { margin: 0; font-size: 24px; }
+  p { margin: 0; }
+  h2 { margin: 0; font-size: 17px; }
+  .muted { color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+  a:not(.btn) { color: var(--link); text-decoration: none; }
+  a:not(.btn):hover { color: var(--link-hover); text-decoration: underline; text-underline-offset: 2px; }
+  .btn:hover { filter: brightness(1.1); }
+  .btn { align-self: flex-start; display: inline-block; padding: 9px 16px; border-radius: 9px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 500; }
+  code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  code { padding: 2px 6px; border-radius: 5px; background: var(--bg); border: 1px solid var(--line); overflow-wrap: anywhere; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td { padding: 6px 0; border-top: 1px solid var(--line); vertical-align: top; }
+  td + td { padding-left: 16px; }
+  .note { white-space: pre-wrap; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="../images/icon.png" alt="">
+    <div>
+      <h1>Privacy policy</h1>
+      <p class="muted">Tandem for macOS · OpenByte · updated 21 December 2026</p>
+    </div>
+  </header>
+
+  <div class="card">
+    <p><strong>Tandem collects no data.</strong> There are no accounts with us, no analytics, no tracking and no advertising. Nothing you do in Tandem is sent to OpenByte.</p>
+  </div>
+
+  <div class="card">
+    <h2>What stays on your Mac</h2>
+    <p>Your settings, the folders you grant access to and the history of your changes are stored only on your Mac.</p>
+    <p>When you sign in with GitHub, or add a Jira token, the token is kept in your macOS Keychain and never leaves your Mac except to talk to that service.</p>
+  </div>
+
+  <div class="card">
+    <h2>Services Tandem talks to for you</h2>
+    <p>Tandem connects only to the services you sign in to, and only to do what you ask:</p>
+    <table>
+      <tr><td>GitHub</td><td>To clone, push and fetch your repositories, and to read and update pull requests, reviews and checks.</td></tr>
+      <tr><td>Jira (optional)</td><td>To read and update the issues linked to your changes, on the Jira site you enter.</td></tr>
+    </table>
+    <p>What those services do with your data is covered by their own privacy policies.</p>
+  </div>
+
+  <div class="card">
+    <h2>Removing your data</h2>
+    <p>To withdraw Tandem's access to GitHub, revoke it under <a href="https://github.com/settings/applications">Settings → Applications</a> on GitHub. To delete the stored tokens, remove the items whose names start with <code>com.openbyte.tandem</code> in Keychain Access.</p>
+    <p>Deleting Tandem and its folder in <code>~/Library/Containers</code> removes its settings. Change history is kept in the <code>.tandem</code> folder inside your code folder.</p>
+  </div>
+
+  <div class="card">
+    <h2>Contact</h2>
+    <p>Questions about this policy: <a href="https://github.com/Jonezzyboy/tandem/issues">open an issue</a>.</p>
+  </div>
+</main>
+</body>
+</html>
