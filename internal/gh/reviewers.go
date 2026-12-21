@@ -28,6 +28,9 @@ func Reviewers(ctx context.Context, repos []string) ([]Reviewer, error) {
 	if len(repos) == 0 {
 		return []Reviewer{}, nil
 	}
+	if d := demo.Load(); d != nil {
+		return slices.Clone(demoReviewers), nil
+	}
 	data, err := graphql(ctx, reviewersQuery(repos))
 	if err != nil {
 		return nil, err

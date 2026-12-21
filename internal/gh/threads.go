@@ -37,6 +37,9 @@ const threadsQuery = `query($owner: String!, $repo: String!, $n: Int!) {
 // Threads lists a PR's review threads in the order GitHub gives them.
 // shortcut: first 100 threads and 50 comments each, page if a PR ever has more.
 func Threads(ctx context.Context, dir string, number int) ([]Thread, error) {
+	if d := demo.Load(); d != nil {
+		return d.threads(ctx, dir, number)
+	}
 	var out string
 	var err error
 	if usingAPI() {
@@ -107,6 +110,9 @@ func Threads(ctx context.Context, dir string, number int) ([]Thread, error) {
 
 // ReplyThread adds a comment to a review thread.
 func ReplyThread(ctx context.Context, dir, threadID, body string) error {
+	if d := demo.Load(); d != nil {
+		return d.reply(threadID, body)
+	}
 	const q = "mutation($id: ID!, $body: String!) { addPullRequestReviewThreadReply(input: {pullRequestReviewThreadId: $id, body: $body}) { comment { id } } }"
 	if usingAPI() {
 		_, err := graphqlAPI(ctx, q, map[string]any{"id": threadID, "body": body})
@@ -119,6 +125,9 @@ func ReplyThread(ctx context.Context, dir, threadID, body string) error {
 // ResolveThread resolves a review thread with reason ADDRESSED, WONT_FIX or
 // INVALID.
 func ResolveThread(ctx context.Context, dir, threadID, reason string) error {
+	if d := demo.Load(); d != nil {
+		return d.resolve(threadID)
+	}
 	const q = "mutation($id: ID!, $reason: PullRequestReviewThreadResolutionReason) { resolveReviewThread(input: {threadId: $id, resolutionReason: $reason}) { thread { isResolved } } }"
 	if usingAPI() {
 		_, err := graphqlAPI(ctx, q, map[string]any{"id": threadID, "reason": reason})

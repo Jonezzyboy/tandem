@@ -74,6 +74,9 @@ const viewFields = "number,url,state,title,body,isDraft,reviewDecision,headRefOi
 // View looks a PR up by number or head branch. It returns nil, nil when the
 // branch has no PR.
 func View(ctx context.Context, dir, selector string) (*PR, error) {
+	if d := demo.Load(); d != nil {
+		return d.viewPR(ctx, dir, selector)
+	}
 	if usingAPI() {
 		return apiView(ctx, dir, selector)
 	}
@@ -143,6 +146,9 @@ func ActionsJob(detailsURL string) (runID, jobID string, ok bool) {
 
 // FailedLog is the output of a GitHub Actions job's failed steps.
 func FailedLog(ctx context.Context, dir, jobID string) (string, error) {
+	if demo.Load() != nil {
+		return demoFailedLog, nil
+	}
 	if usingAPI() {
 		return apiFailedLog(ctx, dir, jobID)
 	}
@@ -151,6 +157,9 @@ func FailedLog(ctx context.Context, dir, jobID string) (string, error) {
 
 // RerunFailed reruns only the failed jobs of a GitHub Actions run.
 func RerunFailed(ctx context.Context, dir, runID string) error {
+	if d := demo.Load(); d != nil {
+		return d.rerunFailed(ctx, dir, runID)
+	}
 	if usingAPI() {
 		return apiRerunFailed(ctx, dir, runID)
 	}
@@ -165,6 +174,9 @@ type CreateOpts struct {
 }
 
 func Create(ctx context.Context, dir string, o CreateOpts) (int, string, error) {
+	if d := demo.Load(); d != nil {
+		return d.create(ctx, dir, o)
+	}
 	if usingAPI() {
 		return apiCreate(ctx, dir, o)
 	}
@@ -202,6 +214,9 @@ func Merge(ctx context.Context, dir string, number int, method, head string) err
 	default:
 		return fmt.Errorf("unknown merge method %q: use squash, merge or rebase", method)
 	}
+	if d := demo.Load(); d != nil {
+		return d.merge(ctx, dir, number, method, head)
+	}
 	if usingAPI() {
 		return apiMerge(ctx, dir, number, method, head)
 	}
@@ -210,6 +225,9 @@ func Merge(ctx context.Context, dir string, number int, method, head string) err
 }
 
 func EditBody(ctx context.Context, dir string, number int, body string) error {
+	if d := demo.Load(); d != nil {
+		return d.edit(ctx, dir, number, func(p *demoPR) { p.Body = body })
+	}
 	if usingAPI() {
 		return apiEdit(ctx, dir, number, map[string]any{"body": body})
 	}
@@ -219,6 +237,9 @@ func EditBody(ctx context.Context, dir string, number int, body string) error {
 
 // EditBase points the PR at base, as when the PR it was stacked on merges.
 func EditBase(ctx context.Context, dir string, number int, base string) error {
+	if d := demo.Load(); d != nil {
+		return d.edit(ctx, dir, number, func(p *demoPR) { p.Base = base })
+	}
 	if usingAPI() {
 		return apiEdit(ctx, dir, number, map[string]any{"base": base})
 	}
@@ -229,6 +250,9 @@ func EditBase(ctx context.Context, dir string, number int, base string) error {
 // LinkStack joins below and above into one GitHub stack, adding above to
 // below's stack when it has one; PRs already stacked together are left alone.
 func LinkStack(ctx context.Context, dir string, below, above int) error {
+	if demo.Load() != nil {
+		return nil
+	}
 	if usingAPI() {
 		// TODO: port gh-stack's /repos/{owner}/{repo}/stacks calls once GitHub documents them.
 		return errors.New("linking stacked PRs needs gh-stack, which this build can't run: link them on github.com")
@@ -241,6 +265,9 @@ func LinkStack(ctx context.Context, dir string, below, above int) error {
 }
 
 func Ready(ctx context.Context, dir string, number int) error {
+	if d := demo.Load(); d != nil {
+		return d.edit(ctx, dir, number, func(p *demoPR) { p.Draft, p.ReadyAt = false, time.Now() })
+	}
 	if usingAPI() {
 		return apiReady(ctx, dir, number)
 	}
@@ -267,6 +294,9 @@ const SearchLimit = 100
 
 // Search runs gh search prs with the given qualifiers, e.g. --review-requested=@me.
 func Search(ctx context.Context, qualifiers ...string) ([]SearchPR, error) {
+	if d := demo.Load(); d != nil {
+		return d.search(qualifiers), nil
+	}
 	if usingAPI() {
 		return apiSearch(ctx, qualifiers)
 	}
@@ -286,6 +316,9 @@ func Search(ctx context.Context, qualifiers ...string) ([]SearchPR, error) {
 // Clone clones repo (owner/name) into dir with gh, so it uses gh's sign-in
 // and protocol.
 func Clone(ctx context.Context, repo, dir string) error {
+	if demo.Load() != nil {
+		return errors.New("the demo can't clone: try it with the sample repos")
+	}
 	if usingAPI() {
 		return apiClone(ctx, repo, dir)
 	}
@@ -326,6 +359,9 @@ const openPRPages = 5
 // OpenPRs lists every open PR in repos owned by owner, in one GraphQL search
 // per 100: far cheaper on GitHub's search limit than a search per branch.
 func OpenPRs(ctx context.Context, owner string) ([]OpenPR, error) {
+	if d := demo.Load(); d != nil {
+		return d.openPRs(ctx, owner), nil
+	}
 	var out []OpenPR
 	after := ""
 	for range openPRPages {
@@ -414,6 +450,9 @@ type User struct {
 
 // CurrentUser is the account gh is signed in as.
 func CurrentUser(ctx context.Context) (User, error) {
+	if d := demo.Load(); d != nil {
+		return d.user, nil
+	}
 	if usingAPI() {
 		var u User
 		err := rest(ctx, http.MethodGet, "/user", nil, &u)

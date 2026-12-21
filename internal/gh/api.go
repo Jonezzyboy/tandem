@@ -180,7 +180,7 @@ func graphql(ctx context.Context, query string) (string, error) {
 	return run(ctx, "", "", "api", "graphql", "-f", "query="+query)
 }
 
-// Signed reports whether UseToken holds a token.
+// Signed reports whether UseToken holds a token or the demo is on.
 func Signed() bool {
-	return usingAPI()
+	return usingAPI() || demo.Load() != nil
 }
