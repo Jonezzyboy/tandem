@@ -226,12 +226,26 @@ jobs:
         run: |
           PROVISION_PROFILE="$RUNNER_TEMP/Tandem.provisionprofile" scripts/build-app.sh "${{ needs.bundle.outputs.version }}"
 
+      - name: Attach Tandem.pkg to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bundle.outputs.tag }}
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: |
+          pkg="$RUNNER_TEMP/Tandem_v${VERSION}_mac_app_store.pkg"
+          cp desktop/build/bin/Tandem.pkg "$pkg"
+          gh release upload "$TAG" "$pkg" --clobber
+
       - name: Upload to App Store Connect
         env:
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: |
+          if [ -z "$KEY_ID" ]; then
+            echo "No App Store Connect API key, so upload the release's .pkg with Transporter."
+            exit 0
+          fi
           mkdir -p ~/.appstoreconnect/private_keys
           printf '%s' "$KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_"$KEY_ID".p8
           for step in --validate-app --upload-app; do
