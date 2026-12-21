@@ -269,3 +269,15 @@ func TestCreateRefusesAChangeSavedMeanwhile(t *testing.T) {
 		t.Errorf("after the refused create: %+v", got)
 	}
 }
+
+func TestListUnreadableHome(t *testing.T) {
+	home := filepath.Join(t.TempDir(), ".tandem")
+	if err := os.Mkdir(home, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(home, 0o755) })
+	all, err := Store{Home: home}.List()
+	if err != nil || len(all) != 0 {
+		t.Fatalf("List = %v, %v", all, err)
+	}
+}
