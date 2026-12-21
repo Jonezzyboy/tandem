@@ -310,3 +310,31 @@ func TestSignedOutSkipsCLI(t *testing.T) {
 		t.Fatalf("Search err = %v", err)
 	}
 }
+
+func TestAPIExplainsOAuthRestriction(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	t.Cleanup(blockedOrgs.Clear)
+	f.gql["pullRequests("] = `{"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a Repository with the name 'acme/widgets'."}]}`
+	f.rest["GET /repos/acme/widgets"] = `{"message": "Although you appear to have the correct authorization credentials, the ` + "`acme`" + ` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited."}`
+	f.status["GET /repos/acme/widgets"] = http.StatusForbidden
+	_, err := View(context.Background(), dir, "DEV-1")
+	if err == nil || !strings.Contains(err.Error(), "acme hasn't approved Tandem") {
+		t.Fatalf("View err = %v", err)
+	}
+	if got := BlockedOrgs(); len(got) != 1 || got[0] != "acme" {
+		t.Errorf("BlockedOrgs = %v", got)
+	}
+}
+
+func TestAPIKeepsPlainNotFound(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	f.gql["pullRequests("] = `{"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a Repository with the name 'acme/widgets'."}]}`
+	f.rest["GET /repos/acme/widgets"] = `{"message": "Not Found"}`
+	f.status["GET /repos/acme/widgets"] = http.StatusNotFound
+	if _, err := View(context.Background(), dir, "DEV-1"); err == nil || !strings.Contains(err.Error(), "Could not resolve") {
+		t.Fatalf("View err = %v", err)
+	}
+	if got := BlockedOrgs(); len(got) != 0 {
+		t.Errorf("BlockedOrgs = %v", got)
+	}
+}

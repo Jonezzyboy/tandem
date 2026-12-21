@@ -9,7 +9,9 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -110,7 +112,7 @@ func errorMessage(data []byte) string {
 	}
 	msgs := []string{}
 	if e.Message != "" {
-		msgs = append(msgs, e.Message)
+		msgs = append(msgs, blockedMessage(e.Message))
 	}
 	for _, x := range e.Errors {
 		if x.Message != "" {
@@ -143,11 +145,55 @@ func graphqlAPI(ctx context.Context, query string, vars map[string]any) (string,
 	if json.Unmarshal(data, &e) == nil && len(e.Errors) > 0 {
 		msgs := make([]string, len(e.Errors))
 		for i, x := range e.Errors {
-			msgs[i] = x.Message
+			msgs[i] = explainUnresolved(ctx, x.Message)
 		}
 		return string(data), errors.New("GraphQL: " + strings.Join(msgs, ", "))
 	}
 	return string(data), nil
+}
+
+var (
+	restrictedOrg  = regexp.MustCompile("the `([^`]+)` organization has enabled OAuth App access restrictions")
+	unresolvedRepo = regexp.MustCompile(`^Could not resolve to a Repository with the name '(([^'/]+)/[^']+)'`)
+	blockedOrgs    sync.Map
+)
+
+// blockedMessage turns GitHub's OAuth App restriction notice into what to do
+// about it, and remembers the organization for BlockedOrgs.
+func blockedMessage(msg string) string {
+	m := restrictedOrg.FindStringSubmatch(msg)
+	if m == nil {
+		return msg
+	}
+	blockedOrgs.Store(m[1], true)
+	return m[1] + " hasn't approved Tandem: request access in GitHub → Settings → Applications"
+}
+
+// explainUnresolved asks REST why GraphQL couldn't find a repo, since GraphQL
+// says only "not found" for one its organization keeps from Tandem.
+func explainUnresolved(ctx context.Context, msg string) string {
+	m := unresolvedRepo.FindStringSubmatch(msg)
+	if m == nil {
+		return msg
+	}
+	var ae *apiError
+	if err := rest(ctx, http.MethodGet, "/repos/"+m[1], nil, nil); errors.As(err, &ae) {
+		if _, ok := blockedOrgs.Load(m[2]); ok {
+			return ae.Message
+		}
+	}
+	return msg
+}
+
+// BlockedOrgs are the organizations seen refusing Tandem's OAuth app, sorted.
+func BlockedOrgs() []string {
+	var orgs []string
+	blockedOrgs.Range(func(k, _ any) bool {
+		orgs = append(orgs, k.(string))
+		return true
+	})
+	slices.Sort(orgs)
+	return orgs
 }
 
 var remoteRepo = regexp.MustCompile(`github\.com[:/]([\w.-]+)/([\w.-]+?)(?:\.git)?/?$`)
