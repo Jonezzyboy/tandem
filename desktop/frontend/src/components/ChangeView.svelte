@@ -179,6 +179,7 @@
 
   const ownCount = $derived((view?.legs ?? []).filter((l) => l.branch !== view?.branch).length)
   const ownBranches = $derived(ownCount > 0)
+  const unreadPRs = $derived((view?.legs ?? []).filter((l) => !l.pr && l.prError))
   const offBranch = $derived(landed ? [] : (view?.legs ?? []).filter((l) => !l.onBranch))
   // Commit & push switches an off-branch leg onto the branch and back.
   const pinLegs = $derived((view?.legs ?? []).filter((l) => l.pins?.length))
@@ -489,7 +490,7 @@
   // Sync rebases a part's legs onto its parent's branch like any other base.
   const restackLegs = $derived((view?.legs ?? []).filter((l) => l.parentPart && l.behind > 0 && l.onBranch && !l.conflicts?.length))
   const restackParents = $derived([...new Set(restackLegs.map((l) => l.parentPart))])
-  const attention = $derived((view ? [offBranch.length > 0, pinLegs.length > 0, !!view.graphError, conflictLegs.length > 0, restackLegs.length > 0] : []).filter(Boolean).length)
+  const attention = $derived((view ? [offBranch.length > 0, pinLegs.length > 0, !!view.graphError, conflictLegs.length > 0, restackLegs.length > 0, unreadPRs.length > 0] : []).filter(Boolean).length)
   const trainReady = $derived(trainState.short === 'ready' && !trainRunning)
 
   // Commands that push or switch every repo ask by a second click.
@@ -817,6 +818,22 @@
             <button class="btn small" disabled={syncing} onclick={() => (syncOpen = true)} title="Preview, then rebase onto the part below">
               <Icon name="sync" size={14} spin={syncing} />Restack
             </button>
+          </div>
+        {/if}
+        {#if unreadPRs.length > 0}
+          <div class="item">
+            <Icon name="alert" color="var(--warn)" />
+            <div class="grow-text">
+              Couldn't read {unreadPRs.length === 1 ? 'a PR' : `${unreadPRs.length} PRs`} from GitHub:
+              <ul class="off-list">
+                {#each unreadPRs as l (l.repo)}
+                  <li><span class="mono">{l.name}</span> <span class="muted selectable">{l.prError}</span></li>
+                {/each}
+              </ul>
+            </div>
+            {#if unreadPRs.some((l) => l.prError?.includes("hasn't approved Tandem"))}
+              <button class="btn small" onclick={() => api.requestGitHubAccess().catch(fail)}>Request access<Icon name="external" size={12} /></button>
+            {/if}
           </div>
         {/if}
         {#if view.graphError}

@@ -26,7 +26,10 @@ type Inbox struct {
 	Mine        []InboxItem `json:"mine"`
 	ReviewError string      `json:"reviewError"`
 	MineError   string      `json:"mineError"`
-	FetchedAt   time.Time   `json:"fetchedAt"`
+	// Blocked are organizations whose private PRs GitHub leaves out of the
+	// search, because they haven't approved Tandem's OAuth app.
+	Blocked   []string  `json:"blocked"`
+	FetchedAt time.Time `json:"fetchedAt"`
 }
 
 // Inbox returns review requests (longest waiting first) and your open PRs,
@@ -80,6 +83,7 @@ func (a *App) fetchInbox() Inbox {
 	if mineErr != nil {
 		in.MineError = core.FirstLine(mineErr.Error())
 	}
+	in.Blocked = gh.BlockedOrgs()
 	in.FetchedAt = time.Now()
 	a.mu.Lock()
 	a.inbox, a.inboxAt = &in, in.FetchedAt

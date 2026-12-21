@@ -199,6 +199,7 @@ export interface Inbox {
   mine: InboxItem[] | null
   reviewError: string
   mineError: string
+  blocked: string[] | null
   fetchedAt: string
 }
 

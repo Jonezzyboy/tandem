@@ -143,6 +143,15 @@ func pollDeviceToken(ctx context.Context, dc DeviceCode) (string, error) {
 	}
 }
 
+// GitHubAccessURL is the GitHub page where the user asks an organization to
+// approve Tandem's OAuth app.
+func (a *App) GitHubAccessURL() string {
+	if githubClientID == "" {
+		return ""
+	}
+	return "https://github.com/settings/connections/applications/" + githubClientID
+}
+
 // GitHubSignOut forgets the token.
 func (a *App) GitHubSignOut() error {
 	keychainDelete(githubKeychain, githubAccount)

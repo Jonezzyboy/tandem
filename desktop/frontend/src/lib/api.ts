@@ -63,6 +63,7 @@ const calls = {
   testerForget: (key: string, repo: string) => App.TesterForget(key, repo),
   jiraStatuses: () => App.JiraStatuses() as unknown as Promise<string[]>,
   openURL: (url: string) => App.OpenURL(url),
+  requestGitHubAccess: async () => App.OpenURL(await App.GitHubAccessURL()),
   openFolder: (path: string) => App.OpenFolder(path),
   openEditor: (path: string) => App.OpenEditor(path),
   addRepos: (id: string, repos: string[], branches: Record<string, string> = {}) => App.AddRepos(id, repos, branches) as unknown as Promise<StartItem[]>,

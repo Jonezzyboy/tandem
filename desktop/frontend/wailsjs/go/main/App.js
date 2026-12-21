@@ -122,6 +122,10 @@ export function Focus(arg1) {
   return window['go']['main']['App']['Focus'](arg1);
 }
 
+export function GitHubAccessURL() {
+  return window['go']['main']['App']['GitHubAccessURL']();
+}
+
 export function GitHubSignIn() {
   return window['go']['main']['App']['GitHubSignIn']();
 }

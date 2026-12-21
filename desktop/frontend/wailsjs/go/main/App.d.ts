@@ -66,6 +66,8 @@ export function FallbackEditor():Promise<string>;
 
 export function Focus(arg1:string):Promise<void>;
 
+export function GitHubAccessURL():Promise<string>;
+
 export function GitHubSignIn():Promise<main.DeviceCode>;
 
 export function GitHubSignInWait(arg1:main.DeviceCode):Promise<main.Account>;

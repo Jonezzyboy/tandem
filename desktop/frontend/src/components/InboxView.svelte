@@ -2,7 +2,7 @@
   import { onDestroy } from 'svelte'
   import { api } from '@lib/api'
   import { ago } from '@lib/format'
-  import { app, loadCleanPlan, loadInbox, navigate } from '@lib/state.svelte'
+  import { app, fail, loadCleanPlan, loadInbox, navigate } from '@lib/state.svelte'
   import type { InboxItem } from '@lib/types'
   import CleanDialog from './CleanDialog.svelte'
   import Icon from './Icon.svelte'
@@ -54,6 +54,15 @@
       <p class="muted small">Already made the branch by hand? Type its name as the ID and the repos that have it are listed for you.</p>
       <div><button class="btn primary" onclick={() => navigate({ name: 'new' })}><Icon name="plus" />New change</button></div>
     </section>
+  {/if}
+
+  {#if app.inbox?.blocked?.length}
+    <div class="row error">
+      <Icon name="alert" color="var(--warn)" />
+      <span class="warn small">Private PRs in {app.inbox.blocked.join(' and ')} aren't shown: {app.inbox.blocked.length === 1 ? "that organization hasn't" : "those organizations haven't"} approved Tandem.</span>
+      <span></span>
+      <button class="btn small" onclick={() => api.requestGitHubAccess().catch(fail)}>Request access<Icon name="external" size={12} /></button>
+    </div>
   {/if}
 
   <section aria-label="Waiting on your review">

@@ -841,6 +841,7 @@ export namespace main {
 	    mine: InboxItem[];
 	    reviewError: string;
 	    mineError: string;
+	    blocked: string[];
 	    // Go type: time
 	    fetchedAt: any;
 	
@@ -854,6 +855,7 @@ export namespace main {
 	        this.mine = this.convertValues(source["mine"], InboxItem);
 	        this.reviewError = source["reviewError"];
 	        this.mineError = source["mineError"];
+	        this.blocked = source["blocked"];
 	        this.fetchedAt = this.convertValues(source["fetchedAt"], null);
 	    }
 	
