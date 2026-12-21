@@ -14,14 +14,15 @@ import (
 
 // sandboxGitConfig replaces ~/.gitconfig, which the sandbox can't read. SSH
 // keys are out of reach too, so GitHub remotes go over HTTPS, authenticated
-// with the GitHub sign-in's token. The identity is a separate file so a launch
-// that can't reach GitHub keeps the last one.
+// with the GitHub sign-in's token, kept in a file beside the config so it isn't
+// in the environment of every hook git runs. The identity is a separate file so
+// a launch that can't reach GitHub keeps the last one.
 const sandboxGitConfig = `[url "https://github.com/"]
 	insteadOf = git@github.com:
 	insteadOf = ssh://git@github.com/
 [credential "https://github.com"]
 	helper =
-	helper = "!f() { test \"$1\" = get && test -n \"$TANDEM_GITHUB_TOKEN\" && echo username=x-access-token && echo \"password=$TANDEM_GITHUB_TOKEN\"; }; f"
+	helper = "!f() { test \"$1\" = get && cat \"${GIT_CONFIG_GLOBAL%/*}/credential\" 2>/dev/null; }; f"
 [include]
 	path = identity
 `
@@ -80,7 +81,6 @@ func configureGit(token string, user *gh.User) {
 	gitx.SetEnv([]string{
 		"GIT_CONFIG_NOSYSTEM=1",
 		"GIT_CONFIG_GLOBAL=" + filepath.Join(dir, "gitconfig"),
-		"TANDEM_GITHUB_TOKEN=" + token,
 	})
 }
 
@@ -91,13 +91,19 @@ func writeGitConfig(dir, token string, user *gh.User) error {
 	if err := os.WriteFile(filepath.Join(dir, "gitconfig"), []byte(sandboxGitConfig), 0o600); err != nil {
 		return err
 	}
-	identity := filepath.Join(dir, "identity")
-	switch {
-	case token == "":
-		if err := os.Remove(identity); err != nil && !os.IsNotExist(err) {
-			return err
+	identity, credential := filepath.Join(dir, "identity"), filepath.Join(dir, "credential")
+	if token == "" {
+		for _, f := range []string{identity, credential} {
+			if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+				return err
+			}
 		}
-	case user != nil:
+		return nil
+	}
+	if err := os.WriteFile(credential, []byte("username=x-access-token\npassword="+token+"\n"), 0o600); err != nil {
+		return err
+	}
+	if user != nil {
 		return os.WriteFile(identity, []byte(gitIdentity(*user)), 0o600)
 	}
 	return nil
