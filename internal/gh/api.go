@@ -31,7 +31,6 @@ func UseToken(t string) {
 	token.Store(&t)
 }
 
-// apiOnly is set where the gh CLI can't run, so a missing token means signed out.
 var apiOnly atomic.Bool
 
 var errSignedOut = errors.New("not signed in to GitHub")
