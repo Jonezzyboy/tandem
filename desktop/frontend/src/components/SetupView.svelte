@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { api } from '@lib/api'
-  import { fail, navigate } from '@lib/state.svelte'
+  import { fail, loadInbox, navigate } from '@lib/state.svelte'
   import { addRoot, prefs, saveSettings, type Account } from '@lib/settings.svelte'
   import * as App from '@wailsjs/go/main/App'
   import type { DeviceCode, SetupItem } from '@lib/types'
@@ -85,6 +85,24 @@
     recheck()
   }
 
+  let demoing = $state(false)
+
+  async function tryDemo() {
+    demoing = true
+    try {
+      await api.startDemo()
+      prefs.demo = true
+      prefs.account = (await App.Account()) as unknown as Account
+      await saveSettings({ setupSeen: true })
+      loadInbox(true)
+      navigate({ name: 'change', id: 'DEMO-12' })
+    } catch (e) {
+      fail(e)
+    } finally {
+      demoing = false
+    }
+  }
+
   async function finish() {
     await saveSettings({ setupSeen: true })
     navigate(prefs.settings.mode === 'tester' ? { name: 'ready' } : { name: 'inbox' })
@@ -144,6 +162,16 @@
       {/each}
     {/if}
   </ol>
+  {#if !prefs.demo}
+    <div class="item">
+      <Icon name="play" size={20} color="var(--muted)" />
+      <div class="text">
+        <div class="title">Try it first</div>
+        <div class="small muted">Explore Tandem with sample repos and pull requests, without signing in. Leave the demo from Settings.</div>
+      </div>
+      <button class="btn small" disabled={demoing} onclick={tryDemo}>{demoing ? 'Setting up…' : 'Try with sample data'}</button>
+    </div>
+  {/if}
 
   <div class="foot">
     <button class="btn" disabled={checking} onclick={recheck}><Icon name="refresh" spin={checking} />Check again</button>

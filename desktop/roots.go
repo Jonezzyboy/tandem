@@ -8,6 +8,9 @@ import (
 // codeRoots are the folders searched for clones: the ones chosen in Settings,
 // else $TANDEM_ROOT or ~/code.
 func (a *App) codeRoots() []string {
+	if a.Demo() {
+		return a.roots
+	}
 	if r := a.Settings().Roots; len(r) > 0 {
 		return r
 	}

@@ -11,7 +11,7 @@
   import * as App from '@wailsjs/go/main/App'
   import { api, errorText } from '@lib/api'
   import type { JiraAccount, NotifyStatus, RootInfo } from '@lib/types'
-  import { navigate } from '@lib/state.svelte'
+  import { fail, loadInbox, navigate } from '@lib/state.svelte'
   import { ClipboardSetText } from '@wailsjs/runtime/runtime'
   import Avatar from './Avatar.svelte'
   import Kbd from './Kbd.svelte'
@@ -129,6 +129,18 @@
   onDestroy(() => {
     prefs.recording = false
   })
+
+  async function leaveDemo() {
+    try {
+      await api.stopDemo()
+      prefs.demo = false
+      prefs.account = (await App.Account()) as unknown as typeof prefs.account
+      loadInbox(true)
+      navigate({ name: 'setup' })
+    } catch (e) {
+      fail(e)
+    }
+  }
 
   async function signOut() {
     await api.githubSignOut()
@@ -346,7 +358,13 @@
     <h2 id="s-account">Account</h2>
     <div class="card account">
       <Avatar account={prefs.account} size={44} />
-      {#if prefs.account && !prefs.account.error}
+      {#if prefs.demo}
+        <div class="stack">
+          <span class="name">Sample data</span>
+          <span class="muted small">You're trying Tandem with sample repos. Leaving deletes them.</span>
+        </div>
+        <button class="btn small" onclick={leaveDemo}>Leave demo</button>
+      {:else if prefs.account && !prefs.account.error}
         <div class="stack">
           <span class="name">{prefs.account.name || prefs.account.login}</span>
           <span class="muted small mono">@{prefs.account.login} · github.com</span>

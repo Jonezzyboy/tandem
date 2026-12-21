@@ -82,6 +82,10 @@ export function DefaultRoots() {
   return window['go']['main']['App']['DefaultRoots']();
 }
 
+export function Demo() {
+  return window['go']['main']['App']['Demo']();
+}
+
 export function Discard(arg1) {
   return window['go']['main']['App']['Discard'](arg1);
 }
@@ -326,8 +330,16 @@ export function Start(arg1) {
   return window['go']['main']['App']['Start'](arg1);
 }
 
+export function StartDemo() {
+  return window['go']['main']['App']['StartDemo']();
+}
+
 export function StartTrain(arg1, arg2) {
   return window['go']['main']['App']['StartTrain'](arg1, arg2);
+}
+
+export function StopDemo() {
+  return window['go']['main']['App']['StopDemo']();
 }
 
 export function Switch(arg1, arg2) {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -73,6 +74,8 @@ type App struct {
 	checking map[string]bool
 	settings Settings
 	account  *Account
+	// demo is whether store and roots are the sample data's; see demo.go.
+	demo bool
 	// active is whether the window has focus; send delivers a notification.
 	active      bool
 	send        func(Note)
@@ -135,6 +138,11 @@ func (a *App) startup(ctx context.Context) {
 		configureGit(token, nil)
 		if token != "" {
 			go a.useGitHubToken(token)
+		}
+	}
+	if dir, on := demoOn(); on {
+		if err := a.enterDemo(dir); err != nil {
+			log.Printf("demo: %v", err)
 		}
 	}
 	a.initNotifications()

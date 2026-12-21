@@ -46,6 +46,8 @@ export function CommitPins(arg1:string):Promise<Array<main.LegResult>>;
 
 export function DefaultRoots():Promise<Array<string>>;
 
+export function Demo():Promise<boolean>;
+
 export function Discard(arg1:string):Promise<main.CleanResult>;
 
 export function DiscardDraft(arg1:string):Promise<void>;
@@ -168,7 +170,11 @@ export function ShareLink(arg1:string,arg2:string):Promise<main.ShareLinks>;
 
 export function Start(arg1:main.StartRequest):Promise<Array<main.StartItem>>;
 
+export function StartDemo():Promise<void>;
+
 export function StartTrain(arg1:string,arg2:string):Promise<void>;
+
+export function StopDemo():Promise<void>;
 
 export function Switch(arg1:string,arg2:boolean):Promise<Array<main.LegResult>>;
 

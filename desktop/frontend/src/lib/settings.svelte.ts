@@ -157,6 +157,8 @@ export const prefs = $state({
     autoUpdate: false,
   } as Settings,
   account: null as Account | null,
+  // demo is whether the app shows the sample repos instead of the user's own.
+  demo: false,
   update: null as Update | null,
   updateError: '',
   updateChecking: false,
@@ -231,10 +233,11 @@ export async function refreshSystemAppearance() {
 }
 
 export async function initSettings() {
-  const [settings, systemDark, sandboxed] = await Promise.all([App.Settings(), App.SystemDark(), App.Sandboxed()])
+  const [settings, systemDark, sandboxed, demo] = await Promise.all([App.Settings(), App.SystemDark(), App.Sandboxed(), App.Demo()])
   prefs.settings = settings as unknown as Settings
   prefs.systemDark = systemDark
   prefs.sandboxed = sandboxed
+  prefs.demo = demo
   applyTheme()
   App.Account().then((a) => { prefs.account = a as unknown as Account })
   App.Version().then((v) => { prefs.version = v })
