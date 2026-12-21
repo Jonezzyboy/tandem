@@ -88,7 +88,7 @@ func writeGitConfig(dir, token string, user *gh.User) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(dir, "gitconfig"), []byte(sandboxGitConfig), 0o600); err != nil {
+	if err := writeChanged(filepath.Join(dir, "gitconfig"), sandboxGitConfig); err != nil {
 		return err
 	}
 	identity, credential := filepath.Join(dir, "identity"), filepath.Join(dir, "credential")
@@ -100,13 +100,22 @@ func writeGitConfig(dir, token string, user *gh.User) error {
 		}
 		return nil
 	}
-	if err := os.WriteFile(credential, []byte("username=x-access-token\npassword="+token+"\n"), 0o600); err != nil {
+	if err := writeChanged(credential, "username=x-access-token\npassword="+token+"\n"); err != nil {
 		return err
 	}
 	if user != nil {
-		return os.WriteFile(identity, []byte(gitIdentity(*user)), 0o600)
+		return writeChanged(identity, gitIdentity(*user))
 	}
 	return nil
+}
+
+// writeChanged leaves a file alone when it already holds data, since a git
+// running meanwhile would read it half-written.
+func writeChanged(path, data string) error {
+	if old, err := os.ReadFile(path); err == nil && string(old) == data {
+		return nil
+	}
+	return os.WriteFile(path, []byte(data), 0o600)
 }
 
 // gitIdentity uses GitHub's noreply address when the account's email is
