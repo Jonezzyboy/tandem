@@ -30,6 +30,8 @@ const (
 	idleLocalEvery = 30 * time.Second
 	remoteEvery    = 60 * time.Second
 	allEvery       = 5 * time.Minute
+	// ciEvery rereads GitHub for the change on screen while its CI runs.
+	ciEvery = 15 * time.Second
 
 	checkTimeout = 30 * time.Minute
 	// actionTimeout bounds a user action's git and gh, which hold the change's lock.
