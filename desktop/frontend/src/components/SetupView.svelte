@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { api } from '@lib/api'
+  import { copier } from '@lib/copy.svelte'
   import { fail, loadInbox, navigate } from '@lib/state.svelte'
   import { addRoot, prefs, saveSettings, type Account } from '@lib/settings.svelte'
   import * as App from '@wailsjs/go/main/App'
@@ -13,6 +14,8 @@
   let refused = $state(false)
   // The code the user is entering on github.com while sign-in waits.
   let signin = $state<DeviceCode | null>(null)
+  const clip = copier()
+  onDestroy(clip.stop)
 
   const firstRun = !prefs.settings.setupSeen
   const missing = $derived((items ?? []).filter((i) => i.required && !i.ok).length)
@@ -150,13 +153,18 @@
           <div class="text">
             <div class="title">{it.title}{#if !it.required}<span class="tag">Optional</span>{/if}</div>
             {#if it.fix === 'github' && signin}
-              <div class="small">Enter <span class="code mono">{signin.userCode}</span> at {signin.verificationUri}</div>
+              <div class="small muted">Enter this code on GitHub to finish signing in.</div>
+              <div class="device">
+                <span class="code mono">{signin.userCode}</span>
+                <button class="link" onclick={() => clip.copy(signin!.userCode)}>{#if clip.copied}<Icon name="check" size={13} />Copied{:else}Copy{/if}</button>
+                <button class="link" onclick={() => api.openURL(signin!.verificationUri)}>Open {signin.verificationUri.replace(/^https?:\/\//, '')}<Icon name="external" size={12} /></button>
+              </div>
             {:else}
               <div class="small" class:muted={it.ok || !it.required} class:warn={!it.ok && it.required}>{it.detail}</div>
             {/if}
           </div>
           {#if !it.ok && it.fix}
-            <button class="btn small" class:primary={it.required} disabled={it.fix === 'github' && !!signin} onclick={() => fix(it)}>{fixLabel(it)}</button>
+            <button class="btn small" class:primary={it.required && !(it.fix === 'github' && signin)} disabled={it.fix === 'github' && !!signin} onclick={() => fix(it)}>{fixLabel(it)}</button>
           {/if}
         </li>
       {/each}
@@ -204,5 +212,11 @@
   .tag { font-size: 11px; font-weight: 400; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 0 7px; }
   .foot { display: flex; align-items: center; gap: 14px; }
   .grow { flex: 1; }
-  .code { font-weight: 700; font-size: 14px; user-select: all; letter-spacing: 0.04em; }
+  .device { display: flex; align-items: center; gap: 14px; margin-top: 6px; font-size: 12.5px; }
+  .code {
+    font-weight: 700; font-size: 16px; letter-spacing: 0.12em; user-select: all;
+    padding: 4px 10px; border-radius: 8px; background: var(--nav); border: 1px solid var(--line-2);
+  }
+  .link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; font: inherit; color: var(--accent-text); cursor: pointer; }
+  .link:hover { color: var(--link-hover); }
 </style>
