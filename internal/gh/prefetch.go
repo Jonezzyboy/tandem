@@ -70,6 +70,9 @@ func fetchBatch(ctx context.Context, query string, urls []string, into map[strin
 		decodeBatch([]byte(out), urls, into)
 		return
 	}
+	if apiOnly.Load() {
+		return
+	}
 	out, _ := exec.CommandContext(ctx, "gh", "api", "graphql", "-f", "query="+query).Output()
 	decodeBatch(out, urls, into)
 }

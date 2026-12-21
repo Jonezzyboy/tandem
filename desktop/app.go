@@ -133,6 +133,7 @@ func (a *App) startup(ctx context.Context) {
 	a.emit = func(event string, data any) { runtime.EventsEmit(ctx, event, data) }
 	a.loadCached()
 	if sandboxed() {
+		gh.RequireToken()
 		token := keychainGet(githubKeychain, githubAccount)
 		gh.UseToken(token)
 		configureGit(token, nil)

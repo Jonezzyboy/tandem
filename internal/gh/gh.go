@@ -17,6 +17,9 @@ import (
 )
 
 func run(ctx context.Context, dir, stdin string, args ...string) (string, error) {
+	if apiOnly.Load() {
+		return "", errSignedOut
+	}
 	cmd := exec.CommandContext(ctx, "gh", args...)
 	cmd.Dir = dir
 	if stdin != "" {
