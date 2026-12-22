@@ -39,6 +39,9 @@ type DeviceCode struct {
 	ExpiresIn       int    `json:"expiresIn"`
 }
 
+// errUnreachable is a failure to reach GitHub that may pass, unlike a refusal.
+var errUnreachable = errors.New("couldn't reach GitHub")
+
 func githubPost(ctx context.Context, path string, form url.Values, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, githubBase+path, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -48,9 +51,12 @@ func githubPost(ctx context.Context, path string, form url.Values, out any) erro
 	req.Header.Set("Accept", "application/json")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errUnreachable, err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode >= 500 {
+		return fmt.Errorf("%w: %s", errUnreachable, resp.Status)
+	}
 	if resp.StatusCode/100 != 2 {
 		var e struct {
 			Error       string `json:"error"`
@@ -121,7 +127,11 @@ func pollDeviceToken(ctx context.Context, dc DeviceCode) (string, error) {
 			Error       string `json:"error"`
 			Interval    int    `json:"interval"`
 		}
-		if err := githubPost(ctx, "/login/oauth/access_token", form, &r); err != nil {
+		err := githubPost(ctx, "/login/oauth/access_token", form, &r)
+		if errors.Is(err, errUnreachable) {
+			continue
+		}
+		if err != nil {
 			return "", err
 		}
 		switch r.Error {

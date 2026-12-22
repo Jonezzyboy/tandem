@@ -60,3 +60,26 @@ func TestGitHubPostShowsGitHubsError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func TestPollDeviceTokenOutlastsAnOutage(t *testing.T) {
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch n.Add(1) {
+		case 1:
+			w.WriteHeader(http.StatusBadGateway)
+		case 2:
+			// Drops the connection without a reply.
+			panic(http.ErrAbortHandler)
+		default:
+			io.WriteString(w, `{"access_token": "tok"}`)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	old := githubBase
+	githubBase = srv.URL
+	t.Cleanup(func() { githubBase = old })
+	token, err := pollDeviceToken(context.Background(), DeviceCode{DeviceCode: "dev", Interval: 1, ExpiresIn: 60})
+	if err != nil || token != "tok" {
+		t.Fatalf("token %q, err %v after %d polls", token, err, n.Load())
+	}
+}
