@@ -54,7 +54,7 @@ export function navigate(route: Route) {
   }
   if (route.name === 'inbox') {
     loadInbox(false)
-    loadCleanPlan()
+    if (Date.now() - cleanAt > cleanStale) loadCleanPlan()
   }
 }
 
@@ -86,12 +86,21 @@ let cleanSeq = 0
 let changesSeq = 0
 let inboxSeq = 0
 
+// cleanAt is when the clean plan was last read: it takes git and GitHub calls
+// for every change, so opening the inbox again soon after reuses it.
+let cleanAt = 0
+const cleanStale = 60_000
+
 export function loadCleanPlan() {
   const n = ++cleanSeq
   app.cleanLoading = true
+  cleanAt = Date.now()
   api.cleanPlan()
     .then((p) => { if (n === cleanSeq) app.cleanPlan = p })
-    .catch(fail)
+    .catch((e) => {
+      if (n === cleanSeq) cleanAt = 0
+      fail(e)
+    })
     .finally(() => { if (n === cleanSeq) app.cleanLoading = false })
 }
 
@@ -109,8 +118,11 @@ export function loadChanges() {
   api.changes().then((c) => { if (n === changesSeq) app.changes = c }).catch(fail)
 }
 
+// loadInbox with force follows a refresh or a switch to other changes, so the
+// clean plan is read again too when the inbox next opens.
 export function loadInbox(force: boolean) {
   loadChanges()
+  if (force) cleanAt = 0
   const n = ++inboxSeq
   app.inboxLoading = true
   api.inbox(force)

@@ -285,7 +285,8 @@ type CleanItem struct {
 func (a *App) CleanPlan() ([]CleanItem, error) {
 	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
 	defer cancel()
-	cands, err := core.CleanCandidates(ctx, a.store)
+	all, _ := a.store.List()
+	cands, err := core.CleanCandidates(gh.Prefetch(ctx, prURLs(all)), a.store)
 	if err != nil && !notGranted(err) {
 		return nil, err
 	}
