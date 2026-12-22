@@ -1404,6 +1404,7 @@ export namespace main {
 	export class RootInfo {
 	    path: string;
 	    repos: number;
+	    blocked: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new RootInfo(source);
@@ -1413,6 +1414,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.path = source["path"];
 	        this.repos = source["repos"];
+	        this.blocked = source["blocked"];
 	    }
 	}
 	export class TesterSettings {

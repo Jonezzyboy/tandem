@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -345,8 +344,7 @@ func (a *App) session(key string) (testrun.State, *testrun.Session, error) {
 // TesterState is the changes under test and what was tested before.
 func (a *App) TesterState() (testrun.State, error) {
 	st, err := a.testStore().Load()
-	// The sandboxed app can't read the change records until it's granted their folder.
-	if errors.Is(err, fs.ErrPermission) && sandboxed() {
+	if notGranted(err) {
 		err = nil
 	}
 	if st.Sessions == nil {

@@ -35,9 +35,13 @@
   })
 
   // The checklist opens once: on a fresh install, or for an existing user
-  // whose machine is missing something Tandem needs.
+  // whose machine is missing something Tandem needs. It opens again when macOS
+  // blocks a code folder, which would otherwise look like having no changes.
   async function firstRoute() {
-    if (prefs.settings.setupSeen) return home()
+    if (prefs.settings.setupSeen) {
+      const blocked = prefs.sandboxed && (await api.codeRoots().catch(() => [])).some((r) => r.blocked)
+      return blocked ? { name: 'setup' as const } : home()
+    }
     const [items, changes] = await Promise.all([api.setup(), api.changes()]).catch(() => [[], []])
     if (!changes.length || items.some((i) => i.required && !i.ok)) return { name: 'setup' as const }
     saveSettings({ setupSeen: true })

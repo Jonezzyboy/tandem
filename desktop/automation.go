@@ -286,7 +286,7 @@ func (a *App) CleanPlan() ([]CleanItem, error) {
 	ctx, cancel := context.WithTimeout(a.ctx, actionTimeout)
 	defer cancel()
 	cands, err := core.CleanCandidates(ctx, a.store)
-	if err != nil {
+	if err != nil && !notGranted(err) {
 		return nil, err
 	}
 	out := make([]CleanItem, 0, len(cands))

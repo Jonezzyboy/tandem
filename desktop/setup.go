@@ -2,9 +2,7 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -80,13 +78,16 @@ func (a *App) setupRoots() SetupItem {
 	for _, r := range a.CodeRoots() {
 		n += r.Repos
 		paths = append(paths, tilde(r.Path))
-		if _, err := os.ReadDir(r.Path); errors.Is(err, fs.ErrPermission) {
+		if r.Blocked {
 			blocked = append(blocked, tilde(r.Path))
 		}
 	}
 	where := strings.Join(paths, ", ")
-	if n == 0 && len(blocked) > 0 {
+	if len(blocked) > 0 {
 		it.Detail = fmt.Sprintf("Tandem needs your permission to read %s. Choose it to grant access.", strings.Join(blocked, ", "))
+		if len(a.Settings().Roots) > 0 {
+			it.Detail += " If you no longer use it, remove it in Settings."
+		}
 		return it
 	}
 	if n == 0 {

@@ -387,8 +387,7 @@ func (s Store) List() ([]*Change, error) {
 	var bad []error
 	err := filepath.WalkDir(s.Home, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
-			// The sandboxed app can't read Home until it's granted the folder holding it.
-			if path == s.Home && (errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission)) {
+			if path == s.Home && errors.Is(err, fs.ErrNotExist) {
 				return fs.SkipAll
 			}
 			return err

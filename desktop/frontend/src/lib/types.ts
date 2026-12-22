@@ -507,6 +507,8 @@ export interface DeviceCode {
 export interface RootInfo {
   path: string
   repos: number
+  // macOS won't let the app read it until it's chosen again.
+  blocked: boolean
 }
 
 export interface NotifyStatus {

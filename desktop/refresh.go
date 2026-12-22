@@ -55,10 +55,10 @@ func (a *App) poll(ctx context.Context) {
 
 func (a *App) refreshAll() {
 	all, err := a.store.List()
-	if err != nil {
-		a.emit("error", err.Error())
-	} else {
+	if err == nil {
 		a.forgetGone(all)
+	} else if !notGranted(err) {
+		a.emit("error", err.Error())
 	}
 	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
 	sem := make(chan struct{}, 6)

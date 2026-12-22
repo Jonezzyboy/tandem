@@ -1,6 +1,8 @@
 package change
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -276,8 +278,7 @@ func TestListUnreadableHome(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(home, 0o755) })
-	all, err := Store{Home: home}.List()
-	if err != nil || len(all) != 0 {
+	if all, err := (Store{Home: home}).List(); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("List = %v, %v", all, err)
 	}
 }
