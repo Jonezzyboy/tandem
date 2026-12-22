@@ -72,7 +72,7 @@ func usage(w io.Writer) {
 	for _, c := range commands {
 		fmt.Fprintf(w, "  %-8s %s\n", c.name, c.summary)
 	}
-	fmt.Fprintln(w, "\nRun td <command> -h for flags. TANDEM_ROOT sets where clones live (default ~/code),\nTANDEM_HOME where changes are recorded (default ~/code/.tandem).")
+	fmt.Fprintln(w, "\nRun td <command> -h for flags. TANDEM_ROOT sets where clones live (default ~/code),\nTANDEM_HOME where changes are recorded (default ~/code/.tandem, else .tandem under TANDEM_ROOT).")
 }
 
 func Main(args []string) int {

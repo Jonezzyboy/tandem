@@ -327,6 +327,9 @@ func (a *App) storeSettings(s Settings) (Settings, error) {
 	prevIcon := a.settings.AppIcon
 	a.settings = s
 	a.mu.Unlock()
+	if !slices.Equal(old, s.Roots) {
+		a.reopen()
+	}
 	if a.ctx != nil {
 		if s.AppIcon != prevIcon {
 			applyAppIcon(s.AppIcon)

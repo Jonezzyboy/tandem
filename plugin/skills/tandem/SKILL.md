@@ -30,7 +30,8 @@ Both need `git` and a signed-in `gh`.
 ## Model
 
 - **Change:** an ID (also the branch), a title, and its repos. Stored at
-  `$TANDEM_HOME/<ID>/change.json` (default `~/code/.tandem`). Never edit that
+  `$TANDEM_HOME/<ID>/change.json` (default `~/code/.tandem`, or `.tandem` under
+  `$TANDEM_ROOT` when that's where the changes are). Never edit that
   file by hand; use `td`.
 - **Leg:** one repo's part of a change: its branch, PR and checks. Repos are
   `<vendor>/<repo>` clones under `$TANDEM_ROOT` (default `~/code`). Use

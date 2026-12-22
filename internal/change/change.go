@@ -181,6 +181,20 @@ func (s Store) CheckNew(id string) error {
 	return nil
 }
 
+// CheckWritable fails when changes can't be saved under Home, so a new change
+// can be refused before its repos are touched.
+func (s Store) CheckWritable() error {
+	err := os.MkdirAll(s.Home, 0o755)
+	if err == nil {
+		var f *os.File
+		if f, err = os.CreateTemp(s.Home, ".writable-*"); err == nil {
+			f.Close()
+			return os.Remove(f.Name())
+		}
+	}
+	return fmt.Errorf("can't save changes in %s: %w", s.Home, err)
+}
+
 func (s Store) Exists(id string) bool {
 	if ValidateID(id) != nil {
 		return false

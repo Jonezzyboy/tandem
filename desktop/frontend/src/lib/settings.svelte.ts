@@ -216,6 +216,8 @@ export async function saveSettings(next: Partial<Settings>): Promise<boolean> {
     if (seq !== saveSeq) return true
     prefs.settings = saved
     prefs.error = ''
+    // Changes are kept beside the clones in the App Store version.
+    if (next.roots) prefs.home = await App.TandemHome()
     return true
   } catch (e) {
     prefs.error = errorText(e)

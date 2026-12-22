@@ -311,7 +311,9 @@ changes picks the one it has checked out.
 
 - **A change** is a ticket-like ID, which is also the branch name, plus a title
   and a set of repos. It's stored in `~/code/.tandem/<ID>/change.json`
-  (`$TANDEM_HOME`).
+  (`$TANDEM_HOME`). With `$TANDEM_ROOT` set and nothing in `~/code/.tandem`,
+  it's `.tandem` in that folder instead, which is also where the App Store
+  version keeps changes when you choose a folder other than `~/code`.
 - **Each leg** is one repo's part in the change: its branch, its PR and its
   checks. Repos are found as `<vendor>/<repo>` under `~/code` (`$TANDEM_ROOT`).
 - **Branches or worktrees:**
@@ -455,7 +457,9 @@ covers:
 - **Keyboard shortcuts:** click **Change** and press the new keys.
 - **Editors:** which app opens each language.
 - **Repositories:** the folders searched for `<owner>/<repo>` clones. With none
-  chosen, the app uses `$TANDEM_ROOT` or `~/code`, as `td` does.
+  chosen, the app uses `$TANDEM_ROOT` or `~/code`, as `td` does. If you choose
+  another folder in the App Store version, set `$TANDEM_ROOT` to it so `td`
+  finds the same changes.
 - **Notifications:** CI failing or passing, approvals and requested changes,
   merges, `go.mod` updates after an upstream merges, the merge train finishing or
   stopping, and new review requests. Each can be turned off. Clicking one opens

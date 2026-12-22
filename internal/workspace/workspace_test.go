@@ -95,3 +95,29 @@ func TestAddWorktreeReusesOnlyItsOwnCheckout(t *testing.T) {
 		t.Error("reused another repo's checkout")
 	}
 }
+
+func TestHomeIn(t *testing.T) {
+	t.Setenv("TANDEM_HOME", "")
+	a, b := t.TempDir(), t.TempDir()
+	if err := os.Mkdir(filepath.Join(b, ".tandem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := HomeIn([]string{a, b}); got != filepath.Join(b, ".tandem") {
+		t.Errorf("with changes under the second root: %s", got)
+	}
+	usual := filepath.Join(UserHome(), "code", ".tandem")
+	want := usual
+	if !readable(usual) {
+		want = filepath.Join(a, ".tandem")
+	}
+	if got := HomeIn([]string{a}); got != want {
+		t.Errorf("with no changes under the root: %s, want %s", got, want)
+	}
+	if got := HomeIn(nil); got != usual {
+		t.Errorf("with no roots: %s", got)
+	}
+	t.Setenv("TANDEM_HOME", "/elsewhere")
+	if got := HomeIn([]string{b}); got != "/elsewhere" {
+		t.Errorf("with TANDEM_HOME: %s", got)
+	}
+}

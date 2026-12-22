@@ -23,12 +23,34 @@ func Roots() []string {
 	return []string{filepath.Join(UserHome(), "code")}
 }
 
-// Home is where changes are recorded: $TANDEM_HOME or ~/code/.tandem.
+// Home is where changes are recorded: $TANDEM_HOME, else HomeIn the roots.
 func Home() string {
+	return HomeIn(Roots())
+}
+
+// HomeIn is where changes are recorded for clones under roots: $TANDEM_HOME,
+// else the first root's .tandem that's there, else ~/code/.tandem if that's
+// there, else a new .tandem in the first root. The sandboxed app can't write to
+// ~/code unless it was granted, so td must find changes beside the clones too.
+func HomeIn(roots []string) string {
 	if v := os.Getenv("TANDEM_HOME"); v != "" {
 		return v
 	}
-	return filepath.Join(UserHome(), "code", ".tandem")
+	usual := filepath.Join(UserHome(), "code", ".tandem")
+	for _, r := range roots {
+		if h := filepath.Join(r, ".tandem"); readable(h) {
+			return h
+		}
+	}
+	if len(roots) == 0 || readable(usual) {
+		return usual
+	}
+	return filepath.Join(roots[0], ".tandem")
+}
+
+func readable(dir string) bool {
+	_, err := os.ReadDir(dir)
+	return err == nil
 }
 
 // UserHome is the user's own home folder. A sandboxed app's $HOME is its

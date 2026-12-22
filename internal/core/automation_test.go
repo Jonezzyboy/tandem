@@ -634,6 +634,23 @@ func TestDiscardRemovesNoWorktreeWhileOneHasChanges(t *testing.T) {
 	}
 }
 
+func TestStartTouchesNoRepoWhenItCannotSave(t *testing.T) {
+	f := newFixture(t)
+	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")
+	locked := t.TempDir()
+	if err := os.Chmod(locked, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(locked, 0o755) })
+	store := change.Store{Home: filepath.Join(locked, "code", ".tandem")}
+	if _, _, err := Start(context.Background(), store, "DEV-2", "", []workspace.Repo{proto}, StartOptions{}); err == nil || !strings.Contains(err.Error(), "can't save changes in") {
+		t.Fatalf("Start err = %v", err)
+	}
+	if got := run(t, proto.Path, "git", "branch", "--list", "DEV-2"); got != "" {
+		t.Errorf("left branch %q behind", got)
+	}
+}
+
 func TestStartLeavesDirtyRepoOnItsBranch(t *testing.T) {
 	f := newFixture(t)
 	proto := f.repo("proto", "module example.com/proto\n\ngo 1.26\n")

@@ -30,6 +30,7 @@ func main() {
 		adoptOldConfig(dir)
 	}
 	app.settings = loadSettings()
+	app.store.Home = changeHome(app.settings.Roots)
 	bg, appearance := windowLook(app.settings)
 	win, _ := loadWindow()
 	err := wails.Run(&options.App{
