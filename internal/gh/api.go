@@ -30,6 +30,7 @@ var (
 // UseToken switches the package to the GitHub API, signed in with t; "" goes
 // back to the gh CLI.
 func UseToken(t string) {
+	blockedRepos.Clear()
 	token.Store(&t)
 }
 
@@ -144,8 +145,12 @@ func graphqlAPI(ctx context.Context, query string, vars map[string]any) (string,
 	}
 	if json.Unmarshal(data, &e) == nil && len(e.Errors) > 0 {
 		msgs := make([]string, len(e.Errors))
+		explained := map[string]string{}
 		for i, x := range e.Errors {
-			msgs[i] = explainUnresolved(ctx, x.Message)
+			if _, ok := explained[x.Message]; !ok {
+				explained[x.Message] = explainUnresolved(ctx, x.Message)
+			}
+			msgs[i] = explained[x.Message]
 		}
 		return string(data), errors.New("GraphQL: " + strings.Join(msgs, ", "))
 	}
@@ -154,19 +159,29 @@ func graphqlAPI(ctx context.Context, query string, vars map[string]any) (string,
 
 var (
 	restrictedOrg  = regexp.MustCompile("the `([^`]+)` organization has enabled OAuth App access restrictions")
-	unresolvedRepo = regexp.MustCompile(`^Could not resolve to a Repository with the name '(([^'/]+)/[^']+)'`)
-	blockedOrgs    sync.Map
+	unresolvedRepo = regexp.MustCompile(`^Could not resolve to a Repository with the name '([^'/]+/[^']+)'`)
+	// blockedRepos maps each repo its organization keeps from Tandem to the message saying so.
+	blockedRepos sync.Map
 )
 
-// blockedMessage turns GitHub's OAuth App restriction notice into what to do
-// about it, and remembers the organization for BlockedOrgs.
+const notApproved = " hasn't approved Tandem: request access in GitHub → Settings → Applications"
+
+// blockedMessage turns GitHub's OAuth App restriction notice into what to do about it.
 func blockedMessage(msg string) string {
 	m := restrictedOrg.FindStringSubmatch(msg)
 	if m == nil {
 		return msg
 	}
-	blockedOrgs.Store(m[1], true)
-	return m[1] + " hasn't approved Tandem: request access in GitHub → Settings → Applications"
+	return m[1] + notApproved
+}
+
+// probeRepo asks REST for repo; blocked is the message when its organization refuses Tandem.
+func probeRepo(ctx context.Context, repo string) (blocked string, err error) {
+	err = rest(ctx, http.MethodGet, "/repos/"+repo, nil, nil)
+	if ae := (*apiError)(nil); errors.As(err, &ae) && strings.HasSuffix(ae.Message, notApproved) {
+		return ae.Message, err
+	}
+	return "", err
 }
 
 // explainUnresolved asks REST why GraphQL couldn't find a repo, since GraphQL
@@ -176,22 +191,41 @@ func explainUnresolved(ctx context.Context, msg string) string {
 	if m == nil {
 		return msg
 	}
-	var ae *apiError
-	if err := rest(ctx, http.MethodGet, "/repos/"+m[1], nil, nil); errors.As(err, &ae) {
-		if _, ok := blockedOrgs.Load(m[2]); ok {
-			return ae.Message
-		}
+	if known, ok := blockedRepos.Load(m[1]); ok {
+		return known.(string)
+	}
+	if blocked, _ := probeRepo(ctx, m[1]); blocked != "" {
+		blockedRepos.Store(m[1], blocked)
+		return blocked
 	}
 	return msg
 }
 
-// BlockedOrgs are the organizations seen refusing Tandem's OAuth app, sorted.
-func BlockedOrgs() []string {
-	var orgs []string
-	blockedOrgs.Range(func(k, _ any) bool {
-		orgs = append(orgs, k.(string))
+// BlockedOrgs are the organizations refusing Tandem's OAuth app, sorted. It
+// asks GitHub again about each, since one may have approved Tandem since.
+func BlockedOrgs(ctx context.Context) []string {
+	if !usingAPI() || demo.Load() != nil {
+		return nil
+	}
+	repos := map[string][]string{}
+	blockedRepos.Range(func(k, _ any) bool {
+		org, _, _ := strings.Cut(k.(string), "/")
+		repos[org] = append(repos[org], k.(string))
 		return true
 	})
+	var orgs []string
+	for org, names := range repos {
+		blocked, err := probeRepo(ctx, names[0])
+		var ae *apiError
+		// Offline says nothing about the organization.
+		if blocked != "" || (err != nil && !errors.As(err, &ae)) {
+			orgs = append(orgs, org)
+			continue
+		}
+		for _, r := range names {
+			blockedRepos.Delete(r)
+		}
+	}
 	slices.Sort(orgs)
 	return orgs
 }

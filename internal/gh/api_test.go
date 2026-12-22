@@ -313,7 +313,6 @@ func TestSignedOutSkipsCLI(t *testing.T) {
 
 func TestAPIExplainsOAuthRestriction(t *testing.T) {
 	f, dir := newFakeAPI(t)
-	t.Cleanup(blockedOrgs.Clear)
 	f.gql["pullRequests("] = `{"data": {"repository": null}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a Repository with the name 'acme/widgets'."}]}`
 	f.rest["GET /repos/acme/widgets"] = `{"message": "Although you appear to have the correct authorization credentials, the ` + "`acme`" + ` organization has enabled OAuth App access restrictions, meaning that data access to third-parties is limited."}`
 	f.status["GET /repos/acme/widgets"] = http.StatusForbidden
@@ -321,8 +320,50 @@ func TestAPIExplainsOAuthRestriction(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "acme hasn't approved Tandem") {
 		t.Fatalf("View err = %v", err)
 	}
-	if got := BlockedOrgs(); len(got) != 1 || got[0] != "acme" {
+	if got := BlockedOrgs(context.Background()); len(got) != 1 || got[0] != "acme" {
 		t.Errorf("BlockedOrgs = %v", got)
+	}
+
+	seen := len(f.seen)
+	if _, err := View(context.Background(), dir, "DEV-1"); err == nil || len(f.seen) != seen+1 {
+		t.Errorf("a repo known to be blocked was probed again: %d requests, err %v", len(f.seen)-seen, err)
+	}
+	f.status["GET /repos/acme/widgets"] = http.StatusOK
+	if got := BlockedOrgs(context.Background()); len(got) != 0 {
+		t.Errorf("BlockedOrgs after approval = %v", got)
+	}
+}
+
+func TestAPIProbesAnUnresolvedRepoOnce(t *testing.T) {
+	f, _ := newFakeAPI(t)
+	msg := `{"message": "Could not resolve to a Repository with the name 'acme/widgets'."}`
+	f.gql["fragment F"] = `{"data": {}, "errors": [` + msg + `,` + msg + `,` + msg + `]}`
+	f.rest["GET /repos/acme/widgets"] = `{"message": "Not Found"}`
+	f.status["GET /repos/acme/widgets"] = http.StatusNotFound
+	Prefetch(context.Background(), []string{"https://github.com/acme/widgets/pull/1", "https://github.com/acme/widgets/pull/2", "https://github.com/acme/widgets/pull/3"})
+	if len(f.seen) != 2 {
+		t.Errorf("made %d requests, want the query and one probe", len(f.seen))
+	}
+}
+
+func TestAPIViewReadsEveryPageOfChecks(t *testing.T) {
+	f, dir := newFakeAPI(t)
+	first := strings.Replace(jsonf(prJSON, 7, "OPEN"), `{"hasNextPage": false}`, `{"hasNextPage": true, "endCursor": "p2"}`, 1)
+	f.gql["pullRequest(number"] = `{"data": {"repository": {"pullRequest": ` + strings.Replace(first, "FAILURE", "SUCCESS", 1) + `}}}`
+	f.gql["object(oid"] = `{"data": {"repository": {"object": {"statusCheckRollup": {"contexts": {"pageInfo": {"hasNextPage": false}, "nodes": [{"name": "late", "status": "COMPLETED", "conclusion": "FAILURE"}]}}}}}}`
+	pr, err := View(context.Background(), dir, "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := pr.Rollup(); r.Pass != 1 || r.Fail != 1 {
+		t.Errorf("Rollup = %+v", r)
+	}
+	if v := f.call("graphql object(oid").Body["variables"].(map[string]any); v["oid"] != "abc" || v["after"] != "p2" {
+		t.Errorf("variables %v", v)
+	}
+	f.gql["object(oid"] = `{"data": {"repository": {"object": {"statusCheckRollup": null}}}}`
+	if _, err := View(context.Background(), dir, "7"); err == nil {
+		t.Error("a missing page of checks passed as complete")
 	}
 }
 
@@ -334,7 +375,7 @@ func TestAPIKeepsPlainNotFound(t *testing.T) {
 	if _, err := View(context.Background(), dir, "DEV-1"); err == nil || !strings.Contains(err.Error(), "Could not resolve") {
 		t.Fatalf("View err = %v", err)
 	}
-	if got := BlockedOrgs(); len(got) != 0 {
+	if got := BlockedOrgs(context.Background()); len(got) != 0 {
 		t.Errorf("BlockedOrgs = %v", got)
 	}
 }

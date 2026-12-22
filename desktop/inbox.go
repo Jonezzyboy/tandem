@@ -83,7 +83,7 @@ func (a *App) fetchInbox() Inbox {
 	if mineErr != nil {
 		in.MineError = core.FirstLine(mineErr.Error())
 	}
-	in.Blocked = gh.BlockedOrgs()
+	in.Blocked = gh.BlockedOrgs(ctx)
 	in.FetchedAt = time.Now()
 	a.mu.Lock()
 	a.inbox, a.inboxAt = &in, in.FetchedAt
