@@ -97,7 +97,10 @@ func keychainSet(service, account, secret string) error {
 	defer C.free(unsafe.Pointer(cs))
 	defer C.free(unsafe.Pointer(ca))
 	defer C.free(unsafe.Pointer(cv))
-	st := C.keychainSet(cs, ca, cv)
+	return keychainError(C.keychainSet(cs, ca, cv))
+}
+
+func keychainError(st C.OSStatus) error {
 	if st == C.errSecSuccess {
 		return nil
 	}
@@ -108,9 +111,14 @@ func keychainSet(service, account, secret string) error {
 	return fmt.Errorf("keychain: status %d", int(st))
 }
 
-func keychainDelete(service, account string) {
+// keychainDelete removes a saved password; one that isn't there is no error.
+func keychainDelete(service, account string) error {
 	cs, ca := C.CString(service), C.CString(account)
 	defer C.free(unsafe.Pointer(cs))
 	defer C.free(unsafe.Pointer(ca))
-	C.keychainDelete(cs, ca)
+	st := C.keychainDelete(cs, ca)
+	if st == C.errSecItemNotFound {
+		return nil
+	}
+	return keychainError(st)
 }

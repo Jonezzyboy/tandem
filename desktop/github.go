@@ -162,10 +162,17 @@ func (a *App) GitHubAccessURL() string {
 	return "https://github.com/settings/connections/applications/" + githubClientID
 }
 
-// GitHubSignOut forgets the token.
+// GitHubSignOut forgets the token and the PRs read with it.
 func (a *App) GitHubSignOut() error {
-	keychainDelete(githubKeychain, githubAccount)
+	if err := keychainDelete(githubKeychain, githubAccount); err != nil {
+		return fmt.Errorf("still signed in, as the token couldn't be removed: %w", err)
+	}
 	a.useGitHubToken("")
+	a.mu.Lock()
+	a.inbox, a.reviewBase = nil, nil
+	a.prs, a.prsAt = nil, time.Time{}
+	a.mu.Unlock()
+	a.fetchInbox()
 	return nil
 }
 

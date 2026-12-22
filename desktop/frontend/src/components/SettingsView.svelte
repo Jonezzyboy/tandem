@@ -143,7 +143,11 @@
   }
 
   async function signOut() {
-    await api.githubSignOut()
+    try {
+      await api.githubSignOut()
+    } catch (e) {
+      fail(e)
+    }
     prefs.account = (await App.Account()) as unknown as typeof prefs.account
   }
 
