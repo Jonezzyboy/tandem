@@ -19,9 +19,11 @@ cd "$(dirname "$0")/.."
 ldflags="-s -w -X github.com/jonezzyboy/tandem/internal/cli.Version=$VERSION"
 ents=desktop/build/darwin
 
-(cd desktop && wails build -clean -platform darwin/universal -trimpath -ldflags "-X main.version=$VERSION -X main.githubClientID=$GITHUB_CLIENT_ID")
-
+# wails builds into an existing bundle, which would keep the last flavour's files.
 app=desktop/build/bin/Tandem.app
+rm -rf "$app"
+(cd desktop && wails build -platform darwin/universal -trimpath -ldflags "-X main.version=$VERSION -X main.githubClientID=$GITHUB_CLIENT_ID")
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
