@@ -12,12 +12,28 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 )
 
 // Bin is the git every command runs. The sandboxed app points it at its
 // bundled git; set it once, before the first command.
 var Bin = "git"
+
+// systemGit is the git on PATH. macOS's /usr/bin/git only finds the developer
+// tools' git and starts it, which doubles the time of a short command, so that
+// git is looked up once and run directly.
+var systemGit = sync.OnceValue(func() string {
+	if p, err := exec.LookPath("git"); err != nil || p != "/usr/bin/git" {
+		return "git"
+	}
+	out, err := exec.Command("xcrun", "-f", "git").Output()
+	p := strings.TrimSpace(string(out))
+	if err != nil || !filepath.IsAbs(p) {
+		return "git"
+	}
+	return p
+})
 
 var extraEnv atomic.Pointer[[]string]
 
@@ -78,7 +94,11 @@ func Rebase(ctx context.Context, dir string, args ...string) error {
 
 // Command is git with args, run in dir.
 func Command(ctx context.Context, dir string, args ...string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, Bin, append([]string{"-C", dir}, args...)...)
+	bin := Bin
+	if bin == "git" {
+		bin = systemGit()
+	}
+	cmd := exec.CommandContext(ctx, bin, append([]string{"-C", dir}, args...)...)
 	// Background refreshes run git status; its optional index.lock would make
 	// the user's own git add or commit fail with "index.lock: File exists".
 	cmd.Env = append(append(os.Environ(), addedEnv()...), "GIT_OPTIONAL_LOCKS=0")
