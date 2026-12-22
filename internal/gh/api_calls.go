@@ -46,8 +46,7 @@ func apiView(ctx context.Context, dir, selector string) (*PR, error) {
 		if body.Data.Repository.PullRequest == nil {
 			return nil, nil
 		}
-		pr, _ := body.Data.Repository.PullRequest.pr()
-		return pr, nil
+		return allChecks(ctx, owner, name, body.Data.Repository.PullRequest)
 	}
 	// gh pr view <branch> shows the branch's open PR, else its newest.
 	out, err := graphqlAPI(ctx, prFields+"\nquery($o: String!, $r: String!, $b: String!) { repository(owner: $o, name: $r) { pullRequests(headRefName: $b, first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ...F } } } }",
@@ -78,7 +77,47 @@ func apiView(ctx context.Context, dir, selector string) (*PR, error) {
 			break
 		}
 	}
-	pr, _ := pick.pr()
+	return allChecks(ctx, owner, name, pick)
+}
+
+const checksQuery = `query($o: String!, $r: String!, $oid: GitObjectID!, $after: String!) {
+  repository(owner: $o, name: $r) { object(oid: $oid) { ... on Commit { statusCheckRollup { contexts(first: 100, after: $after) {` + checkPage + `} } } } }
+}`
+
+// allChecks is g with every page of its checks: a failure past the first page
+// must still stop a merge, so a page that can't be read is an error.
+func allChecks(ctx context.Context, owner, name string, g *gqlPR) (*PR, error) {
+	pr, complete := g.pr()
+	if complete {
+		return pr, nil
+	}
+	page := g.Commits.Nodes[0].Commit.StatusCheckRollup.Contexts.PageInfo
+	for page.HasNextPage {
+		out, err := graphqlAPI(ctx, checksQuery, map[string]any{"o": owner, "r": name, "oid": pr.HeadRefOid, "after": page.EndCursor})
+		if err != nil {
+			return nil, err
+		}
+		var body struct {
+			Data struct {
+				Repository struct {
+					Object struct {
+						StatusCheckRollup *struct {
+							Contexts checkContexts `json:"contexts"`
+						} `json:"statusCheckRollup"`
+					} `json:"object"`
+				} `json:"repository"`
+			} `json:"data"`
+		}
+		if err := unmarshal(out, &body); err != nil {
+			return nil, err
+		}
+		r := body.Data.Repository.Object.StatusCheckRollup
+		if r == nil {
+			return nil, fmt.Errorf("GitHub didn't return all the checks of #%d", pr.Number)
+		}
+		pr.StatusCheckRollup = append(pr.StatusCheckRollup, r.Contexts.Nodes...)
+		page = r.Contexts.PageInfo
+	}
 	return pr, nil
 }
 

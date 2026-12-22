@@ -14,11 +14,22 @@ import (
 // prFields matches viewFields, with the check rollup gh pr view flattens.
 const prFields = `fragment F on PullRequest {
   number url state title body isDraft reviewDecision headRefOid baseRefName mergeCommit { oid }
-  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {
-    pageInfo { hasNextPage }
-    nodes { ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state } }
-  } } } } }
+  commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) {` + checkPage + `} } } } }
 }`
+
+const checkPage = `
+    pageInfo { hasNextPage endCursor }
+    nodes { ... on CheckRun { name status conclusion detailsUrl } ... on StatusContext { context state } }
+  `
+
+// checkContexts is one checkPage.
+type checkContexts struct {
+	PageInfo struct {
+		HasNextPage bool   `json:"hasNextPage"`
+		EndCursor   string `json:"endCursor"`
+	} `json:"pageInfo"`
+	Nodes []Check `json:"nodes"`
+}
 
 // prefetchBatch keeps a query's aliases well under GitHub's node limits.
 const prefetchBatch = 50
@@ -84,10 +95,7 @@ type gqlPR struct {
 		Nodes []struct {
 			Commit struct {
 				StatusCheckRollup *struct {
-					Contexts struct {
-						PageInfo struct{ HasNextPage bool } `json:"pageInfo"`
-						Nodes    []Check                    `json:"nodes"`
-					} `json:"contexts"`
+					Contexts checkContexts `json:"contexts"`
 				} `json:"statusCheckRollup"`
 			} `json:"commit"`
 		} `json:"nodes"`
