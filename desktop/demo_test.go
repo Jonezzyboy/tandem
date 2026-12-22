@@ -63,3 +63,50 @@ func TestDemoRoundTrip(t *testing.T) {
 		t.Errorf("demo should be gone: %v", err)
 	}
 }
+
+func TestDemoIgnoresTheUsersSigningAndHooks(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("TANDEM_CONFIG_DIR", dir)
+	cfg := filepath.Join(dir, "gitconfig")
+	if err := os.WriteFile(cfg, []byte("[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = /usr/bin/false\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", cfg)
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	a.ctx = context.Background()
+	t.Cleanup(func() { gh.UseDemo("", gh.User{}) })
+	if err := a.StartDemo(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestStartDemoReplacesAnUnreadableOne(t *testing.T) {
+	t.Setenv("TANDEM_CONFIG_DIR", t.TempDir())
+	dir, _ := demoDir()
+	if err := os.MkdirAll(filepath.Join(dir, "remotes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "remotes", "github.json"), []byte(`[{"repo":`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := NewApp(change.Store{Home: t.TempDir()}, []string{"/mine"})
+	a.ctx = context.Background()
+	t.Cleanup(func() { gh.UseDemo("", gh.User{}) })
+	if err := a.StartDemo(); err != nil || !a.Demo() {
+		t.Fatalf("StartDemo = %v, on %v", err, a.Demo())
+	}
+	for _, r := range a.DefaultRoots() {
+		if strings.HasPrefix(r, dir) {
+			t.Errorf("the demo's folder %s is offered as a default root", r)
+		}
+	}
+}
+
+func TestStartDemoWaitsForTheTrain(t *testing.T) {
+	t.Setenv("TANDEM_CONFIG_DIR", t.TempDir())
+	a := NewApp(change.Store{Home: t.TempDir()}, nil)
+	a.trains["DEV-1"] = func() {}
+	if err := a.StartDemo(); err == nil || !strings.Contains(err.Error(), "merge train is running") || a.Demo() {
+		t.Fatalf("StartDemo = %v, on %v", err, a.Demo())
+	}
+}

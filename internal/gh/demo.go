@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/jonezzyboy/tandem/internal/change"
 	"github.com/jonezzyboy/tandem/internal/gitx"
 )
 
@@ -89,26 +90,25 @@ func UseDemo(remotes string, user User) error {
 	return nil
 }
 
-// SeedDemo adds a pull request to the demo, as if opened s.Age ago.
-func SeedDemo(ctx context.Context, s DemoSeed) error {
-	d := demo.Load()
-	if d == nil {
-		return errors.New("the demo is off")
-	}
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	at := time.Now().Add(-s.Age)
-	pr := &demoPR{Repo: s.Repo, Number: d.next(), Branch: s.Branch, Base: "main", Title: s.Title, Body: s.Body,
-		Author: cmp.Or(s.Author, d.user.Login), State: "OPEN", Draft: s.Draft, Created: at, ReadyAt: at, PushedAt: at,
-		Failing: s.FailingTest, Review: s.ReviewRequested, Threads: s.Threads}
-	if d.hasRemote(s.Repo) {
-		head, err := d.headOf(ctx, s.Repo, s.Branch)
-		if err != nil {
-			return err
+// SeedDemo writes the pull requests a new demo under remotes starts with, each
+// as if opened its Age ago. They're saved together, so a demo cut off while
+// being built isn't taken for a finished one.
+func SeedDemo(ctx context.Context, remotes string, user User, seeds []DemoSeed) error {
+	d := &demoStore{remotes: remotes, user: user}
+	for _, s := range seeds {
+		at := time.Now().Add(-s.Age)
+		pr := &demoPR{Repo: s.Repo, Number: d.next(), Branch: s.Branch, Base: "main", Title: s.Title, Body: s.Body,
+			Author: cmp.Or(s.Author, d.user.Login), State: "OPEN", Draft: s.Draft, Created: at, ReadyAt: at, PushedAt: at,
+			Failing: s.FailingTest, Review: s.ReviewRequested, Threads: s.Threads}
+		if d.hasRemote(s.Repo) {
+			head, err := d.headOf(ctx, s.Repo, s.Branch)
+			if err != nil {
+				return err
+			}
+			pr.Head = head
 		}
-		pr.Head = head
+		d.prs = append(d.prs, pr)
 	}
-	d.prs = append(d.prs, pr)
 	return d.save()
 }
 
@@ -119,7 +119,7 @@ func (d *demoStore) save() error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(d.file(), data, 0o644)
+	return change.WriteFile(d.file(), data)
 }
 
 func (d *demoStore) bare(repo string) string { return filepath.Join(d.remotes, repo+".git") }

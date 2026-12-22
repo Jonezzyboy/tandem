@@ -389,7 +389,7 @@
   <section aria-labelledby="s-roots">
     <div class="section-head">
       <h2 id="s-roots">Repositories</h2>
-      {#if prefs.settings.roots.length}<button class="btn small" class:warn={defaultArm.armed} onclick={useDefault}>{defaultArm.armed ? 'Drop these folders and use the default?' : 'Use the default'}</button>{/if}
+      {#if prefs.settings.roots.length && !prefs.demo}<button class="btn small" class:warn={defaultArm.armed} onclick={useDefault}>{defaultArm.armed ? 'Drop these folders and use the default?' : 'Use the default'}</button>{/if}
     </div>
     <div class="card general">
       <p class="muted small intro">Folders holding your clones as <span class="mono">&lt;owner&gt;/&lt;repo&gt;</span>. New changes pick repos from here.{' '}{#if !prefs.settings.roots.length}This is the default; <span class="mono">td</span> uses it too.{:else}<span class="mono">td</span> reads <span class="mono">$TANDEM_ROOT</span> instead.{/if}</p>
@@ -400,13 +400,15 @@
             <span class="mono grow selectable">{r.path}</span>
             <span class="small" class:muted={r.repos > 0} class:warn={r.repos === 0}>{r.repos === 1 ? '1 repo' : `${r.repos} repos`}</span>
             <button class="icon-btn" aria-label="Show {r.path} in Finder" title="Show in Finder" onclick={() => api.openFolder(r.path)}><Icon name="external" /></button>
-            {#if prefs.settings.roots.length}
+            {#if prefs.settings.roots.length && !prefs.demo}
               <button class="icon-btn" aria-label="Stop searching {r.path}" title="Remove" onclick={() => setRoots(prefs.settings.roots.filter((p) => p !== r.path))}><Icon name="trash" /></button>
             {/if}
           </li>
         {/each}
       </ul>
-      <div><button class="btn small" onclick={pickRoot}><Icon name="plus" />Add folder</button></div>
+      {#if !prefs.demo}
+        <div><button class="btn small" onclick={pickRoot}><Icon name="plus" />Add folder</button></div>
+      {/if}
     </div>
   </section>
 

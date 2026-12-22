@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,12 +52,22 @@ func (a *App) StartDemo() error {
 	if err != nil {
 		return err
 	}
-	if _, on := demoOn(); !on {
-		if err := buildDemo(a.ctx, dir); err != nil {
-			gh.UseDemo("", gh.User{})
-			_ = os.RemoveAll(dir)
-			return fmt.Errorf("build the demo: %w", err)
-		}
+	a.mu.Lock()
+	training := len(a.trains) > 0
+	a.mu.Unlock()
+	if training {
+		return errors.New("a merge train is running: let it finish or stop it, then start the demo")
+	}
+	if _, on := demoOn(); on && a.enterDemo(dir) == nil {
+		return nil
+	}
+	// Clears what a demo that was cut off or can't be read left behind.
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := buildDemo(a.ctx, dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return fmt.Errorf("build the demo: %w", err)
 	}
 	return a.enterDemo(dir)
 }
@@ -67,8 +78,13 @@ func (a *App) StopDemo() error {
 	if err != nil {
 		return err
 	}
+	a.mu.Lock()
+	for _, stop := range a.trains {
+		stop()
+	}
+	a.mu.Unlock()
 	gh.UseDemo("", gh.User{})
-	a.switchTo(change.Store{Home: workspace.Home()}, workspace.Roots(), false)
+	a.switchTo(change.Store{Home: changeHome(a.Settings().Roots)}, workspace.Roots(), false)
 	return os.RemoveAll(dir)
 }
 
@@ -130,7 +146,6 @@ const demoBody = "## Why\n\nPeople working late asked for a dark theme.\n\n## Wh
 func buildDemo(ctx context.Context, dir string) error {
 	code, remotes := filepath.Join(dir, "code"), filepath.Join(dir, "remotes")
 	git := func(dir string, args ...string) error {
-		args = append([]string{"-c", "user.name=" + demoUser.Name, "-c", "user.email=" + demoUser.Email}, args...)
 		_, err := gitx.Run(ctx, dir, args...)
 		return err
 	}
@@ -163,6 +178,12 @@ func buildDemo(ctx context.Context, dir string) error {
 				return err
 			}
 		}
+		// The user's own signing and hooks could stop the sample commits.
+		for _, kv := range [][2]string{{"user.name", demoUser.Name}, {"user.email", demoUser.Email}, {"commit.gpgsign", "false"}, {"core.hooksPath", os.DevNull}} {
+			if err := git(work, "config", kv[0], kv[1]); err != nil {
+				return err
+			}
+		}
 		if err := commit(work, "Initial commit", r.files); err != nil {
 			return err
 		}
@@ -174,9 +195,6 @@ func buildDemo(ctx context.Context, dir string) error {
 		if _, ok := demoEdits[r.name]; ok {
 			repos = append(repos, workspace.Repo{Name: r.name, Path: work})
 		}
-	}
-	if err := gh.UseDemo(remotes, demoUser); err != nil {
-		return err
 	}
 	store := change.Store{Home: filepath.Join(code, ".tandem")}
 	if _, _, err := core.Start(ctx, store, demoChange, "Add a dark theme", repos, core.StartOptions{}); err != nil {
@@ -192,7 +210,7 @@ func buildDemo(ctx context.Context, dir string) error {
 		}
 	}
 	at := time.Now()
-	seeds := []gh.DemoSeed{
+	return gh.SeedDemo(ctx, remotes, demoUser, []gh.DemoSeed{
 		{Repo: "acme/ui", Branch: demoChange, Title: demoChange + ": Add a dark theme", Body: demoBody, Age: 3 * time.Hour},
 		{Repo: "acme/web", Branch: demoChange, Title: demoChange + ": Add a dark theme", Body: demoBody, Age: 2 * time.Hour, FailingTest: true,
 			Threads: []gh.Thread{{ID: "demo-thread-1", Path: "src/app.js", Line: 3, CanReply: true, CanResolve: true,
@@ -200,11 +218,5 @@ func buildDemo(ctx context.Context, dir string) error {
 					At: at.Add(-90 * time.Minute), DiffHunk: "@@ -1,3 +1,4 @@\n-import { button } from '@acme/ui'\n+import { button, dark, light } from '@acme/ui'\n+\n+const prefersDark = matchMedia('(prefers-color-scheme: dark)').matches"}}}}},
 		{Repo: "acme/billing", Branch: "retry-webhooks", Title: "Retry failed webhooks with backoff", Author: "maya-chen", Age: 26 * time.Hour, ReviewRequested: true},
 		{Repo: "acme/docs", Branch: "theme-tokens", Title: "Document the theme tokens", Author: "jordan-lee", Age: 5 * time.Hour, ReviewRequested: true},
-	}
-	for _, s := range seeds {
-		if err := gh.SeedDemo(ctx, s); err != nil {
-			return err
-		}
-	}
-	return nil
+	})
 }
