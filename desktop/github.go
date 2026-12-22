@@ -104,6 +104,7 @@ func (a *App) GitHubSignInWait(dc DeviceCode) (Account, error) {
 		return Account{}, err
 	}
 	a.useGitHubToken(token)
+	a.forgetInbox()
 	return a.Account(), nil
 }
 
@@ -169,9 +170,9 @@ func (a *App) GitHubSignOut() error {
 	}
 	a.useGitHubToken("")
 	a.mu.Lock()
-	a.inbox, a.reviewBase = nil, nil
 	a.prs, a.prsAt = nil, time.Time{}
 	a.mu.Unlock()
+	a.forgetInbox()
 	a.fetchInbox()
 	return nil
 }

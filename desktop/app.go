@@ -64,6 +64,8 @@ type App struct {
 	discards map[string]core.CleanCandidate
 	inbox    *Inbox
 	inboxAt  time.Time
+	// inboxRun is the inbox fetch now running, which later asks wait for.
+	inboxRun *inboxRun
 	// reviewBase is the last complete review list, which new requests are found against.
 	reviewBase *Inbox
 	trains     map[string]context.CancelFunc

@@ -44,16 +44,51 @@ func (a *App) Inbox(force bool) Inbox {
 	return a.fetchInbox()
 }
 
+// inboxRun is one inbox fetch; in is set once done closes.
+type inboxRun struct {
+	done chan struct{}
+	in   Inbox
+}
+
+// fetchInbox reads the inbox from GitHub, or waits for the fetch already doing so.
 func (a *App) fetchInbox() Inbox {
-	owners := map[string]string{}
-	all, _ := a.store.List()
-	for _, c := range all {
-		for _, l := range c.Legs {
-			if l.PRURL != "" {
-				owners[l.PRURL] = c.ID
-			}
-		}
+	a.mu.Lock()
+	run := a.inboxRun
+	if run != nil {
+		a.mu.Unlock()
+		<-run.done
+		return run.in
 	}
+	run = &inboxRun{done: make(chan struct{})}
+	a.inboxRun = run
+	a.mu.Unlock()
+
+	run.in = a.readInbox()
+	a.mu.Lock()
+	current := a.inboxRun == run
+	if current {
+		a.inboxRun = nil
+		a.inbox, a.inboxAt = &run.in, run.in.FetchedAt
+	}
+	a.mu.Unlock()
+	close(run.done)
+	if current {
+		a.notify(a.newReviewRequests(run.in)...)
+		a.emit("inbox", run.in)
+	}
+	return run.in
+}
+
+// forgetInbox drops the inbox when the account or the changes it was read with
+// are replaced, along with the result of a fetch still running.
+func (a *App) forgetInbox() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.inbox, a.reviewBase, a.inboxRun = nil, nil, nil
+	a.inboxAt = time.Time{}
+}
+
+func (a *App) readInbox() Inbox {
 	ctx, cancel := context.WithTimeout(a.ctx, 30*time.Second)
 	defer cancel()
 	var in Inbox
@@ -64,6 +99,15 @@ func (a *App) fetchInbox() Inbox {
 	wg.Go(func() { review, reviewErr = gh.Search(ctx, "--review-requested=@me", "--state=open", "--sort=updated") })
 	wg.Go(func() { mine, mineErr = gh.Search(ctx, "--author=@me", "--state=open", "--sort=updated") })
 	wg.Wait()
+	owners := map[string]string{}
+	all, _ := a.store.List()
+	for _, c := range all {
+		for _, l := range c.Legs {
+			if l.PRURL != "" {
+				owners[l.PRURL] = c.ID
+			}
+		}
+	}
 	convert := func(prs []gh.SearchPR) []InboxItem {
 		out := make([]InboxItem, 0, len(prs))
 		for _, p := range prs {
@@ -85,10 +129,5 @@ func (a *App) fetchInbox() Inbox {
 	}
 	in.Blocked = gh.BlockedOrgs(ctx)
 	in.FetchedAt = time.Now()
-	a.mu.Lock()
-	a.inbox, a.inboxAt = &in, in.FetchedAt
-	a.mu.Unlock()
-	a.notify(a.newReviewRequests(in)...)
-	a.emit("inbox", in)
 	return in
 }

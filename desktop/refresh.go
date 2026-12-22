@@ -62,8 +62,9 @@ func (a *App) refreshAll() {
 	}
 	// Each refresh runs gh per leg; all at once trips GitHub's secondary rate limit.
 	sem := make(chan struct{}, 6)
-	ctx := gh.Prefetch(a.ctx, prURLs(all))
 	var wg sync.WaitGroup
+	wg.Go(func() { a.fetchInbox() })
+	ctx := gh.Prefetch(a.ctx, prURLs(all))
 	a.mu.Lock()
 	views := maps.Clone(a.views)
 	a.mu.Unlock()
@@ -78,7 +79,6 @@ func (a *App) refreshAll() {
 			a.refreshFrom(ctx, c.ID, true)
 		})
 	}
-	wg.Go(func() { a.fetchInbox() })
 	wg.Wait()
 }
 

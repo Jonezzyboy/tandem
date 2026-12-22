@@ -102,9 +102,9 @@ func (a *App) switchTo(store change.Store, roots []string, demo bool) {
 	a.store, a.roots, a.demo = store, roots, demo
 	a.views = map[string]core.ChangeView{}
 	a.remoteAt = map[string]time.Time{}
-	a.account, a.inbox, a.reviewBase = nil, nil, nil
-	a.inboxAt = time.Time{}
+	a.account = nil
 	a.mu.Unlock()
+	a.forgetInbox()
 	a.loadCached()
 }
 
