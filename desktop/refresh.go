@@ -95,15 +95,18 @@ func (a *App) forgetGone(all []*change.Change) {
 	}
 }
 
-// ciRunning reports whether id's last view has checks still running and is
-// older than ciEvery, so CI that finishes shows sooner than remoteEvery.
+// ciRunning reports whether id's last view has an open PR with checks still
+// running and is older than ciEvery, so CI that finishes shows sooner than
+// remoteEvery. It's false during a GitHub refresh, which asking again would repeat.
 func (a *App) ciRunning(id string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if time.Since(a.remoteAt[id]) < ciEvery {
+	if _, reading := a.inflight[id+":remote"]; reading || time.Since(a.remoteAt[id]) < ciEvery {
 		return false
 	}
-	return slices.ContainsFunc(a.views[id].Legs, func(l core.LegView) bool { return l.PR != nil && l.PR.Pending > 0 })
+	return slices.ContainsFunc(a.views[id].Legs, func(l core.LegView) bool {
+		return l.PR != nil && l.PR.State == "OPEN" && l.PR.Pending > 0
+	})
 }
 
 func (a *App) focused() string {
