@@ -83,9 +83,16 @@ func TestKeyBranches(t *testing.T) {
 	run(t, api.Path, "git", "push", "--quiet", "origin", "main:DEV-3586-license-key-card")
 	run(t, api.Path, "git", "fetch", "--quiet", "origin")
 
-	got := KeyBranches(context.Background(), []workspace.Repo{proto, api}, "DEV-3586")
-	if want := []string{"DEV-3586-license-key-card", "feature/dev-3586-more"}; !slices.Equal(got, want) {
-		t.Errorf("KeyBranches = %v, want %v", got, want)
+	for _, refs := range []string{"loose", "packed"} {
+		got := KeyBranches(context.Background(), []workspace.Repo{proto, api}, "DEV-3586")
+		if want := []string{"DEV-3586-license-key-card", "feature/dev-3586-more"}; !slices.Equal(got, want) {
+			t.Errorf("%s refs: KeyBranches = %v, want %v", refs, got, want)
+		}
+		run(t, proto.Path, "git", "pack-refs", "--all")
+		run(t, api.Path, "git", "pack-refs", "--all")
+	}
+	if gitx.MayHaveBranchWith(proto.Path, "DEV-9") {
+		t.Error("a key no branch has isn't ruled out")
 	}
 }
 

@@ -65,6 +65,9 @@ func KeyBranches(ctx context.Context, repos []workspace.Repo, key string) []stri
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
+			if !gitx.MayHaveBranchWith(r.Path, key) {
+				return
+			}
 			out, err := gitx.Run(ctx, r.Path, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin")
 			if err != nil {
 				return

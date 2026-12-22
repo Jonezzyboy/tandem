@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -114,11 +115,8 @@ func RefExists(ctx context.Context, dir, ref string) bool {
 // dir, reading the ref files without starting git. Anything it can't read
 // that way (a .git file, reftable) counts as maybe.
 func MayHaveRef(dir, ref string) bool {
-	gitDir := filepath.Join(dir, ".git")
-	if fi, err := os.Stat(gitDir); err != nil || !fi.IsDir() {
-		return true
-	}
-	if _, err := os.Stat(filepath.Join(gitDir, "reftable")); err == nil {
+	gitDir, ok := refFiles(dir)
+	if !ok {
 		return true
 	}
 	if _, err := os.Stat(filepath.Join(gitDir, filepath.FromSlash(ref))); err == nil {
@@ -129,6 +127,51 @@ func MayHaveRef(dir, ref string) bool {
 		return false
 	}
 	return bytes.Contains(packed, []byte(" "+ref+"\n"))
+}
+
+// MayHaveBranchWith is MayHaveRef for any branch, local or on origin, with
+// part in its name in either case.
+func MayHaveBranchWith(dir, part string) bool {
+	gitDir, ok := refFiles(dir)
+	if !ok {
+		return true
+	}
+	part = strings.ToLower(part)
+	for _, refs := range []string{"refs/heads", "refs/remotes/origin"} {
+		found := false
+		err := filepath.WalkDir(filepath.Join(gitDir, refs), func(_ string, d fs.DirEntry, err error) error {
+			// git may drop a ref mid-walk.
+			if errors.Is(err, fs.ErrNotExist) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if strings.Contains(strings.ToLower(d.Name()), part) {
+				found = true
+				return fs.SkipAll
+			}
+			return nil
+		})
+		if found || err != nil {
+			return true
+		}
+	}
+	packed, err := os.ReadFile(filepath.Join(gitDir, "packed-refs"))
+	if err != nil {
+		return !errors.Is(err, fs.ErrNotExist)
+	}
+	return bytes.Contains(bytes.ToLower(packed), []byte(part))
+}
+
+// refFiles is dir's .git folder, and whether its refs are plain files there.
+func refFiles(dir string) (gitDir string, ok bool) {
+	gitDir = filepath.Join(dir, ".git")
+	if fi, err := os.Stat(gitDir); err != nil || !fi.IsDir() {
+		return "", false
+	}
+	_, err := os.Stat(filepath.Join(gitDir, "reftable"))
+	return gitDir, err != nil
 }
 
 func HasRemote(ctx context.Context, dir, name string) bool {
